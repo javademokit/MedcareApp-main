@@ -62,8 +62,7 @@ public class AppointmentService {
         boolean slotTaken = appointmentRepository
                 .findAllByDoctorAndDateAndTime(doctor.getDoctorName(), appointment.getDate(), appointment.getTime())
                 .stream()
-                .filter(existing -> !StringUtils.hasText(existing.getDoctorId())
-                        || doctor.getId().equals(existing.getDoctorId()))
+                .filter(existing -> isAssignedToDoctor(existing, doctor))
                 .anyMatch(existing -> !"cancelled".equalsIgnoreCase(existing.getAppointmentStatus()));
         if (slotTaken) throw new ResponseStatusException(HttpStatus.CONFLICT, "Selected appointment slot is already booked");
 
@@ -200,7 +199,7 @@ public class AppointmentService {
         List<Doctor> sameNameDoctors = doctorRepository.findAllByDoctorName(doctor.getDoctorName());
         if (sameNameDoctors.size() == 1) {
             appointmentRepository.findAllByDoctorAndDateOrderByTimeAsc(doctor.getDoctorName(), date).stream()
-                    .filter(appointment -> !StringUtils.hasText(appointment.getDoctorId()))
+                    .filter(appointment -> isAssignedToDoctor(appointment, doctor))
                     .filter(appointment -> !"cancelled".equalsIgnoreCase(appointment.getAppointmentStatus()))
                     .map(Appointment::getTime)
                     .filter(StringUtils::hasText)
@@ -214,6 +213,16 @@ public class AppointmentService {
                 .filter(time -> !slotReservationRepository.existsById(slotReservationId(doctor.getId(), date, time)))
                 .distinct()
                 .toList();
+    }
+
+    private boolean isAssignedToDoctor(Appointment appointment, Doctor doctor) {
+        String appointmentDoctorId = appointment.getDoctorId();
+        if (StringUtils.hasText(appointmentDoctorId)) {
+            return java.util.Objects.equals(doctor.getId(), appointmentDoctorId)
+                    || java.util.Objects.equals(doctor.getEmployeeId(), appointmentDoctorId)
+                    || java.util.Objects.equals(doctor.getPayrollEmployeeCode(), appointmentDoctorId);
+        }
+        return java.util.Objects.equals(doctor.getDoctorName(), appointment.getDoctor());
     }
 
     public Appointment updateStatus(String id, String status) {

@@ -5,7 +5,6 @@ import com.example.payroll.model.*;
 import com.example.payroll.repo.*;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -17,12 +16,12 @@ import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
 @Service
-@RequiredArgsConstructor
 public class PayrollService {
     private final EmployeeRepository employees;
     private final AttendanceRepository attendance;
@@ -30,6 +29,16 @@ public class PayrollService {
     private final PayslipSnapshotRepository snapshots;
     private final PayrollCalculator calculator;
     private final ObjectMapper mapper;
+
+    public PayrollService(EmployeeRepository employees, AttendanceRepository attendance, PayrollRunRepository runs,
+                         PayslipSnapshotRepository snapshots, PayrollCalculator calculator, ObjectMapper mapper) {
+        this.employees = employees;
+        this.attendance = attendance;
+        this.runs = runs;
+        this.snapshots = snapshots;
+        this.calculator = calculator;
+        this.mapper = mapper;
+    }
 
     /** Saved figures if the month was processed, otherwise a live calculation from current attendance and salaries. */
     public PayrollMonth get(String month) {
@@ -39,6 +48,43 @@ public class PayrollService {
                 ? read(run.get()).stream().map(row -> withWeeklyOffDays(row, ym)).toList()
                 : compute(ym);
         return toMonth(ym, run.orElse(null), rows);
+    }
+
+    public EmployeePayslipDto myPayslip(String email, String month) {
+        if (email == null || email.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "A signed-in employee email is required");
+        }
+        List<Employee> matchingEmployees = employees.findAllByWorkEmailIgnoreCase(email.trim());
+        if (matchingEmployees.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No payroll employee is linked to this account");
+        }
+        if (matchingEmployees.size() != 1) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This email is linked to multiple payroll employees");
+        }
+        Employee employee = matchingEmployees.get(0);
+        String role = employee.getRole() == null ? "" : employee.getRole().trim().toLowerCase(Locale.ROOT);
+        if (!List.of("doctor", "md / consultant").contains(role)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "This account is not linked to a doctor payroll employee");
+        }
+
+        YearMonth payMonth = parse(month);
+        PayrollRun run = runs.findByPayMonth(payMonth.toString())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "A processed payslip is not available for " + payMonth));
+        List<PayslipSnapshot> employeeSnapshots = snapshots.findByRunId(run.getId()).stream()
+                .filter(snapshot -> employee.getId().equals(snapshot.getEmployeeId()))
+                .toList();
+        if (employeeSnapshots.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,
+                    "A processed payslip is not available for " + payMonth);
+        }
+        if (employeeSnapshots.size() != 1) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Multiple payslips are stored for this employee and month");
+        }
+        return new EmployeePayslipDto(payMonth.toString(), run.getRunAt(),
+                fromJson(employeeSnapshots.get(0).getPayload()));
     }
 
     public PayrollMonth run(String month, RunMode mode) {

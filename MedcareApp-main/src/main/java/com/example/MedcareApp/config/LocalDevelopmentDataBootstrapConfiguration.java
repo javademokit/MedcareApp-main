@@ -56,7 +56,7 @@ public class LocalDevelopmentDataBootstrapConfiguration {
                     appointment.setMobileNo(patient.getPatientmobileNo());
                     appointment.setPatientEmailId(patient.getPatientEmailId());
                     appointment.setPatientAddress(patient.getPatientAddress());
-                    appointment.setDoctorId(doctor.getEmployeeId());
+                    appointment.setDoctorId(doctor.getId());
                     appointment.setDoctor(doctor.getDoctorName());
                     appointment.setDate(LocalDate.now().plusDays(1).toString());
                     appointment.setTime("10:00 AM");

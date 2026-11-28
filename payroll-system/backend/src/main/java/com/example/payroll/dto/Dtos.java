@@ -37,6 +37,7 @@ public final class Dtos {
                              BigDecimal paidDays, BigDecimal lopDays, BigDecimal weeklyOffDays,
                              List<LineDto> earnings, List<LineDto> deductions,
                              BigDecimal gross, BigDecimal totalDeductions, BigDecimal net, boolean overAllocated) {}
+    public record EmployeePayslipDto(String month, LocalDateTime runAt, PayrollRow row) {}
 
     public record PayrollMonth(String month, boolean processed, String runMode, LocalDateTime runAt,
                                BigDecimal gross, BigDecimal deductions, BigDecimal net, List<PayrollRow> rows) {}

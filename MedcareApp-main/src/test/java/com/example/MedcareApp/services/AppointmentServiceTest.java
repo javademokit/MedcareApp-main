@@ -144,10 +144,12 @@ class AppointmentServiceTest {
     void bookingCannotDoubleBookAnActiveDoctorSlot() {
         Appointment existing = new Appointment();
         existing.setAppointmentStatus("confirmed");
+        existing.setDoctorId("DT-1001");
         Doctor doctor = new Doctor();
         doctor.setDoctorName("Dr. Example");
         doctor.setDoctorAvailabletime(List.of("10:00 AM"));
         doctor.setId("doctor-profile-1");
+        doctor.setEmployeeId("DT-1001");
         when(doctorRepository.findById("doctor-profile-1")).thenReturn(Optional.of(doctor));
         when(appointmentRepository.findAllByDoctorAndDateAndTime(
                 "Dr. Example", appointment().getDate(), "10:00 AM")).thenReturn(List.of(existing));
@@ -160,8 +162,9 @@ class AppointmentServiceTest {
         String date = LocalDate.now().plusDays(1).toString();
         Doctor doctor = new Doctor();
         doctor.setId("doctor-profile-1");
+        doctor.setEmployeeId("DT-1001");
         doctor.setDoctorName("Dr. Example");
-        doctor.setDoctorAvailabletime(List.of("10:00 AM", "10:30 AM"));
+        doctor.setDoctorAvailabletime(List.of("10:00 AM", "10:30 AM", "11:00 AM"));
         when(doctorRepository.findById("doctor-profile-1")).thenReturn(Optional.of(doctor));
         when(doctorRepository.findAllByDoctorName("Dr. Example")).thenReturn(List.of(doctor));
         Appointment booked = new Appointment();
@@ -170,8 +173,14 @@ class AppointmentServiceTest {
         Appointment cancelled = new Appointment();
         cancelled.setTime("10:30 AM");
         cancelled.setAppointmentStatus("cancelled");
+        Appointment legacyBooked = new Appointment();
+        legacyBooked.setDoctorId("DT-1001");
+        legacyBooked.setTime("11:00 AM");
+        legacyBooked.setAppointmentStatus("confirmed");
         when(appointmentRepository.findAllByDoctorIdAndDateOrderByTimeAsc("doctor-profile-1", date))
                 .thenReturn(List.of(booked, cancelled));
+        when(appointmentRepository.findAllByDoctorAndDateOrderByTimeAsc("Dr. Example", date))
+                .thenReturn(List.of(legacyBooked));
 
         assertEquals(List.of("10:30 AM"), service.getAvailableTimes("doctor-profile-1", date));
     }

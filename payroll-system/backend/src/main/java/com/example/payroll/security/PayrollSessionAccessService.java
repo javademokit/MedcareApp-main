@@ -1,7 +1,6 @@
 package com.example.payroll.security;
 
 import jakarta.servlet.http.HttpServletRequest;
-import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
@@ -20,9 +19,9 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 @Service
-@RequiredArgsConstructor
 public class PayrollSessionAccessService {
     private static final String ROLES_ATTRIBUTE = PayrollSessionAccessService.class.getName() + ".roles";
+    private static final String ACCOUNT_ATTRIBUTE = PayrollSessionAccessService.class.getName() + ".account";
     private static final Set<String> PAYROLL_ROLES =
             Set.of("SUPER_ADMIN", "HOSPITAL_ADMIN", "CLINIC_ADMIN", "HR", "FINANCE");
     private static final Set<String> HR_ROLES =
@@ -33,10 +32,45 @@ public class PayrollSessionAccessService {
     @Value("${medcare.auth-api-base-url:http://localhost:7771/api}")
     private String authApiBaseUrl;
 
+    public PayrollSessionAccessService(RestClient.Builder restClientBuilder) {
+        this.restClientBuilder = restClientBuilder;
+    }
+
     public Set<String> authorizePayroll(HttpServletRequest request) {
         Object existing = request.getAttribute(ROLES_ATTRIBUTE);
         if (existing instanceof Set<?> roles && roles.stream().allMatch(String.class::isInstance)) {
             return roles.stream().map(String.class::cast).collect(Collectors.toUnmodifiableSet());
+        }
+
+        Map<String, Object> account = authenticatedAccount(request);
+        Set<String> roles = readRoles(account);
+        if (roles.stream().noneMatch(PAYROLL_ROLES::contains)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This account cannot access payroll employee records");
+        }
+        request.setAttribute(ROLES_ATTRIBUTE, roles);
+        return roles;
+    }
+
+    public String requireDoctorPayslipAccess(HttpServletRequest request) {
+        Map<String, Object> account = authenticatedAccount(request);
+        Set<String> roles = readRoles(account);
+        if (!roles.contains("DOCTOR")) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Doctor access is required for this payslip");
+        }
+        Object email = account.get("emailId");
+        if (!(email instanceof String emailAddress) || emailAddress.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
+                    "The signed-in doctor account has no email address");
+        }
+        return emailAddress.trim();
+    }
+
+    private Map<String, Object> authenticatedAccount(HttpServletRequest request) {
+        Object existing = request.getAttribute(ACCOUNT_ATTRIBUTE);
+        if (existing instanceof Map<?, ?> account) {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> typedAccount = (Map<String, Object>) account;
+            return typedAccount;
         }
 
         String cookie = request.getHeader(HttpHeaders.COOKIE);
@@ -60,13 +94,11 @@ public class PayrollSessionAccessService {
         } catch (RestClientException exception) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Could not verify the hospital session");
         }
-
-        Set<String> roles = readRoles(account);
-        if (roles.stream().noneMatch(PAYROLL_ROLES::contains)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This account cannot access payroll employee records");
+        if (account == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "The hospital session has no account details");
         }
-        request.setAttribute(ROLES_ATTRIBUTE, roles);
-        return roles;
+        request.setAttribute(ACCOUNT_ATTRIBUTE, account);
+        return account;
     }
 
     public void requireHrAccess(HttpServletRequest request) {

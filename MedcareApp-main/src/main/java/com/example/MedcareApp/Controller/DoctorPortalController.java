@@ -20,6 +20,7 @@ import com.example.MedcareApp.testModel.MedicalTestType;
 import jakarta.validation.Valid;
 import java.security.Principal;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
@@ -73,12 +74,13 @@ public class DoctorPortalController {
     public Map<String, Object> getDashboard(Principal principal) {
         Doctor doctor = getLinkedDoctor(principal);
         String today = LocalDate.now().toString();
-        List<Appointment> appointments = new java.util.ArrayList<>(
-                appointmentRepository.findAllByDoctorIdOrderByDateDescTimeDesc(doctor.getId()));
+        Map<String, Appointment> appointmentsById = new LinkedHashMap<>();
+        appointmentRepository.findAllByDoctorIdOrderByDateDescTimeDesc(doctor.getId())
+                .forEach(appointment -> appointmentsById.put(appointment.getId(), appointment));
         appointmentRepository.findAllByDoctorOrderByDateDescTimeDesc(doctor.getDoctorName()).stream()
-                .filter(appointment -> !StringUtils.hasText(appointment.getDoctorId()))
                 .filter(appointment -> isAssignedToDoctor(appointment, doctor))
-                .forEach(appointments::add);
+                .forEach(appointment -> appointmentsById.putIfAbsent(appointment.getId(), appointment));
+        List<Appointment> appointments = new java.util.ArrayList<>(appointmentsById.values());
         appointments.sort(java.util.Comparator
                 .comparing(Appointment::getDate, java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder()))
                 .thenComparing(Appointment::getTime, java.util.Comparator.nullsLast(String::compareTo)));
@@ -184,9 +186,13 @@ public class DoctorPortalController {
     }
 
     private boolean isAssignedToDoctor(Appointment appointment, Doctor doctor) {
-        if (StringUtils.hasText(appointment.getDoctorId())) {
-            return doctor.getId().equals(appointment.getDoctorId());
+        String appointmentDoctorId = appointment.getDoctorId();
+        if (StringUtils.hasText(appointmentDoctorId)) {
+            return java.util.Objects.equals(doctor.getId(), appointmentDoctorId)
+                    || java.util.Objects.equals(doctor.getEmployeeId(), appointmentDoctorId)
+                    || java.util.Objects.equals(doctor.getPayrollEmployeeCode(), appointmentDoctorId);
         }
+        if (!java.util.Objects.equals(doctor.getDoctorName(), appointment.getDoctor())) return false;
         List<Doctor> sameNameDoctors = doctorRepository.findAllByDoctorName(doctor.getDoctorName());
         return sameNameDoctors.size() == 1 && doctor.getId().equals(sameNameDoctors.get(0).getId());
     }

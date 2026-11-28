@@ -6,4 +6,5 @@ import java.util.List;
 
 public interface EmployeeRepository extends MongoRepository<Employee, Long> {
     List<Employee> findAllByOrderByIdAsc();
+    List<Employee> findAllByWorkEmailIgnoreCase(String workEmail);
 }
