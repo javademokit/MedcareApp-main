@@ -2,7 +2,7 @@ package com.example.MedcareApp.services;
 
 import com.example.MedcareApp.Entity.Appointment;
 import com.example.MedcareApp.Entity.emergency.EmergencyCase;
-import com.example.MedcareApp.Entity.hrpayroll.Employee;
+import com.example.MedcareApp.Entity.nursing.NurseProfile;
 import com.example.MedcareApp.Entity.nursing.Ward;
 import com.example.MedcareApp.Entity.nursing.WardBed;
 import com.example.MedcareApp.testModel.MedicalTest;
@@ -95,6 +95,6 @@ public class MongoDashboardSummaryDataSource implements DashboardSummaryDataSour
     @Override
     public int countActiveNurses() {
         return Math.toIntExact(mongoTemplate.count(Query.query(
-                Criteria.where("employeeType").is("NURSE").and("status").is("ACTIVE")), Employee.class));
+                Criteria.where("status").is("ACTIVE")), NurseProfile.class));
     }
 }

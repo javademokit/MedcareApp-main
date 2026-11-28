@@ -4,13 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.example.MedcareApp.Entity.Patient;
-import com.example.MedcareApp.Entity.hrpayroll.Employee;
 import com.example.MedcareApp.Entity.nursing.NurseProfile;
 import com.example.MedcareApp.Entity.nursing.NurseShiftRoster;
 import com.example.MedcareApp.Entity.nursing.PatientAssignment;
@@ -44,7 +42,6 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.mongodb.core.MongoTemplate;
-import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.web.server.ResponseStatusException;
 
 @ExtendWith(MockitoExtension.class)
@@ -81,6 +78,7 @@ class NursingServiceTest {
 
         NurseProfile profile = new NurseProfile();
         profile.setAccountId("nurse-1");
+        profile.setEmployeeId("EMP-10001");
         profile.setName("Nurse One");
         profile.setStatus("ACTIVE");
 
@@ -105,11 +103,8 @@ class NursingServiceTest {
         user nurseAccount = new user();
         nurseAccount.setId("nurse-1");
         nurseAccount.setEmailId("nurse@example.test");
+        nurseAccount.setEmployeeCode("EMP-10001");
         nurseAccount.setRoles(Set.of("NURSE"));
-        Employee employment = new Employee();
-        employment.setEmployeeType("NURSE");
-        employment.setEmployeeCode("EMP-10001");
-        employment.setStatus("ACTIVE");
 
         when(userRepository.findById("crm@example.test")).thenReturn(Optional.empty());
         when(userRepository.findAllByEmailIdIgnoreCase("crm@example.test")).thenReturn(List.of(manager));
@@ -117,7 +112,6 @@ class NursingServiceTest {
         when(wardRepository.findById("ward-1")).thenReturn(Optional.of(ward));
         when(nurseProfileRepository.findByAccountId("nurse-1")).thenReturn(Optional.of(profile));
         when(userRepository.findById("nurse-1")).thenReturn(Optional.of(nurseAccount));
-        when(mongoTemplate.findOne(any(), eq(Employee.class))).thenReturn(employment);
         when(rosterRepository.findByWardIdAndStatus("ward-1", "SCHEDULED")).thenReturn(List.of(roster));
         when(assignmentRepository.findAll()).thenReturn(List.of(existing));
 
@@ -129,7 +123,7 @@ class NursingServiceTest {
     }
 
     @Test
-    void createsMissingNurseProfileFromActiveAccountAndHrEmploymentDuringAssignment() {
+    void createsMissingClinicalProfileFromPayrollLinkedNurseAccountDuringAssignment() {
         String today = LocalDate.now().toString();
         Patient patient = new Patient();
         patient.setPatientId("PT-200");
@@ -149,19 +143,10 @@ class NursingServiceTest {
         user nurseAccount = new user();
         nurseAccount.setId("nurse-1");
         nurseAccount.setEmailId("nurse@example.test");
+        nurseAccount.setUserId("Anita Sharma");
+        nurseAccount.setMobileNo("555-0100");
+        nurseAccount.setEmployeeCode("NR-10001");
         nurseAccount.setRoles(Set.of("NURSE"));
-        Employee employment = new Employee();
-        employment.setEmployeeType("NURSE");
-        employment.setEmployeeCode("NR-10001");
-        employment.setFirstName("Anita");
-        employment.setLastName("Sharma");
-        employment.setEmail("nurse@example.test");
-        employment.setMobile("555-0100");
-        employment.setStatus("ACTIVE");
-        employment.setProfessionalInfo(java.util.Map.of(
-                "qualification", "BSc Nursing",
-                "registrationNumber", "RN-123",
-                "specialization", "ICU"));
 
         NurseShiftRoster roster = new NurseShiftRoster();
         roster.setNurseId("NR-10001");
@@ -180,7 +165,6 @@ class NursingServiceTest {
         when(nurseProfileRepository.findByEmployeeId("NR-10001")).thenReturn(Optional.empty());
         when(nurseProfileRepository.save(any(NurseProfile.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
-        when(mongoTemplate.findOne(any(Query.class), eq(Employee.class))).thenReturn(employment);
         when(patientRepository.findAllByPatientId("PT-200")).thenReturn(List.of(patient));
         when(wardRepository.findById("ward-1")).thenReturn(Optional.of(ward));
         when(rosterRepository.findByWardIdAndStatus("ward-1", "SCHEDULED")).thenReturn(List.of(roster));
@@ -198,13 +182,12 @@ class NursingServiceTest {
         assertEquals("nurse-1", profileCaptor.getValue().getAccountId());
         assertEquals("NR-10001", profileCaptor.getValue().getEmployeeId());
         assertEquals("Anita Sharma", profileCaptor.getValue().getName());
-        assertEquals("RN-123", profileCaptor.getValue().getLicenseNumber());
         assertEquals("NR-10001", assignment.getNurseId());
         assertEquals("NR-10001", patient.getPatientNurseId());
     }
 
     @Test
-    void nurseProfileUsesTheActiveHrEmploymentIdAndDetails() {
+    void nurseProfileUsesPayrollLinkAndSubmittedClinicalDetails() {
         user admin = new user();
         admin.setId("admin-1");
         admin.setRoles(Set.of("HOSPITAL_ADMIN"));
@@ -213,44 +196,35 @@ class NursingServiceTest {
         nurseAccount.setEmailId("nurse.account@example.test");
         nurseAccount.setMobileNo("(555) 0199");
         nurseAccount.setUserId("nurse.login");
+        nurseAccount.setEmployeeCode("EMP-10001");
         nurseAccount.setRoles(Set.of("NURSE"));
-        Employee employment = new Employee();
-        employment.setEmployeeType("NURSE");
-        employment.setEmployeeCode("EMP-10001");
-        employment.setFirstName("Anita");
-        employment.setLastName("Sharma");
-        employment.setEmail("nurse.hr@example.test");
-        employment.setMobile("555-0199");
-        employment.setStatus("ACTIVE");
-        employment.setProfessionalInfo(java.util.Map.of(
-                "registrationNumber", "RN-123",
-                "qualification", "BSc Nursing",
-                "specialization", "ICU"));
 
         when(userRepository.findById("admin@example.test")).thenReturn(Optional.empty());
         when(userRepository.findAllByEmailIdIgnoreCase("admin@example.test")).thenReturn(List.of(admin));
         when(userRepository.findById("nurse-1")).thenReturn(Optional.of(nurseAccount));
-        when(mongoTemplate.findOne(any(Query.class), eq(Employee.class))).thenReturn(null);
-        when(mongoTemplate.find(any(Query.class), eq(Employee.class))).thenReturn(List.of(employment));
         when(nurseProfileRepository.findByAccountId("nurse-1")).thenReturn(Optional.empty());
         when(nurseProfileRepository.findAll()).thenReturn(List.of());
         when(nurseProfileRepository.save(any(NurseProfile.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        when(userRepository.save(any(user.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        NurseProfile saved = service.saveNurseProfile("nurse-1", new NurseProfile(), "admin@example.test");
+        NurseProfile requested = new NurseProfile();
+        requested.setEmployeeId("EMP-10001");
+        requested.setQualification("BSc Nursing");
+        requested.setLicenseNumber("RN-123");
+        requested.setSpecialization("ICU");
+        NurseProfile saved = service.saveNurseProfile("nurse-1", requested, "admin@example.test");
 
         assertEquals("EMP-10001", saved.getEmployeeId());
-        assertEquals("Anita Sharma", saved.getName());
-        assertEquals("555-0199", saved.getPhone());
+        assertEquals("nurse.login", saved.getName());
+        assertEquals("(555) 0199", saved.getPhone());
         assertEquals("RN-123", saved.getLicenseNumber());
         assertEquals("BSc Nursing", saved.getQualification());
         assertEquals("ICU", saved.getSpecialization());
         assertEquals("EMP-10001", nurseAccount.getEmployeeCode());
-        verify(userRepository).save(nurseAccount);
+        verify(userRepository, org.mockito.Mockito.never()).save(nurseAccount);
     }
 
     @Test
-    void linksExistingHrNurseEmployeeToAccountWhenEmployeeIdIsSelected() {
+    void rejectsNurseProfileCreationWhenAccountHasNoPayrollEmployeeLink() {
         user admin = new user();
         admin.setId("admin-1");
         admin.setRoles(Set.of("HOSPITAL_ADMIN"));
@@ -258,59 +232,42 @@ class NursingServiceTest {
         nurseAccount.setId("nurse-1");
         nurseAccount.setEmailId("account@example.test");
         nurseAccount.setRoles(Set.of("NURSE"));
-        Employee employment = new Employee();
-        employment.setEmployeeType("NURSE");
-        employment.setEmployeeCode("NR-10001");
-        employment.setFirstName("Anita");
-        employment.setLastName("Sharma");
-        employment.setStatus("ACTIVE");
 
         when(userRepository.findById("admin@example.test")).thenReturn(Optional.empty());
         when(userRepository.findAllByEmailIdIgnoreCase("admin@example.test")).thenReturn(List.of(admin));
         when(userRepository.findById("nurse-1")).thenReturn(Optional.of(nurseAccount));
-        when(mongoTemplate.findOne(any(Query.class), eq(Employee.class))).thenReturn(employment);
-        when(userRepository.findAll()).thenReturn(List.of(admin, nurseAccount));
-        when(nurseProfileRepository.findAll()).thenReturn(List.of());
-        when(nurseProfileRepository.findByAccountId("nurse-1")).thenReturn(Optional.empty());
-        when(nurseProfileRepository.save(any(NurseProfile.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        when(userRepository.save(any(user.class))).thenAnswer(invocation -> invocation.getArgument(0));
         NurseProfile requestedProfile = new NurseProfile();
         requestedProfile.setEmployeeId("NR-10001");
 
-        NurseProfile saved = service.saveNurseProfile("nurse-1", requestedProfile, "admin@example.test");
+        ResponseStatusException error = assertThrows(ResponseStatusException.class,
+                () -> service.saveNurseProfile("nurse-1", requestedProfile, "admin@example.test"));
 
-        assertEquals("NR-10001", saved.getEmployeeId());
-        assertEquals("NR-10001", nurseAccount.getEmployeeCode());
-        verify(userRepository).save(nurseAccount);
-        verify(nurseProfileRepository).save(any(NurseProfile.class));
+        assertEquals(400, error.getStatusCode().value());
+        verify(nurseProfileRepository, org.mockito.Mockito.never()).save(any(NurseProfile.class));
     }
 
     @Test
-    void createsWalkInNurseAsOneEmploymentRecordAndLinksProfileToItsEmployeeId() {
-        when(mongoTemplate.find(any(Query.class), eq(Employee.class))).thenReturn(List.of());
-        when(mongoTemplate.findOne(any(Query.class), eq(Employee.class))).thenReturn(null);
-        when(mongoTemplate.save(any(Employee.class))).thenAnswer(invocation -> invocation.getArgument(0));
+    void createsWalkInNurseAsAClinicalProfileWithoutAnEmployeeRecord() {
         when(nurseProfileRepository.findAll()).thenReturn(List.of());
+        when(nurseProfileRepository.findByEmployeeId(any())).thenReturn(Optional.empty());
         when(nurseProfileRepository.save(any(NurseProfile.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        Employee created = service.createWalkInNurse(
+        NurseProfile created = service.createWalkInNurse(
                 "Riya", "Shah", "+1 (555) 010-2020", null, "BSc Nursing", "RN-100", "ICU");
 
-        assertEquals("NURSE", created.getEmployeeType());
         assertEquals("ACTIVE", created.getStatus());
-        assertTrue(created.getEmployeeCode().matches("NR-WK-[A-F0-9]{8}"));
+        assertTrue(created.getEmployeeId().matches("NR-WK-[A-F0-9]{8}"));
         ArgumentCaptor<NurseProfile> profileCaptor = ArgumentCaptor.forClass(NurseProfile.class);
         verify(nurseProfileRepository).save(profileCaptor.capture());
-        assertEquals(created.getEmployeeCode(), profileCaptor.getValue().getEmployeeId());
+        assertEquals(created.getEmployeeId(), profileCaptor.getValue().getEmployeeId());
         assertEquals("Riya Shah", profileCaptor.getValue().getName());
     }
 
     @Test
     void rejectsWalkInNurseWhenMobileAlreadyBelongsToAnExistingNurse() {
-        Employee existing = new Employee();
-        existing.setEmployeeType("NURSE");
-        existing.setMobile("15550102020");
-        when(mongoTemplate.find(any(Query.class), eq(Employee.class))).thenReturn(List.of(existing));
+        NurseProfile existing = new NurseProfile();
+        existing.setPhone("15550102020");
+        when(nurseProfileRepository.findAll()).thenReturn(List.of(existing));
 
         ResponseStatusException error = assertThrows(ResponseStatusException.class, () ->
                 service.createWalkInNurse(
@@ -327,10 +284,6 @@ class NursingServiceTest {
         profile.setEmployeeId(nurseId);
         profile.setName("Riya Shah");
         profile.setStatus("ACTIVE");
-        Employee employment = new Employee();
-        employment.setEmployeeType("NURSE");
-        employment.setEmployeeCode(nurseId);
-        employment.setStatus("ACTIVE");
         user admin = new user();
         admin.setId("admin-1");
         admin.setRoles(Set.of("HOSPITAL_ADMIN"));
@@ -346,7 +299,6 @@ class NursingServiceTest {
         when(nurseProfileRepository.findByAccountId(nurseId)).thenReturn(Optional.empty());
         when(nurseProfileRepository.findByEmployeeId(nurseId)).thenReturn(Optional.of(profile));
         when(wardRepository.findById("ward-1")).thenReturn(Optional.of(ward));
-        when(mongoTemplate.findOne(any(Query.class), eq(Employee.class))).thenReturn(employment);
         when(rosterRepository.findAll()).thenReturn(List.of());
         when(rosterRepository.save(any(NurseShiftRoster.class))).thenAnswer(invocation -> invocation.getArgument(0));
 

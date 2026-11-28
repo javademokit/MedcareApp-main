@@ -3,6 +3,7 @@ package com.example.MedcareApp.Controller;
 
 import com.example.MedcareApp.Entity.user;
 import com.example.MedcareApp.services.UserService;
+import com.example.MedcareApp.services.PayrollEmployeeClient;
 import com.example.MedcareApp.web.StaffAccountRequest;
 import com.example.MedcareApp.web.PatientAccountRequest;
 import jakarta.servlet.http.HttpServletRequest;
@@ -35,6 +36,9 @@ public class UserController {
 
     @Autowired
     private UserService userService;
+
+    @Autowired
+    private PayrollEmployeeClient payrollEmployeeClient;
 
     @Autowired
     private AuthenticationManager authenticationManager;
@@ -139,7 +143,8 @@ public class UserController {
     @PostMapping("/staff")
     public ResponseEntity<Map<String, Object>> createStaffAccount(
             @Valid @RequestBody StaffAccountRequest request,
-            Authentication authentication) {
+            Authentication authentication,
+            HttpServletRequest httpRequest) {
         Set<String> roles = Set.copyOf(request.getRoles());
         boolean superAdmin = authentication.getAuthorities().stream()
                 .anyMatch(authority -> authority.getAuthority().equals("ROLE_SUPER_ADMIN"));
@@ -156,11 +161,28 @@ public class UserController {
         newUser.setDoctorId(request.getDoctorId());
         newUser.setPassword(request.getPassword());
         try {
-            user account = userService.createStaffUser(newUser, roles, request.getDoctorProfile());
+            PayrollEmployeeClient.PayrollDoctorEmployee payrollEmployee = null;
+            boolean doctorRole = roles.stream().anyMatch(role -> "DOCTOR".equalsIgnoreCase(role.trim()));
+            if (request.getPayrollEmployeeCode() != null && !request.getPayrollEmployeeCode().isBlank()) {
+                if (!doctorRole) {
+                    return ResponseEntity.badRequest().body(Map.of(
+                            "message", "A payroll doctor employee can only be linked to a doctor account"));
+                }
+                payrollEmployee = payrollEmployeeClient.requireDoctor(
+                        request.getPayrollEmployeeCode(), httpRequest.getHeader("Cookie"));
+            } else if (doctorRole) {
+                return ResponseEntity.badRequest().body(Map.of(
+                        "message", "Doctor accounts must be linked to a Payroll Desk employee"));
+            }
+            user account = userService.createStaffUser(
+                    newUser, roles, request.getDoctorProfile(), payrollEmployee);
             return ResponseEntity.status(201).body(Map.of(
                     "userId", account.getUserId(),
                     "emailId", account.getEmailId(),
                     "roles", account.getRoles(),
+                    "doctorId", account.getDoctorId() == null ? "" : account.getDoctorId(),
+                    "payrollEmployeeCode", account.getPayrollEmployeeCode() == null
+                            ? "" : account.getPayrollEmployeeCode(),
                     "active", account.isActive()));
         } catch (ResponseStatusException exception) {
             return ResponseEntity.status(exception.getStatusCode()).body(Map.of(
@@ -203,11 +225,21 @@ public class UserController {
     @PutMapping("/{userId}/doctor-profile")
     public ResponseEntity<Map<String, Object>> assignDoctorProfile(
             @PathVariable String userId,
-            @RequestBody Map<String, String> request) {
-        user account = userService.assignDoctorProfile(userId, request.get("doctorId"));
-        return ResponseEntity.ok(Map.of(
-                "userId", account.getUserId(),
-                "doctorId", account.getDoctorId() == null ? "" : account.getDoctorId()));
+            @RequestBody Map<String, String> request,
+            HttpServletRequest httpRequest) {
+        try {
+            PayrollEmployeeClient.PayrollDoctorEmployee employee = payrollEmployeeClient.requireDoctor(
+                    request.get("payrollEmployeeCode"), httpRequest.getHeader("Cookie"));
+            user account = userService.assignPayrollDoctorEmployee(userId, employee);
+            return ResponseEntity.ok(Map.of(
+                    "userId", account.getUserId(),
+                    "doctorId", account.getDoctorId() == null ? "" : account.getDoctorId(),
+                    "payrollEmployeeCode", account.getPayrollEmployeeCode() == null
+                            ? "" : account.getPayrollEmployeeCode()));
+        } catch (ResponseStatusException exception) {
+            return ResponseEntity.status(exception.getStatusCode()).body(Map.of(
+                    "message", exception.getReason() == null ? "Payroll doctor employee could not be linked" : exception.getReason()));
+        }
     }
 
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'HOSPITAL_ADMIN', 'CLINIC_ADMIN')")

@@ -14,7 +14,6 @@ import com.example.MedcareApp.Entity.nursing.BedWaitingListEntry;
 import com.example.MedcareApp.Entity.nursing.Ward;
 import com.example.MedcareApp.Entity.nursing.WardBed;
 import com.example.MedcareApp.Entity.nursing.WardRoom;
-import com.example.MedcareApp.Entity.hrpayroll.Employee;
 import com.example.MedcareApp.Entity.user;
 import com.example.MedcareApp.Interafce.ConsultationRepository;
 import com.example.MedcareApp.Interafce.PatientRepository;
@@ -40,7 +39,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -79,63 +77,36 @@ public class NursingService {
         return nurseProfileRepository.findAll();
     }
 
-    public Employee getNurseEmploymentByEmail(String email) {
-        if (!StringUtils.hasText(email)) return null;
-        String escapedEmail = "^" + Pattern.quote(email.trim()) + "$";
-        return mongoTemplate.findOne(Query.query(Criteria.where("employeeType").is("NURSE")
-                .and("email").regex(escapedEmail, "i")), Employee.class);
-    }
-
-    public user getNurseAccountForEmployment(Employee employment, List<user> nurseAccounts) {
-        if (employment == null) return null;
+    public user getNurseAccountForProfile(NurseProfile profile, List<user> nurseAccounts) {
+        if (profile == null) return null;
         user account = nurseAccounts.stream()
-                .filter(candidate -> StringUtils.hasText(candidate.getEmployeeCode())
-                        && candidate.getEmployeeCode().equalsIgnoreCase(employment.getEmployeeCode()))
+                .filter(candidate -> StringUtils.hasText(profile.getAccountId())
+                        && profile.getAccountId().equals(candidate.getId()))
                 .findFirst().orElse(null);
-        if (account == null && StringUtils.hasText(employment.getEmail())) {
+        if (account == null && StringUtils.hasText(profile.getEmployeeId())) {
             account = nurseAccounts.stream()
-                    .filter(candidate -> StringUtils.hasText(candidate.getEmailId())
-                            && candidate.getEmailId().equalsIgnoreCase(employment.getEmail()))
+                    .filter(candidate -> StringUtils.hasText(candidate.getEmployeeCode())
+                            && candidate.getEmployeeCode().equalsIgnoreCase(profile.getEmployeeId()))
                     .findFirst().orElse(null);
         }
-        if (account == null && StringUtils.hasText(employment.getMobile())) {
-            String employmentMobile = employment.getMobile().replaceAll("\\D", "");
+        if (account == null && StringUtils.hasText(profile.getEmail())) {
+            account = nurseAccounts.stream()
+                    .filter(candidate -> StringUtils.hasText(candidate.getEmailId())
+                            && candidate.getEmailId().equalsIgnoreCase(profile.getEmail()))
+                    .findFirst().orElse(null);
+        }
+        if (account == null && StringUtils.hasText(profile.getPhone())) {
+            String profileMobile = profile.getPhone().replaceAll("\\D", "");
             List<user> mobileMatches = nurseAccounts.stream()
                     .filter(candidate -> StringUtils.hasText(candidate.getMobileNo())
-                            && employmentMobile.equals(candidate.getMobileNo().replaceAll("\\D", "")))
+                            && profileMobile.equals(candidate.getMobileNo().replaceAll("\\D", "")))
                     .toList();
             if (mobileMatches.size() == 1) account = mobileMatches.get(0);
         }
         return account;
     }
 
-    private Employee getNurseEmployment(user account) {
-        Employee employment = getNurseEmploymentByEmployeeCode(account.getEmployeeCode());
-        if (employment == null) employment = getNurseEmploymentByEmail(account.getEmailId());
-        if (employment == null && StringUtils.hasText(account.getMobileNo())) {
-            String accountMobile = account.getMobileNo().replaceAll("\\D", "");
-            if (accountMobile.length() >= 7) {
-                List<Employee> matches = getNurseEmployments().stream()
-                        .filter(candidate -> StringUtils.hasText(candidate.getMobile())
-                                && accountMobile.equals(candidate.getMobile().replaceAll("\\D", "")))
-                        .toList();
-                if (matches.size() == 1) employment = matches.get(0);
-            }
-        }
-        return employment;
-    }
-
-    private Employee getNurseEmploymentByEmployeeCode(String employeeCode) {
-        if (!StringUtils.hasText(employeeCode)) return null;
-        return mongoTemplate.findOne(Query.query(Criteria.where("employeeType").is("NURSE")
-                .and("employeeCode").is(employeeCode)), Employee.class);
-    }
-
-    public List<Employee> getNurseEmployments() {
-        return mongoTemplate.find(Query.query(Criteria.where("employeeType").is("NURSE")), Employee.class);
-    }
-
-    public Employee createWalkInNurse(
+    public NurseProfile createWalkInNurse(
             String firstName, String lastName, String mobile, String email,
             String qualification, String licenseNumber, String specialization) {
         String normalizedFirstName = trimToNull(firstName);
@@ -146,17 +117,17 @@ public class NursingService {
                     "First name, last name, and mobile number are required for a walk-in nurse");
         }
         String normalizedEmail = trimToNull(email);
-        List<Employee> existingNurses = getNurseEmployments();
+        List<NurseProfile> existingNurses = nurseProfileRepository.findAll();
         String normalizedMobileDigits = normalizedMobile.replaceAll("\\D", "");
         if (normalizedMobileDigits.length() < 7 || normalizedMobileDigits.length() > 15) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Enter a valid nurse mobile number with 7 to 15 digits");
         }
-        boolean duplicateMobile = existingNurses.stream().anyMatch(employee ->
-                StringUtils.hasText(employee.getMobile())
-                        && normalizedMobileDigits.equals(employee.getMobile().replaceAll("\\D", "")));
-        boolean duplicateEmail = normalizedEmail != null && existingNurses.stream().anyMatch(employee ->
-                normalizedEmail.equalsIgnoreCase(employee.getEmail()));
+        boolean duplicateMobile = existingNurses.stream().anyMatch(nurse ->
+                StringUtils.hasText(nurse.getPhone())
+                        && normalizedMobileDigits.equals(nurse.getPhone().replaceAll("\\D", "")));
+        boolean duplicateEmail = normalizedEmail != null && existingNurses.stream().anyMatch(nurse ->
+                normalizedEmail.equalsIgnoreCase(nurse.getEmail()));
         boolean duplicateLogin = userRepository.findAll().stream()
                 .filter(this::isNurse)
                 .anyMatch(account -> (normalizedEmail != null
@@ -175,43 +146,24 @@ public class NursingService {
                     "This nurse registration number is already in use");
         }
 
-        Employee employee = new Employee();
-        employee.setFirstName(normalizedFirstName);
-        employee.setLastName(normalizedLastName);
-        employee.setMobile(normalizedMobile);
-        employee.setEmail(normalizedEmail);
-        employee.setEmployeeType("NURSE");
-        employee.setEmploymentType("TEMPORARY");
-        employee.setJoiningDate(LocalDate.now());
-        employee.setStatus("ACTIVE");
-        employee.setDepartmentName("Nursing");
-        employee.setEmployeeCode(generateWalkInNurseCode());
-        employee.setProfessionalInfo(Map.of(
-                "qualification", defaultValue(qualification, ""),
-                "registrationNumber", defaultValue(licenseNumber, ""),
-                "specialization", defaultValue(specialization, "GENERAL")));
-        Employee saved = mongoTemplate.save(employee);
-
         NurseProfile profile = new NurseProfile();
-        profile.setEmployeeId(saved.getEmployeeCode());
-        profile.setName(saved.getFullName());
-        profile.setPhone(saved.getMobile());
-        profile.setEmail(saved.getEmail());
+        profile.setEmployeeId(generateWalkInNurseCode());
+        profile.setName(normalizedFirstName + " " + normalizedLastName);
+        profile.setPhone(normalizedMobile);
+        profile.setEmail(normalizedEmail);
         profile.setQualification(trimToNull(qualification));
         profile.setLicenseNumber(normalizedLicense);
         profile.setSpecialization(defaultValue(specialization, "GENERAL"));
         profile.setDesignation("STAFF_NURSE");
         profile.setStatus("ACTIVE");
-        nurseProfileRepository.save(profile);
-        return saved;
+        return nurseProfileRepository.save(profile);
     }
 
     private String generateWalkInNurseCode() {
         String code;
         do {
             code = com.example.MedcareApp.services.StaffIdentifierGenerator.generate("NR-WK");
-        } while (mongoTemplate.findOne(
-                Query.query(Criteria.where("employeeCode").is(code)), Employee.class) != null);
+        } while (nurseProfileRepository.findByEmployeeId(code).isPresent());
         return code;
     }
 
@@ -238,56 +190,28 @@ public class NursingService {
         if (!account.isActive() || !isNurse(account)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Selected account is not an active nurse");
         }
-        boolean explicitEmployeeLink = profile != null && StringUtils.hasText(profile.getEmployeeId());
-        Employee employment = explicitEmployeeLink
-            ? getNurseEmploymentByEmployeeCode(profile.getEmployeeId().trim())
-            : getNurseEmployment(account);
-        if (explicitEmployeeLink) {
-            user operator = findActor(actor);
-            if (!operator.getRoles().stream().anyMatch(role -> Set.of(
-                "SUPER_ADMIN", "HOSPITAL_ADMIN", "CLINIC_ADMIN", "CRM_EXECUTIVE").contains(role))) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                "Only an administrator or CRM executive can link a nurse employee record");
-            }
-        }
-        if (employment == null) {
+        String employeeCode = trimToNull(account.getEmployeeCode());
+        if (employeeCode == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                explicitEmployeeLink
-                    ? "The selected HR employee ID was not found. Refresh the nurse directory and try again."
-                        : "No HR employee is linked to this nurse account. Enter the existing nurse employee ID below to link it; do not create another employee.");
+                    "Link this nurse account to a Payroll employee before creating the clinical profile");
         }
-        if (!"ACTIVE".equalsIgnoreCase(employment.getStatus()) || !StringUtils.hasText(employment.getEmployeeCode())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                "The selected HR nurse employee must be active and have an employee ID before profile creation");
-        }
-        if (explicitEmployeeLink) {
-            boolean profileLinkedToAnotherAccount = nurseProfileRepository.findAll().stream()
-                .anyMatch(existing -> employment.getEmployeeCode().equalsIgnoreCase(existing.getEmployeeId())
-                    && !accountId.equals(existing.getAccountId()));
-            if (profileLinkedToAnotherAccount) {
+        if (profile != null && StringUtils.hasText(profile.getEmployeeId())
+                && !employeeCode.equalsIgnoreCase(profile.getEmployeeId().trim())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                "This HR nurse employee already has a different nurse profile");
-            }
-            }
-            if (!employment.getEmployeeCode().equalsIgnoreCase(account.getEmployeeCode() == null ? "" : account.getEmployeeCode())) {
-                boolean employeeLinkedToAnotherAccount = userRepository.findAll().stream()
-                    .filter(candidate -> !accountId.equals(candidate.getId()))
-                    .anyMatch(candidate -> employment.getEmployeeCode().equalsIgnoreCase(candidate.getEmployeeCode()));
-                if (employeeLinkedToAnotherAccount) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "This HR nurse employee is already linked to another account");
-                }
-                account.setEmployeeCode(employment.getEmployeeCode());
-            userRepository.save(account);
+                    "The clinical profile must use the Payroll employee linked to this nurse account");
         }
-        Map<String, Object> professionalInfo = employment.getProfessionalInfo() == null
-                ? Map.of() : employment.getProfessionalInfo();
-        String licenseNumber = textValue(professionalInfo.get("registrationNumber"));
-        String specialization = defaultValue(textValue(professionalInfo.get("specialization")), "GENERAL");
+        boolean duplicateEmployeeProfile = nurseProfileRepository.findAll().stream()
+                .anyMatch(existing -> employeeCode.equalsIgnoreCase(existing.getEmployeeId())
+                        && !accountId.equals(existing.getAccountId()));
+        if (duplicateEmployeeProfile) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "This Payroll employee already has a different nurse profile");
+        }
         String designation = account.getRoles().contains("HEAD_NURSE") ? "HEAD_NURSE" : "STAFF_NURSE";
         if (!DESIGNATIONS.contains(designation)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select a valid nurse designation");
         }
+        String licenseNumber = profile == null ? null : trimToNull(profile.getLicenseNumber());
         boolean duplicateProfile = StringUtils.hasText(licenseNumber) && nurseProfileRepository.findAll().stream()
                 .filter(existing -> !account.getId().equals(existing.getAccountId()))
                 .anyMatch(existing -> licenseNumber.equalsIgnoreCase(existing.getLicenseNumber()));
@@ -302,15 +226,17 @@ public class NursingService {
         }
         NurseProfile saved = nurseProfileRepository.findByAccountId(account.getId()).orElseGet(NurseProfile::new);
         saved.setAccountId(account.getId());
-        saved.setName(defaultValue(employment.getFullName(), account.getUserId()));
+        saved.setName(defaultValue(account.getUserId(), account.getEmailId()));
         saved.setPhotoUrl(profile == null ? saved.getPhotoUrl() : trimToNull(profile.getPhotoUrl()));
-        saved.setPhone(defaultValue(employment.getMobile(), account.getMobileNo()));
+        saved.setPhone(account.getMobileNo());
         saved.setEmail(account.getEmailId());
-        saved.setEmployeeId(employment.getEmployeeCode());
-        saved.setQualification(trimToNull(textValue(professionalInfo.get("qualification"))));
+        saved.setEmployeeId(employeeCode);
+        saved.setQualification(profile == null ? saved.getQualification() : trimToNull(profile.getQualification()));
         saved.setLicenseNumber(licenseNumber);
         saved.setDesignation(designation);
-        saved.setSpecialization(specialization);
+        saved.setSpecialization(profile == null
+                ? defaultValue(saved.getSpecialization(), "GENERAL")
+                : defaultValue(profile.getSpecialization(), "GENERAL"));
         saved.setStatus(status);
         NurseProfile updated = nurseProfileRepository.save(saved);
         if (!"ACTIVE".equals(status)) {
@@ -1584,44 +1510,34 @@ public class NursingService {
         if (existing != null) return existing;
 
         user account = userRepository.findById(nurseId).orElse(null);
-        Employee employment = account == null
-                ? getNurseEmploymentByEmployeeCode(nurseId)
-                : getNurseEmployment(account);
+        if (account == null) {
+            account = userRepository.findAll().stream()
+                    .filter(candidate -> StringUtils.hasText(candidate.getEmployeeCode())
+                            && candidate.getEmployeeCode().equalsIgnoreCase(nurseId))
+                    .findFirst().orElse(null);
+        }
         if (account != null && (!account.isActive() || !isNurse(account))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Selected account is not an active nurse");
         }
-        if (employment == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND,
-                    "No HR nurse employee record matches the selected nurse. Add a Nurse employee in HR with an active status and employee ID before assigning them.");
-        }
-        if (!"ACTIVE".equalsIgnoreCase(employment.getStatus())
-                || !StringUtils.hasText(employment.getEmployeeCode())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "The selected nurse needs an active HR employee record with an employee ID before assignment");
-        }
-        if (account != null && !employment.getEmployeeCode().equals(account.getEmployeeCode())) {
-            account.setEmployeeCode(employment.getEmployeeCode());
-            userRepository.save(account);
-        }
         if (account == null) {
-            account = getNurseAccountForEmployment(employment, userRepository.findAll().stream()
-                    .filter(candidate -> candidate.isActive() && isNurse(candidate))
-                    .toList());
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,
+                    "No clinical nurse profile or linked nurse account matches the selected nurse");
+        }
+        String employeeCode = trimToNull(account.getEmployeeCode());
+        if (employeeCode == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Link the nurse account to a Payroll employee before assigning the nurse");
         }
 
         NurseProfile profile = new NurseProfile();
-        profile.setAccountId(account == null ? null : account.getId());
-        profile.setEmployeeId(employment.getEmployeeCode());
-        profile.setName(employment.getFullName());
-        profile.setPhone(employment.getMobile());
-        profile.setEmail(employment.getEmail());
-        Map<String, Object> professionalInfo = employment.getProfessionalInfo() == null
-                ? Map.of() : employment.getProfessionalInfo();
-        profile.setQualification(textValue(professionalInfo.get("qualification")));
-        profile.setLicenseNumber(textValue(professionalInfo.get("registrationNumber")));
-        profile.setSpecialization(defaultValue(textValue(professionalInfo.get("specialization")), "GENERAL"));
-        profile.setDesignation(account != null && account.getRoles().contains("HEAD_NURSE")
+        profile.setAccountId(account.getId());
+        profile.setEmployeeId(employeeCode);
+        profile.setName(defaultValue(account.getUserId(), account.getEmailId()));
+        profile.setPhone(account.getMobileNo());
+        profile.setEmail(account.getEmailId());
+        profile.setSpecialization("GENERAL");
+        profile.setDesignation(account.getRoles().contains("HEAD_NURSE")
                 ? "HEAD_NURSE" : "STAFF_NURSE");
         profile.setStatus("ACTIVE");
         return nurseProfileRepository.save(profile);
@@ -1636,15 +1552,11 @@ public class NursingService {
 
     private boolean isSchedulableNurse(NurseProfile profile) {
         if (profile == null || !"ACTIVE".equals(profile.getStatus())) return false;
-        Employee employment = getNurseEmploymentByEmployeeCode(profile.getEmployeeId());
-        if (employment == null && StringUtils.hasText(profile.getAccountId())) {
-            user account = userRepository.findById(profile.getAccountId()).orElse(null);
-            employment = account == null ? null : getNurseEmployment(account);
-        }
-        if (employment == null || !"ACTIVE".equalsIgnoreCase(employment.getStatus())
-                || !StringUtils.hasText(employment.getEmployeeCode())) return false;
-        if (!StringUtils.hasText(profile.getEmployeeId())) profile.setEmployeeId(employment.getEmployeeCode());
-        return !StringUtils.hasText(profile.getAccountId()) || isActiveNurseAccount(profile.getAccountId());
+        if (!StringUtils.hasText(profile.getAccountId())) return true;
+        user account = userRepository.findById(profile.getAccountId()).orElse(null);
+        return account != null && account.isActive() && isNurse(account)
+                && StringUtils.hasText(account.getEmployeeCode())
+                && account.getEmployeeCode().equalsIgnoreCase(profile.getEmployeeId());
     }
 
     private boolean matchesNurse(String nurseId, NurseProfile profile) {
@@ -1665,25 +1577,11 @@ public class NursingService {
         if (!account.isActive() || !isNurse(account)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Selected account is not an active nurse");
         }
-        Employee employment = getNurseEmployment(account);
-        if (employment == null) {
+        if (!StringUtils.hasText(account.getEmployeeCode())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "No HR nurse employee record matches this nurse account. Add a Nurse employee in HR with the same employee ID, email, or unique mobile number.");
-        }
-        if (!"ACTIVE".equalsIgnoreCase(employment.getStatus())
-                || !StringUtils.hasText(employment.getEmployeeCode())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "The matched HR nurse employee record is inactive or has no employee ID. Activate the employee and assign an employee ID in HR before scheduling or assigning this nurse.");
-        }
-        if (!employment.getEmployeeCode().equals(account.getEmployeeCode())) {
-            account.setEmployeeCode(employment.getEmployeeCode());
-            userRepository.save(account);
+                    "Link this nurse account to an active Payroll employee before scheduling or assigning the nurse");
         }
         return account;
-    }
-
-    private String textValue(Object value) {
-        return value == null ? null : trimToNull(String.valueOf(value));
     }
 
     private String defaultValue(String value, String fallback) {
@@ -1794,12 +1692,6 @@ public class NursingService {
         } catch (RuntimeException exception) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Bed range must use numeric bed numbers");
         }
-    }
-
-    private boolean isActiveNurseAccount(String accountId) {
-        return userRepository.findById(accountId)
-                .filter(account -> account.isActive() && isNurse(account))
-                .isPresent();
     }
 
     private Ward requireWard(String wardId) {

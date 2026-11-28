@@ -40,6 +40,8 @@ class AppointmentServiceTest {
     @Mock private DoctorRepository doctorRepository;
     @Mock private PatientRepository patientRepository;
     @Mock private AppointmentBillingService billingService;
+    @Mock private PatientIdentifierService patientIdentifierService;
+    @Mock private AppointmentTokenService appointmentTokenService;
     @InjectMocks private AppointmentService service;
 
     @Test
@@ -53,7 +55,7 @@ class AppointmentServiceTest {
 
         Appointment booked = service.bookAppointment(request);
 
-        assertTrue(booked.getPatientId().matches("PT-[A-F0-9]{32}"));
+        assertTrue(booked.getPatientId().matches("PT-\\d{6}"));
         assertEquals(booked.getPatientId(), request.getPatientId());
         assertEquals("doctor-profile-1", booked.getDoctorId());
         assertEquals("pending", booked.getAppointmentStatus());

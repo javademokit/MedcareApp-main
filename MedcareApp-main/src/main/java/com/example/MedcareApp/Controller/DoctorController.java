@@ -3,16 +3,19 @@ package com.example.MedcareApp.Controller;
 
 import com.example.MedcareApp.Entity.Doctor;
 import com.example.MedcareApp.Interafce.DoctorRepository;
-import com.example.MedcareApp.services.HrPayrollService;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.bind.annotation.*;
+import com.example.MedcareApp.services.PayrollEmployeeClient;
+import com.example.MedcareApp.services.PayrollEmployeeClient.PayrollDoctorEmployee;
 import com.example.MedcareApp.services.StaffIdentifierGenerator;
 import com.example.MedcareApp.web.PayrollDoctorScheduleUpdateRequest;
-import com.example.MedcareApp.web.PayrollDoctorEmployeeCodeUpdateRequest;
-import com.example.MedcareApp.web.DoctorScheduleUpdateRequest;
-
+import jakarta.servlet.http.HttpServletRequest;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
+import java.util.Objects;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.util.StringUtils;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/doctors")
@@ -22,36 +25,54 @@ public class DoctorController {
     private DoctorRepository doctorRepository;
 
     @Autowired
-    private HrPayrollService hrPayrollService;
+    private PayrollEmployeeClient payrollEmployeeClient;
 
     @GetMapping
     public List<Doctor> getAllDoctors() {
         return doctorRepository.findAll().stream().map(this::ensureEmployeeId).toList();
     }
 
-    @GetMapping("/employees")
-    public List<Map<String, Object>> getDoctorEmployees() {
-        return hrPayrollService.doctorEmployees();
-    }
-
-    @PutMapping("/employees/{employeeId}/schedule")
-    public Doctor updateEmployeeDoctorSchedule(
-            @PathVariable String employeeId, @RequestBody DoctorScheduleUpdateRequest request) {
-        return hrPayrollService.updateDoctorSchedule(
-                employeeId, request.availableTimes(), request.consultationFee());
-    }
-
     @PutMapping("/payroll-employees/{employeeCode}/schedule")
     public Doctor updatePayrollDoctorSchedule(
-            @PathVariable String employeeCode, @RequestBody PayrollDoctorScheduleUpdateRequest request) {
-        return hrPayrollService.updatePayrollDoctorSchedule(employeeCode, request);
-    }
-
-    @PutMapping("/payroll-employees/{employeeCode}/identifier")
-    public Doctor updatePayrollDoctorIdentifier(
             @PathVariable String employeeCode,
-            @RequestBody PayrollDoctorEmployeeCodeUpdateRequest request) {
-        return hrPayrollService.updatePayrollDoctorIdentifier(employeeCode, request.employeeCode());
+            @RequestBody PayrollDoctorScheduleUpdateRequest request,
+            HttpServletRequest httpRequest) {
+        if (request == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Doctor schedule details are required");
+        }
+        PayrollDoctorEmployee employee = payrollEmployeeClient.requireDoctor(
+                employeeCode, httpRequest.getHeader("Cookie"));
+        List<Doctor> matches = new ArrayList<>(doctorRepository.findAllByPayrollEmployeeCodeIgnoreCase(employee.code()));
+        doctorRepository.findAllByEmployeeIdIgnoreCase(employee.code()).stream()
+                .filter(doctor -> matches.stream().noneMatch(match -> Objects.equals(match.getId(), doctor.getId())))
+                .forEach(matches::add);
+        if (matches.size() > 1) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "The Payroll employee is linked to multiple doctor profiles");
+        }
+        Doctor doctor = matches.isEmpty() ? new Doctor() : matches.get(0);
+        doctor.setPayrollEmployeeCode(employee.code());
+        if (!StringUtils.hasText(doctor.getEmployeeId())) {
+            doctor.setEmployeeId(StaffIdentifierGenerator.generate("DT"));
+        }
+        doctor.setDoctorName(employee.name());
+        doctor.setDoctorMobileNo(employee.phone());
+        doctor.setDoctorSpecialistName(StringUtils.hasText(request.doctorSpecialistName())
+                ? request.doctorSpecialistName().trim() : employee.department());
+        doctor.setDoctorDestination(StringUtils.hasText(request.doctorDestination())
+                ? request.doctorDestination().trim() : employee.department());
+        doctor.setDoctorAvailabletime(request.availableTimes() == null
+                ? List.of() : List.copyOf(request.availableTimes()));
+        doctor.setDoctorslot(doctor.getDoctorAvailabletime().size());
+        if (request.consultationFee() != null) {
+            if (request.consultationFee() < 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Consultation fee cannot be negative");
+            }
+            doctor.setDoctorfee(request.consultationFee());
+        }
+        return doctorRepository.save(doctor);
     }
 
     @PostMapping

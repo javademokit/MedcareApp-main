@@ -5,7 +5,6 @@ import com.example.MedcareApp.Entity.nursing.NurseHandover;
 import com.example.MedcareApp.Entity.nursing.BedStaySegment;
 import com.example.MedcareApp.Entity.nursing.BedWaitingListEntry;
 import com.example.MedcareApp.Entity.nursing.NurseProfile;
-import com.example.MedcareApp.Entity.hrpayroll.Employee;
 import com.example.MedcareApp.Entity.nursing.NurseShiftRoster;
 import com.example.MedcareApp.Entity.nursing.NurseShiftSwap;
 import com.example.MedcareApp.Entity.nursing.NursingCareRecord;
@@ -18,7 +17,6 @@ import com.example.MedcareApp.Interafce.PatientRepository;
 import com.example.MedcareApp.Interafce.UserRepository;
 import com.example.MedcareApp.services.NursingService;
 import java.security.Principal;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
@@ -63,101 +61,79 @@ public class NursingController {
         List<NurseProfile> visibleProfiles = headNurseOnly
                 ? nursingService.getNurseProfilesForManager(currentAccount.getId())
                 : nursingService.getNurseProfiles();
-        Map<String, NurseProfile> profilesByEmployeeId = visibleProfiles.stream()
-                .filter(profile -> StringUtils.hasText(profile.getEmployeeId()))
-                .collect(java.util.stream.Collectors.toMap(
-                        NurseProfile::getEmployeeId, profile -> profile, (first, ignored) -> first));
-        Map<String, NurseProfile> profilesByAccountId = visibleProfiles.stream()
-                .filter(profile -> StringUtils.hasText(profile.getAccountId()))
-                .collect(java.util.stream.Collectors.toMap(
-                        NurseProfile::getAccountId, profile -> profile, (first, ignored) -> first));
         List<user> nurseAccounts = userRepository.findAll().stream()
                 .filter(account -> account.isActive()
                         && (account.getRoles().contains("NURSE") || account.getRoles().contains("HEAD_NURSE")))
                 .toList();
-        List<Map<String, Object>> nurses = nursingService.getNurseEmployments().stream()
-                .map(employment -> {
-                    user account = nursingService.getNurseAccountForEmployment(employment, nurseAccounts);
-                    NurseProfile profile = profilesByEmployeeId.get(employment.getEmployeeCode());
-                    if (profile == null && account != null) profile = profilesByAccountId.get(account.getId());
-                    return new NurseAccountEmployment(account, employment, profile);
-                })
-                .filter(entry -> !headNurseOnly || (entry.profile() != null
-                        && (entry.profile().getAccountId() == null
-                                || profilesByAccountId.containsKey(entry.profile().getAccountId()))))
-                .sorted(Comparator.comparing(
-                        entry -> entry.employment().getEmployeeCode(),
-                        Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)))
-                .map(entry -> {
-                    Employee employment = entry.employment();
-                    user account = entry.account();
-                    NurseProfile profile = entry.profile();
-                    boolean employmentActive = employment != null
-                            && "ACTIVE".equalsIgnoreCase(employment.getStatus())
-                            && StringUtils.hasText(employment.getEmployeeCode());
-                    String nurseName = employment != null && StringUtils.hasText(employment.getFullName())
-                            ? employment.getFullName()
-                            : profile == null ? employment.getEmployeeCode()
-                                    : StringUtils.hasText(profile.getName()) ? profile.getName()
-                                            : account == null ? employment.getEmployeeCode() : account.getUserId();
+        List<Map<String, Object>> nurses = visibleProfiles.stream()
+                .sorted(java.util.Comparator.comparing(
+                        NurseProfile::getEmployeeId,
+                        java.util.Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)))
+                .map(profile -> {
+                    user account = nursingService.getNurseAccountForProfile(profile, nurseAccounts);
                     Map<String, Object> nurse = new java.util.LinkedHashMap<>();
-                    nurse.put("id", employment.getEmployeeCode());
+                    nurse.put("id", StringUtils.hasText(profile.getEmployeeId())
+                            ? profile.getEmployeeId() : profile.getId());
                     nurse.put("accountId", account == null ? "" : account.getId());
                     nurse.put("userId", account == null || account.getUserId() == null ? "" : account.getUserId());
-                    nurse.put("emailId", StringUtils.hasText(employment.getEmail())
-                            ? employment.getEmail() : account == null || account.getEmailId() == null
-                                    ? "" : account.getEmailId());
-                    nurse.put("mobileNo", StringUtils.hasText(employment.getMobile())
-                            ? employment.getMobile() : account == null ? "" : account.getMobileNo());
-                    nurse.put("profile", profile == null || !mayViewFullProfiles ? Map.of() : profile);
-                    nurse.put("profileComplete", profile != null);
-                    nurse.put("status", profile == null ? "PROFILE_REQUIRED" : profile.getStatus());
-                    nurse.put("name", nurseName == null ? "" : nurseName);
-                    nurse.put("employeeCode", employment.getEmployeeCode() == null ? "" : employment.getEmployeeCode());
-                    nurse.put("employmentStatus", employment.getStatus() == null ? "NOT_LINKED" : employment.getStatus());
-                    nurse.put("employmentActive", employmentActive);
-                        nurse.put("departmentId", employment.getDepartmentId() == null ? "" : employment.getDepartmentId());
-                        nurse.put("departmentName", employment.getDepartmentName() == null ? "" : employment.getDepartmentName());
-                    nurse.put("walkIn", employment.getEmployeeCode() != null
-                            && employment.getEmployeeCode().startsWith("NR-WK-"));
-                    return nurse;
-                }).collect(java.util.stream.Collectors.toCollection(java.util.ArrayList::new));
-            java.util.Set<String> linkedAccountIds = nurses.stream()
-                .map(nurse -> String.valueOf(nurse.get("accountId")))
-                .filter(StringUtils::hasText)
-                .collect(java.util.stream.Collectors.toSet());
-            nurseAccounts.stream()
-                .filter(account -> !linkedAccountIds.contains(account.getId()))
-                .filter(account -> account.getRoles().stream().noneMatch(role -> List.of(
-                    "SUPER_ADMIN", "HOSPITAL_ADMIN", "CLINIC_ADMIN").contains(role)))
-                .forEach(account -> {
-                    Map<String, Object> nurse = new java.util.LinkedHashMap<>();
-                    nurse.put("id", StringUtils.hasText(account.getEmployeeCode()) ? account.getEmployeeCode() : account.getId());
-                    nurse.put("accountId", account.getId());
-                    nurse.put("userId", account.getUserId() == null ? "" : account.getUserId());
-                    nurse.put("emailId", account.getEmailId() == null ? "" : account.getEmailId());
-                    nurse.put("mobileNo", account.getMobileNo() == null ? "" : account.getMobileNo());
-                    nurse.put("profile", Map.of());
-                    nurse.put("profileComplete", false);
-                    nurse.put("status", "EMPLOYEE_LINK_REQUIRED");
-                    nurse.put("name", account.getUserId() == null ? "Nurse account" : account.getUserId());
-                    nurse.put("employeeCode", "");
-                    nurse.put("employmentStatus", "NOT_LINKED");
-                    nurse.put("employmentActive", false);
+                    nurse.put("emailId", StringUtils.hasText(profile.getEmail())
+                            ? profile.getEmail() : account == null ? "" : account.getEmailId());
+                    nurse.put("mobileNo", StringUtils.hasText(profile.getPhone())
+                            ? profile.getPhone() : account == null ? "" : account.getMobileNo());
+                    nurse.put("profile", mayViewFullProfiles ? profile : Map.of());
+                    nurse.put("profileComplete", true);
+                    nurse.put("status", profile.getStatus());
+                    nurse.put("name", StringUtils.hasText(profile.getName())
+                            ? profile.getName() : account == null ? "" : account.getUserId());
+                    nurse.put("employeeCode", account == null || account.getEmployeeCode() == null
+                            ? "" : account.getEmployeeCode());
+                    nurse.put("employmentStatus", account == null ? "CLINICAL_PROFILE"
+                            : StringUtils.hasText(account.getEmployeeCode()) ? "LINKED" : "NOT_LINKED");
+                    nurse.put("employmentActive", "ACTIVE".equalsIgnoreCase(profile.getStatus())
+                            && (account == null || account.isActive()));
                     nurse.put("departmentId", "");
                     nurse.put("departmentName", "");
-                    nurse.put("walkIn", false);
-                    nurse.put("accountOnly", true);
-                    nurses.add(nurse);
-                });
-            return nurses;
+                    nurse.put("walkIn", profile.getEmployeeId() != null
+                            && profile.getEmployeeId().startsWith("NR-WK-"));
+                    return nurse;
+                }).collect(java.util.stream.Collectors.toCollection(java.util.ArrayList::new));
+        if (!headNurseOnly) {
+            java.util.Set<String> linkedAccountIds = nurses.stream()
+                    .map(nurse -> String.valueOf(nurse.get("accountId")))
+                    .filter(StringUtils::hasText)
+                    .collect(java.util.stream.Collectors.toSet());
+            nurseAccounts.stream()
+                    .filter(account -> !linkedAccountIds.contains(account.getId()))
+                    .forEach(account -> {
+                        Map<String, Object> nurse = new java.util.LinkedHashMap<>();
+                        nurse.put("id", StringUtils.hasText(account.getEmployeeCode())
+                                ? account.getEmployeeCode() : account.getId());
+                        nurse.put("accountId", account.getId());
+                        nurse.put("userId", account.getUserId() == null ? "" : account.getUserId());
+                        nurse.put("emailId", account.getEmailId() == null ? "" : account.getEmailId());
+                        nurse.put("mobileNo", account.getMobileNo() == null ? "" : account.getMobileNo());
+                        nurse.put("profile", Map.of());
+                        nurse.put("profileComplete", false);
+                        nurse.put("status", StringUtils.hasText(account.getEmployeeCode())
+                                ? "PROFILE_REQUIRED" : "EMPLOYEE_LINK_REQUIRED");
+                        nurse.put("name", account.getUserId() == null ? "Nurse account" : account.getUserId());
+                        nurse.put("employeeCode", account.getEmployeeCode() == null ? "" : account.getEmployeeCode());
+                        nurse.put("employmentStatus", StringUtils.hasText(account.getEmployeeCode())
+                                ? "LINKED" : "NOT_LINKED");
+                        nurse.put("employmentActive", StringUtils.hasText(account.getEmployeeCode()));
+                        nurse.put("departmentId", "");
+                        nurse.put("departmentName", "");
+                        nurse.put("walkIn", false);
+                        nurse.put("accountOnly", true);
+                        nurses.add(nurse);
+                    });
+        }
+        return nurses;
     }
-
-    private record NurseAccountEmployment(user account, Employee employment, NurseProfile profile) {}
 
     @PostMapping("/nurses/walk-in")
     @ResponseStatus(HttpStatus.CREATED)
-    public Employee createWalkInNurse(@RequestBody WalkInNurseRequest request) {
+    public NurseProfile createWalkInNurse(@RequestBody WalkInNurseRequest request) {
         if (request == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Walk-in nurse details are required");
         }

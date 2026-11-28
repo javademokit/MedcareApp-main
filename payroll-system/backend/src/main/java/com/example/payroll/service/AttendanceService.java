@@ -3,10 +3,11 @@ package com.example.payroll.service;
 import com.example.payroll.dto.Dtos.*;
 import com.example.payroll.model.Attendance;
 import com.example.payroll.model.AttendanceStatus;
+import com.example.payroll.model.LeaveStatus;
 import com.example.payroll.repo.AttendanceRepository;
 import com.example.payroll.repo.EmployeeRepository;
+import com.example.payroll.repo.LeaveRequestRepository;
 import com.example.payroll.repo.PayrollRunRepository;
-import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -19,11 +20,19 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 @Service
-@RequiredArgsConstructor
 public class AttendanceService {
     private final AttendanceRepository attendance;
     private final EmployeeRepository employees;
     private final PayrollRunRepository runs;
+    private final LeaveRequestRepository leaves;
+
+    public AttendanceService(AttendanceRepository attendance, EmployeeRepository employees,
+                             PayrollRunRepository runs, LeaveRequestRepository leaves) {
+        this.attendance = attendance;
+        this.employees = employees;
+        this.runs = runs;
+        this.leaves = leaves;
+    }
 
     public AttendanceMonth month(String month) {
         YearMonth ym = YearMonth.parse(month);
@@ -54,6 +63,10 @@ public class AttendanceService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Weekends are weekly offs");
         if (!employees.existsById(u.employeeId()))
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Employee not found");
+        if (leaves.existsByEmployeeIdAndStatusAndFromDateLessThanEqualAndToDateGreaterThanEqual(
+                u.employeeId(), LeaveStatus.APPROVED, u.date(), u.date())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Approved paid leave cannot be changed in attendance");
+        }
         var existing = attendance.findByEmployeeIdAndWorkDate(u.employeeId(), u.date());
         if (u.status() == AttendanceStatus.PRESENT || u.status() == AttendanceStatus.WEEKLY_OFF) {
             existing.ifPresent(attendance::delete);           // present is the default, so no row needed

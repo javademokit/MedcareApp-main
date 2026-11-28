@@ -24,6 +24,11 @@ public class PayrollCalculator {
     private static final RoundingMode RM = RoundingMode.HALF_UP;
 
     public PayrollRow calculate(Employee e, YearMonth ym, Map<LocalDate, AttendanceStatus> marked) {
+        return calculate(e, ym, marked, BigDecimal.ZERO);
+    }
+
+    public PayrollRow calculate(Employee e, YearMonth ym, Map<LocalDate, AttendanceStatus> marked,
+                               BigDecimal additionalEarnings) {
         int n = ym.lengthOfMonth();
         BigDecimal paid = BigDecimal.ZERO, lop = BigDecimal.ZERO, weeklyOff = BigDecimal.ZERO;
         for (int d = 1; d <= n; d++) {
@@ -63,6 +68,9 @@ public class PayrollCalculator {
         }
         if (balance != null) {
             earnings.add(line(balance.getName(), g.subtract(fixed).max(BigDecimal.ZERO).multiply(f)));
+        }
+        if (additionalEarnings != null && additionalEarnings.signum() > 0) {
+            earnings.add(line("Approved overtime", additionalEarnings));
         }
         boolean over = g.compareTo(fixed) < 0;
         BigDecimal gross = sum(earnings);

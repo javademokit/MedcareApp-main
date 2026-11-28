@@ -66,7 +66,8 @@ public class DoctorPortalController {
     }
 
     @GetMapping("/medications")
-    public List<PrescribableMedication> getPrescribableMedications() {
+    public List<PrescribableMedication> getPrescribableMedications(Principal principal) {
+        getLinkedDoctor(principal);
         return pharmacyService.getPrescribableMedications();
     }
 
@@ -213,6 +214,10 @@ public class DoctorPortalController {
         if (account.getDoctorId() == null || account.getDoctorId().isBlank()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "No doctor profile is linked to this account. Contact your hospital administrator.");
+        }
+        if (!userService.hasValidPayrollDoctorLink(account)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Doctor access requires a linked Payroll Desk employee. Contact your hospital administrator.");
         }
         return doctorRepository.findById(account.getDoctorId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,

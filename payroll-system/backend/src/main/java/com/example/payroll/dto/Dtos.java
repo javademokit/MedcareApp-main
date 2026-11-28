@@ -5,6 +5,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.Instant;
+import java.time.LocalTime;
 import java.util.List;
 
 public final class Dtos {
@@ -28,6 +29,32 @@ public final class Dtos {
     public record EmployeeProfilePictureDto(String contentType, long size, Instant uploadedAt) {}
 
     public record AttendanceUpdate(Long employeeId, LocalDate date, AttendanceStatus status) {}
+    public record LeaveRequestForm(String leaveType, LocalDate fromDate, LocalDate toDate, String reason) {}
+    public record LeaveRequestDto(String id, Long employeeId, String employeeCode, String employeeName,
+                                  String leaveType, LocalDate fromDate, LocalDate toDate, String reason,
+                                  LeaveStatus status, LocalDateTime requestedAt, LocalDateTime reviewedAt,
+                                  String reviewedBy) {}
+    public record OvertimeRequestForm(LocalDate overtimeDate, BigDecimal hours, String reason) {}
+    public record OvertimeApprovalForm(boolean includeInPayroll) {}
+    public record OvertimePaymentForm(LocalDate paymentDate, String paymentReference) {}
+    public record OvertimeSettingForm(String employeeRole, BigDecimal dailyAllowance) {}
+    public record OvertimeSettingDto(String id, String employeeRole, BigDecimal dailyAllowance,
+                                     LocalDateTime updatedAt, String updatedBy) {}
+    public record EmployeeOvertimeAllowanceDto(String employeeRole, BigDecimal dailyAllowance,
+                                               boolean configured) {}
+    public record OvertimeRequestDto(String id, Long employeeId, String employeeCode, String employeeName,
+                                     String employeeRole, LocalDate overtimeDate, BigDecimal hours, String reason,
+                                     String payrollMonth, BigDecimal dailyAllowance,
+                                     BigDecimal approvedAmount, OvertimeStatus status, boolean includeInPayroll,
+                                     LocalDateTime requestedAt, LocalDateTime reviewedAt, String reviewedBy,
+                                     LocalDate paymentDate, String paymentReference, LocalDateTime paidAt,
+                                     String paidBy) {}
+    public record ShiftAttendanceDto(String shiftId, String employeeCode, String employeeName, String employeeRole,
+                                     String department, LocalDate workDate, String shiftStatus,
+                                     LocalTime scheduledStart, LocalTime scheduledEnd, Instant checkInAt,
+                                     Instant checkOutAt, Long workedMinutes) {}
+    public record ShiftAttendanceForm(String employeeCode, LocalDate workDate, LocalTime scheduledStart,
+                                      LocalTime scheduledEnd, String notes) {}
     public record EmployeeAttendance(Long employeeId, String code, String name, String department,
                                      String role, List<String> days) {}
     public record AttendanceMonth(String month, boolean processed, int daysInMonth, List<EmployeeAttendance> employees) {}

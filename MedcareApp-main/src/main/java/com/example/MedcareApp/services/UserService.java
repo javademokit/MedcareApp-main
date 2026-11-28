@@ -63,6 +63,14 @@ public class UserService {
     }
 
     public user createStaffUser(user newUser, Set<String> roles, DoctorProfileRequest doctorProfile) {
+        return createStaffUser(newUser, roles, doctorProfile, null);
+    }
+
+    public user createStaffUser(
+            user newUser,
+            Set<String> roles,
+            DoctorProfileRequest doctorProfile,
+            PayrollEmployeeClient.PayrollDoctorEmployee payrollEmployee) {
         if (newUser == null || !StringUtils.hasText(newUser.getEmailId())
                 || !StringUtils.hasText(newUser.getUserId())
                 || newUser.getPassword() == null || newUser.getPassword().length() < 12) {
@@ -81,22 +89,37 @@ public class UserService {
         if (normalizedRoles.isEmpty() || !staffRoles.containsAll(normalizedRoles)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select one or more valid staff roles");
         }
+        Doctor linkedDoctor = null;
         if (normalizedRoles.contains("DOCTOR")) {
             if (doctorProfile != null) {
+                if (StringUtils.hasText(newUser.getDoctorId()) || payrollEmployee != null) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                            "Choose one doctor profile or payroll employee link");
+                }
+            } else if (payrollEmployee != null) {
                 if (StringUtils.hasText(newUser.getDoctorId())) {
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                            "Choose either a new doctor profile or an existing profile");
+                            "Choose either a payroll employee or an existing doctor profile");
                 }
+                validatePayrollDoctorEmployee(payrollEmployee);
+                linkedDoctor = findPayrollDoctorProfile(payrollEmployee.code());
+                if (linkedDoctor != null) ensureDoctorProfileUnlinked(linkedDoctor.getId(), null);
             } else {
-                validateDoctorProfile(newUser.getDoctorId());
+                linkedDoctor = validateDoctorProfile(newUser.getDoctorId());
+                if (!StringUtils.hasText(linkedDoctor.getPayrollEmployeeCode())) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                            "Doctor accounts must be linked to a Payroll Desk employee");
+                }
                 ensureDoctorProfileUnlinked(newUser.getDoctorId(), null);
+                newUser.setPayrollEmployeeCode(linkedDoctor.getPayrollEmployeeCode());
             }
         } else {
-            if (doctorProfile != null) {
+            if (doctorProfile != null || payrollEmployee != null) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "A doctor profile can only be created for a doctor account");
+                        "A doctor employee link can only be used for a doctor account");
             }
             newUser.setDoctorId(null);
+            newUser.setPayrollEmployeeCode(null);
         }
         if (!userRepository.findAllByEmailIdIgnoreCase(normalizedEmail).isEmpty()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "An account with this email already exists");
@@ -110,7 +133,16 @@ public class UserService {
         newUser.setRoles(normalizedRoles);
         newUser.setActive(true);
         newUser.setPassword(passwordEncoder.encode(newUser.getPassword()));
-        if (normalizedRoles.contains("DOCTOR") && doctorProfile != null) {
+        if (normalizedRoles.contains("DOCTOR") && payrollEmployee != null) {
+            Doctor doctor = linkedDoctor == null ? newPayrollDoctorProfile(payrollEmployee) : linkedDoctor;
+            doctor.setPayrollEmployeeCode(payrollEmployee.code());
+            if (!StringUtils.hasText(doctor.getEmployeeId())) {
+                doctor.setEmployeeId(StaffIdentifierGenerator.generate("DT"));
+            }
+            Doctor savedDoctor = doctorRepository.save(doctor);
+            newUser.setDoctorId(savedDoctor.getId());
+            newUser.setPayrollEmployeeCode(payrollEmployee.code());
+        } else if (normalizedRoles.contains("DOCTOR") && doctorProfile != null) {
             Doctor doctor = new Doctor();
             doctor.setDoctorName(doctorProfile.getDoctorName().trim());
             doctor.setDoctorSpecialistName(doctorProfile.getDoctorSpecialistName().trim());
@@ -126,6 +158,9 @@ public class UserService {
             doctor.setEmployeeId(StaffIdentifierGenerator.generate("DT"));
             Doctor savedDoctor = doctorRepository.save(doctor);
             newUser.setDoctorId(savedDoctor.getId());
+            newUser.setPayrollEmployeeCode(null);
+        } else if (normalizedRoles.contains("DOCTOR") && linkedDoctor != null) {
+            newUser.setPayrollEmployeeCode(linkedDoctor.getPayrollEmployeeCode());
         }
         if (normalizedRoles.contains("PHARMACIST")) {
             newUser.setEmployeeCode(StaffIdentifierGenerator.generate("PT"));
@@ -176,21 +211,84 @@ public class UserService {
         return savedAccount;
     }
 
-    public user assignDoctorProfile(String userId, String doctorId) {
+    public user assignPayrollDoctorEmployee(
+            String userId,
+            PayrollEmployeeClient.PayrollDoctorEmployee payrollEmployee) {
         List<user> matches = userRepository.findByUserId(userId);
         if (matches.size() != 1) {
             throw new ResponseStatusException(matches.isEmpty() ? HttpStatus.NOT_FOUND : HttpStatus.CONFLICT,
                     matches.isEmpty() ? "User not found" : "User ID is not unique");
         }
         user account = matches.get(0);
-        if (!account.getRoles().contains("DOCTOR")) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Assign the DOCTOR role before linking a doctor profile");
+        validatePayrollDoctorEmployee(payrollEmployee);
+        Doctor doctor = findPayrollDoctorProfile(payrollEmployee.code());
+        if (doctor != null) {
+            ensureDoctorProfileUnlinked(doctor.getId(), account.getId());
         }
-        validateDoctorProfile(doctorId);
-        ensureDoctorProfileUnlinked(doctorId, account.getId());
-        account.setDoctorId(doctorId.trim());
+        doctor = savePayrollDoctorProfile(payrollEmployee, doctor);
+        account.setDoctorId(doctor.getId());
+        account.setPayrollEmployeeCode(payrollEmployee.code());
         return userRepository.save(account);
+    }
+
+    private Doctor findPayrollDoctorProfile(String employeeCode) {
+        List<Doctor> matches = java.util.stream.Stream.concat(
+                        doctorRepository.findAllByPayrollEmployeeCodeIgnoreCase(employeeCode).stream(),
+                        doctorRepository.findAllByEmployeeIdIgnoreCase(employeeCode).stream())
+                .collect(java.util.stream.Collectors.toMap(
+                        Doctor::getId, doctor -> doctor, (first, ignored) -> first))
+                .values().stream()
+                .toList();
+        if (matches.size() > 1) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Multiple doctor profiles match this payroll employee ID");
+        }
+        return matches.isEmpty() ? null : matches.get(0);
+    }
+
+    private void validatePayrollDoctorEmployee(PayrollEmployeeClient.PayrollDoctorEmployee employee) {
+        if (!StringUtils.hasText(employee.code()) || !StringUtils.hasText(employee.name())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "A valid payroll doctor employee is required");
+        }
+    }
+
+    private Doctor newPayrollDoctorProfile(PayrollEmployeeClient.PayrollDoctorEmployee employee) {
+        Doctor doctor = new Doctor();
+        doctor.setEmployeeId(StaffIdentifierGenerator.generate("DT"));
+        doctor.setPayrollEmployeeCode(employee.code());
+        doctor.setDoctorName(employee.name());
+        doctor.setDoctorSpecialistName(StringUtils.hasText(employee.department())
+                ? employee.department() : "General medicine");
+        doctor.setDoctorMobileNo(StringUtils.hasText(employee.phone()) ? employee.phone() : null);
+        doctor.setDoctorDestination(StringUtils.hasText(employee.department())
+                ? employee.department() : "Not assigned");
+        doctor.setDoctorAvailabletime(List.of());
+        doctor.setDoctorslot(0);
+        doctor.setDoctorfee(0);
+        return doctor;
+    }
+
+    private Doctor savePayrollDoctorProfile(
+            PayrollEmployeeClient.PayrollDoctorEmployee employee,
+            Doctor doctor) {
+        Doctor profile = doctor == null ? newPayrollDoctorProfile(employee) : doctor;
+        profile.setPayrollEmployeeCode(employee.code());
+        if (!StringUtils.hasText(profile.getEmployeeId())) {
+            profile.setEmployeeId(StaffIdentifierGenerator.generate("DT"));
+        }
+        return doctorRepository.save(profile);
+    }
+
+    public boolean hasValidPayrollDoctorLink(user account) {
+        if (account == null || !StringUtils.hasText(account.getDoctorId())
+                || !StringUtils.hasText(account.getPayrollEmployeeCode())) {
+            return false;
+        }
+        return doctorRepository.findById(account.getDoctorId().trim())
+                .map(doctor -> StringUtils.hasText(doctor.getPayrollEmployeeCode())
+                        && doctor.getPayrollEmployeeCode().equalsIgnoreCase(account.getPayrollEmployeeCode().trim()))
+                .orElse(false);
     }
 
     private void ensureDoctorProfileUnlinked(String doctorId, String exceptUserId) {
@@ -222,13 +320,23 @@ public class UserService {
         user account = matchingUsers.get(0);
         if (!account.isActive() || !StringUtils.hasText(account.getPassword())) return null;
         String storedPassword = account.getPassword();
-        if (passwordEncoder.matches(rawPassword, storedPassword)) return account;
-
-        if (!storedPassword.startsWith("$2") && storedPassword.equals(rawPassword)) {
+        boolean passwordNeedsUpgrade = false;
+        if (!passwordEncoder.matches(rawPassword, storedPassword)) {
+            if (storedPassword.startsWith("$2") || !storedPassword.equals(rawPassword)) return null;
             account.setPassword(passwordEncoder.encode(rawPassword));
-            return userRepository.save(account);
+            passwordNeedsUpgrade = true;
         }
-        return null;
+        boolean rolesChanged = false;
+        if (account.getRoles().contains("DOCTOR") && !hasValidPayrollDoctorLink(account)) {
+            Set<String> remainingRoles = account.getRoles().stream()
+                    .filter(role -> !"DOCTOR".equals(role))
+                    .collect(java.util.stream.Collectors.toUnmodifiableSet());
+            if (remainingRoles.isEmpty()) return null;
+            account.setRoles(remainingRoles);
+            rolesChanged = true;
+        }
+        if (passwordNeedsUpgrade || rolesChanged) return userRepository.save(account);
+        return account;
     }
 
     public List<user> getAllUsers() {
@@ -286,6 +394,10 @@ public class UserService {
                     matches.isEmpty() ? "User not found" : "User ID is not unique");
         }
         user account = matches.get(0);
+        if (normalizedRoles.contains("DOCTOR") && !hasValidPayrollDoctorLink(account)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Link this account to a Payroll Desk doctor employee before assigning the DOCTOR role");
+        }
         account.setRoles(normalizedRoles);
         return userRepository.save(account);
     }

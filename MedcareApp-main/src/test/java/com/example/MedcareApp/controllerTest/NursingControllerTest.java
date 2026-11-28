@@ -7,7 +7,7 @@ import static org.mockito.Mockito.when;
 
 import com.example.MedcareApp.Controller.NursingController;
 import com.example.MedcareApp.Entity.Patient;
-import com.example.MedcareApp.Entity.hrpayroll.Employee;
+import com.example.MedcareApp.Entity.nursing.NurseProfile;
 import com.example.MedcareApp.Entity.nursing.PatientAssignment;
 import com.example.MedcareApp.Entity.user;
 import com.example.MedcareApp.Interafce.PatientRepository;
@@ -20,9 +20,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.ArgumentMatchers.anyString;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -71,7 +70,7 @@ class NursingControllerTest {
     }
 
     @Test
-    void nurseListExcludesAccountsWithoutNurseEmploymentRecords() {
+    void nurseListUsesClinicalProfilesAndIncludesAccountsWithoutProfiles() {
         user admin = new user();
         admin.setId("admin-1");
         admin.setRoles(Set.of("HOSPITAL_ADMIN"));
@@ -79,29 +78,34 @@ class NursingControllerTest {
         employedNurse.setId("nurse-1");
         employedNurse.setEmailId("nurse@example.test");
         employedNurse.setUserId("nurse.login");
+        employedNurse.setEmployeeCode("NUR-12345678");
         employedNurse.setRoles(Set.of("NURSE"));
         user unrelatedAccount = new user();
         unrelatedAccount.setId("other-1");
         unrelatedAccount.setEmailId("doctor@example.test");
         unrelatedAccount.setUserId("doctor.login");
         unrelatedAccount.setRoles(Set.of("NURSE"));
-        Employee nurseEmployment = new Employee();
-        nurseEmployment.setEmployeeCode("NUR-12345678");
-        nurseEmployment.setEmployeeType("NURSE");
-        nurseEmployment.setStatus("ACTIVE");
-        nurseEmployment.setEmail("nurse@example.test");
+        NurseProfile profile = new NurseProfile();
+        profile.setId("profile-1");
+        profile.setAccountId("nurse-1");
+        profile.setEmployeeId("NUR-12345678");
+        profile.setName("Nurse One");
+        profile.setEmail("nurse@example.test");
+        profile.setStatus("ACTIVE");
 
         when(userRepository.findAllByEmailIdIgnoreCase("admin@example.test")).thenReturn(List.of(admin));
         when(userRepository.findAll()).thenReturn(List.of(employedNurse, unrelatedAccount));
-        when(nursingService.getNurseProfiles()).thenReturn(List.of());
-        when(nursingService.getNurseEmployments()).thenReturn(List.of(nurseEmployment));
+        when(nursingService.getNurseProfiles()).thenReturn(List.of(profile));
+        when(nursingService.getNurseAccountForProfile(eq(profile), anyList())).thenReturn(employedNurse);
 
         List<java.util.Map<String, Object>> nurses = controller.getNurses(() -> "admin@example.test");
 
-        assertEquals(1, nurses.size());
+        assertEquals(2, nurses.size());
         assertEquals("NUR-12345678", nurses.get(0).get("employeeCode"));
         assertEquals("NUR-12345678", nurses.get(0).get("id"));
         assertEquals("nurse-1", nurses.get(0).get("accountId"));
+        assertEquals(true, nurses.get(1).get("accountOnly"));
+        assertEquals("EMPLOYEE_LINK_REQUIRED", nurses.get(1).get("status"));
     }
 
     @Test

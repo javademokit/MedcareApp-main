@@ -16,6 +16,7 @@ import java.util.Set;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.security.MessageDigest;
 import java.util.stream.Collectors;
 
 @Service
@@ -26,6 +27,11 @@ public class PayrollSessionAccessService {
             Set.of("SUPER_ADMIN", "HOSPITAL_ADMIN", "CLINIC_ADMIN", "HR", "FINANCE");
     private static final Set<String> HR_ROLES =
             Set.of("SUPER_ADMIN", "HOSPITAL_ADMIN", "CLINIC_ADMIN", "HR");
+    private static final Set<String> OVERTIME_EMPLOYEE_ROLES = Set.of(
+            "DOCTOR", "NURSE", "HEAD_NURSE", "RECEPTIONIST", "CRM_EXECUTIVE", "BILLING_EXECUTIVE",
+            "FINANCE", "HR", "PHARMACIST", "LAB_TECHNICIAN");
+    private static final Set<String> OVERTIME_REVIEW_ROLES =
+            Set.of("SUPER_ADMIN", "HOSPITAL_ADMIN", "CLINIC_ADMIN", "HR", "CRM_EXECUTIVE", "FINANCE");
 
     private final RestClient.Builder restClientBuilder;
 
@@ -52,10 +58,46 @@ public class PayrollSessionAccessService {
     }
 
     public String requireDoctorPayslipAccess(HttpServletRequest request) {
+        return requireDoctorAccess(request, "Doctor access is required for this payslip");
+    }
+
+    public String requireDoctorAccess(HttpServletRequest request) {
+        return requireDoctorAccess(request, "Doctor access is required");
+    }
+
+    public String requireEmployeeCode(HttpServletRequest request) {
+        Map<String, Object> account = authenticatedAccount(request);
+        Set<String> roles = readRoles(account);
+        if (roles.stream().noneMatch(Set.of("DOCTOR", "NURSE", "HEAD_NURSE")::contains)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Staff access is required");
+        }
+        Object employeeCode = account.get("employeeCode");
+        if (!(employeeCode instanceof String code) || code.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "The signed-in staff account is not linked to a Payroll employee");
+        }
+        return code.trim();
+    }
+
+    public String requireOvertimeEmployeeCode(HttpServletRequest request) {
+        Map<String, Object> account = authenticatedAccount(request);
+        Set<String> roles = readRoles(account);
+        if (roles.stream().noneMatch(OVERTIME_EMPLOYEE_ROLES::contains)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Employee access is required");
+        }
+        Object employeeCode = account.get("employeeCode");
+        if (!(employeeCode instanceof String code) || code.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "The signed-in staff account is not linked to a Payroll employee");
+        }
+        return code.trim();
+    }
+
+    private String requireDoctorAccess(HttpServletRequest request, String forbiddenMessage) {
         Map<String, Object> account = authenticatedAccount(request);
         Set<String> roles = readRoles(account);
         if (!roles.contains("DOCTOR")) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Doctor access is required for this payslip");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, forbiddenMessage);
         }
         Object email = account.get("emailId");
         if (!(email instanceof String emailAddress) || emailAddress.isBlank()) {
@@ -102,8 +144,53 @@ public class PayrollSessionAccessService {
     }
 
     public void requireHrAccess(HttpServletRequest request) {
-        if (authorizePayroll(request).stream().noneMatch(HR_ROLES::contains)) {
+        if (!hasHrRole(request)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "HR or hospital administrator access is required");
+        }
+    }
+
+    public boolean hasHrRole(HttpServletRequest request) {
+        return readRoles(authenticatedAccount(request)).stream().anyMatch(HR_ROLES::contains);
+    }
+
+    public String requireHrEmail(HttpServletRequest request) {
+        requireHrAccess(request);
+        Object email = authenticatedAccount(request).get("emailId");
+        return email instanceof String emailAddress && !emailAddress.isBlank()
+                ? emailAddress.trim()
+                : "Payroll administrator";
+    }
+
+    public void requireOvertimeReviewAccess(HttpServletRequest request) {
+        if (readRoles(authenticatedAccount(request)).stream().noneMatch(OVERTIME_REVIEW_ROLES::contains)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Payroll, CRM, or HR reviewer access is required");
+        }
+    }
+
+    public String requireOvertimeReviewerEmail(HttpServletRequest request) {
+        requireOvertimeReviewAccess(request);
+        Object email = authenticatedAccount(request).get("emailId");
+        return email instanceof String emailAddress && !emailAddress.isBlank()
+                ? emailAddress.trim()
+                : "Payroll reviewer";
+    }
+
+    public void requireCsrfToken(HttpServletRequest request) {
+        String header = request.getHeader("X-XSRF-TOKEN");
+        String cookie = null;
+        if (request.getCookies() != null) {
+            for (var item : request.getCookies()) {
+                if ("XSRF-TOKEN".equals(item.getName())) {
+                    cookie = item.getValue();
+                    break;
+                }
+            }
+        }
+        if (header == null || cookie == null || header.isBlank()
+                || !MessageDigest.isEqual(header.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                cookie.getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "A valid request security token is required");
         }
     }
 

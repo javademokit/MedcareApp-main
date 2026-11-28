@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.HashMap;
 import java.util.stream.Collectors;
 
 @Service
@@ -27,15 +28,18 @@ public class PayrollService {
     private final AttendanceRepository attendance;
     private final PayrollRunRepository runs;
     private final PayslipSnapshotRepository snapshots;
+    private final OvertimeRequestRepository overtimeRequests;
     private final PayrollCalculator calculator;
     private final ObjectMapper mapper;
 
     public PayrollService(EmployeeRepository employees, AttendanceRepository attendance, PayrollRunRepository runs,
-                         PayslipSnapshotRepository snapshots, PayrollCalculator calculator, ObjectMapper mapper) {
+                         PayslipSnapshotRepository snapshots, OvertimeRequestRepository overtimeRequests,
+                         PayrollCalculator calculator, ObjectMapper mapper) {
         this.employees = employees;
         this.attendance = attendance;
         this.runs = runs;
         this.snapshots = snapshots;
+        this.overtimeRequests = overtimeRequests;
         this.calculator = calculator;
         this.mapper = mapper;
     }
@@ -100,6 +104,11 @@ public class PayrollService {
         for (PayrollRow r : rows) {
             snapshots.save(new PayslipSnapshot(null, run.getId(), r.employeeId(), toJson(r)));
         }
+        for (OvertimeRequest overtime : payrollOvertime(ym)) {
+            overtime.setStatus(OvertimeStatus.INCLUDED_IN_PAYROLL);
+            overtime.setPayrollMonth(ym.toString());
+            overtimeRequests.save(overtime);
+        }
         return toMonth(ym, run, rows);
     }
 
@@ -115,9 +124,21 @@ public class PayrollService {
                 .findByWorkDateBetween(ym.atDay(1), ym.atEndOfMonth()).stream()
                 .collect(Collectors.groupingBy(Attendance::getEmployeeId,
                         Collectors.toMap(Attendance::getWorkDate, Attendance::getStatus)));
+        Map<Long, BigDecimal> overtimeByEmployee = new HashMap<>();
+        for (OvertimeRequest overtime : payrollOvertime(ym)) {
+            if (overtime.getEmployeeId() != null && overtime.getApprovedAmount() != null) {
+                overtimeByEmployee.merge(overtime.getEmployeeId(), overtime.getApprovedAmount(), BigDecimal::add);
+            }
+        }
         return employees.findAllByOrderByIdAsc().stream()
-                .map(e -> calculator.calculate(e, ym, byEmp.getOrDefault(e.getId(), Map.of())))
+                .map(e -> calculator.calculate(e, ym, byEmp.getOrDefault(e.getId(), Map.of()),
+                        overtimeByEmployee.getOrDefault(e.getId(), BigDecimal.ZERO)))
                 .toList();
+    }
+
+    private List<OvertimeRequest> payrollOvertime(YearMonth ym) {
+        return overtimeRequests.findByOvertimeDateBetweenAndStatusAndIncludeInPayrollTrueOrderByOvertimeDateAsc(
+                ym.atDay(1), ym.atEndOfMonth(), OvertimeStatus.APPROVED);
     }
 
     private static PayrollRow withWeeklyOffDays(PayrollRow row, YearMonth ym) {

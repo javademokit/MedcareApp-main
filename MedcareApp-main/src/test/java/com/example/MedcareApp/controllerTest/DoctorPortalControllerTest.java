@@ -38,6 +38,7 @@ class DoctorPortalControllerTest {
         account.setActive(true);
         account.setDoctorId("doctor-profile-1");
         when(userService.getUserByEmail("doctor@example.test")).thenReturn(account);
+        when(userService.hasValidPayrollDoctorLink(account)).thenReturn(true);
         Doctor doctor = new Doctor();
         doctor.setId("doctor-profile-1");
         doctor.setEmployeeId("DT-1001");
@@ -89,6 +90,7 @@ class DoctorPortalControllerTest {
         account.setActive(true);
         account.setDoctorId("doctor-profile-1");
         when(userService.getUserByEmail("doctor@example.test")).thenReturn(account);
+        when(userService.hasValidPayrollDoctorLink(account)).thenReturn(true);
         Doctor doctor = new Doctor();
         doctor.setId("doctor-profile-1");
         doctor.setEmployeeId("DT-1001");

@@ -14,7 +14,9 @@ React app from `../GitHub/appp`.
 ## How it works
 - **Salary structures**: a template defines basic as % of gross, extra earnings (% of basic, % of gross, fixed, or balance) and deductions (% of basic with cap, % of gross, fixed).
 - **Employees**: each has a department, role, monthly gross and assigned salary structure. The employee form offers hospital and support-role suggestions while allowing custom job titles.
-- **Attendance**: the monthly register can be searched by employee name, ID, department or role. Only exceptions are stored. Weekdays default to present, Saturdays and Sundays are weekly offs.
+- **Attendance**: the monthly register can be searched by employee name, ID, department or role. Only exceptions are stored. Weekdays default to present, Saturdays and Sundays are weekly offs. Payroll reviewers can also view doctor shift check-in/out times sourced from Medcare.
+- **Doctor leave**: doctors submit requests from their dashboard; HR and hospital administrators review them in Payroll Desk. Approved weekdays are recorded as paid leave, cannot be overwritten in attendance, and cannot be changed after payroll is processed.
+- **Overtime**: linked employees submit requests from their workspace. Payroll, CRM and HR reviewers approve or reject them. Separate payout is the default; reviewers can optionally include an approved amount in that month's salary. Separate payments are recorded after transfer and are not initiated by the service.
 - **Pay** = gross split by the structure, then prorated by paid days / days in month. Present, paid leave and weekly offs are paid, a half day counts 0.5, absent is unpaid.
 - **Payroll run**: processing a month saves a payslip snapshot per employee and locks that month's attendance.
 - **Auto-run**: `PayrollScheduler` runs at 6:00 pm on the last day of every month (cron `0 0 18 L * *`, zone from `payroll.timezone`). It can be switched off in the UI.
@@ -45,7 +47,16 @@ Demo structures, 10 employees and sample absences load on first backend start.
 | GET/POST | /api/structures, PUT/DELETE /api/structures/{id} | manage templates |
 | POST | /api/structures/preview | full-month breakdown for a draft template |
 | GET | /api/attendance?month=2026-11 | attendance register with employee ID, department, role and day statuses |
+| GET | /api/attendance/shifts?month=2026-11 | doctor shift start/end and worked hours from Medcare |
 | PUT | /api/attendance | `{employeeId, date, status}` |
+| GET/POST | /api/leaves/me | signed-in doctor's leave requests |
+| GET | /api/leaves?month=2026-11 | requests overlapping a pay period (HR/admin) |
+| PUT | /api/leaves/{id}/{approve\|reject} | review a pending leave request (HR/admin) |
+| GET | /api/overtime-requests/mine | signed-in employee's overtime requests |
+| POST | /api/overtime-requests | submit overtime already worked |
+| GET | /api/overtime-requests | reviewer queue (HR/CRM/Finance/admin) |
+| PUT | /api/overtime-requests/{id}/{approve\|reject} | review and optionally include approved overtime in salary |
+| PUT | /api/overtime-requests/{id}/pay | record a completed separate payout |
 | GET | /api/payroll/{month} | live figures, or saved figures if processed |
 | POST | /api/payroll/{month}/run | process the month now |
 | GET | /api/payroll/runs | run history |

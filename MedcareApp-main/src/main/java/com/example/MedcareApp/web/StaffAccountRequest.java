@@ -21,6 +21,8 @@ public class StaffAccountRequest {
 
     private String doctorId;
 
+    private String payrollEmployeeCode;
+
     @Valid
     private DoctorProfileRequest doctorProfile;
 

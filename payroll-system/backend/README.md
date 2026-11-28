@@ -5,7 +5,39 @@ salary-structure, and payroll data. Run it alongside the Medcare API; the
 employee endpoints validate the existing Medcare session and require the
 matching CSRF token. Onboarding and employee-document routes are limited to HR
 and hospital administrator roles. The same access rules apply to profile
-pictures.
+pictures. Doctor leave requests are tied to the signed-in doctor's payroll
+employee, reviewed by HR in Payroll Desk, and approved weekdays are recorded as
+paid leave. Payroll Desk reads scheduled-shift check-in/out times from Medcare.
+
+## Doctor attendance and leave
+
+- `GET /api/leaves/me` lists the signed-in doctor's leave requests.
+- `POST /api/leaves/me` submits a dated leave request and requires the CSRF token.
+- `GET /api/leaves?month=2026-11` lists requests overlapping a pay period; HR and
+  hospital administrators can review them in Payroll Desk.
+- `PUT /api/leaves/{id}/approve` approves a request and marks its weekdays as
+  paid leave in the attendance register.
+- `PUT /api/leaves/{id}/reject` rejects a pending request.
+- `GET /api/attendance/shifts?month=2026-11` returns doctor shift check-in/out
+  data from Medcare for authorized payroll reviewers.
+
+Requests cannot overlap another pending or approved leave, and leave changes
+are blocked once any affected payroll month has been processed. Approved
+paid-leave dates are locked against manual attendance changes.
+
+## Overtime requests and payouts
+
+- `GET /api/overtime-requests/mine` and `POST /api/overtime-requests` let linked
+  employees list and submit overtime already worked.
+- `GET /api/overtime-requests` lists the review queue for HR, CRM, Finance, and
+  hospital administrators.
+- `PUT /api/overtime-requests/{id}/approve` records the approved amount. Separate
+  payout is the default; `includeInPayroll` can opt the amount into its overtime
+  month if that payroll has not yet been processed.
+- `PUT /api/overtime-requests/{id}/reject` rejects a pending request.
+- `PUT /api/overtime-requests/{id}/pay` records a completed separate payout with
+  its date and optional reference. It does not initiate a bank transfer, and
+  salary-included overtime cannot also be marked paid separately.
 
 ## Employee onboarding documents
 

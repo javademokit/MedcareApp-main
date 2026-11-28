@@ -1,10 +1,12 @@
 package com.example.MedcareApp.services;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.never;
 
 import com.example.MedcareApp.Entity.user;
 import com.example.MedcareApp.Entity.Doctor;
@@ -104,7 +106,9 @@ class UserServiceTest {
     void createsDoctorAccountOnlyWhenLinkedToAnExistingDoctorProfile() {
         user request = new user("StrongDoctorPass2026", "doctor-one", "doctor@example.test", "5551234567");
         request.setDoctorId("doctor-profile-1");
-        when(doctorRepository.findById("doctor-profile-1")).thenReturn(Optional.of(new Doctor()));
+        Doctor doctor = new Doctor();
+        doctor.setPayrollEmployeeCode("DT-000042");
+        when(doctorRepository.findById("doctor-profile-1")).thenReturn(Optional.of(doctor));
         when(userRepository.findAllByEmailIdIgnoreCase("doctor@example.test")).thenReturn(List.of());
         when(userRepository.findByUserId("doctor-one")).thenReturn(List.of());
         when(passwordEncoder.encode("StrongDoctorPass2026")).thenReturn("encoded-password");
@@ -113,6 +117,7 @@ class UserServiceTest {
         user created = userService.createStaffUser(request, Set.of("DOCTOR"));
 
         assertEquals("doctor-profile-1", created.getDoctorId());
+        assertEquals("DT-000042", created.getPayrollEmployeeCode());
         assertEquals(Set.of("DOCTOR"), created.getRoles());
     }
 
@@ -139,5 +144,130 @@ class UserServiceTest {
         assertEquals("doctor-profile-new", created.getDoctorId());
         verify(doctorRepository).save(any(Doctor.class));
         verify(userRepository).save(request);
+    }
+
+    @Test
+    void createsOrReusesDoctorProfileForVerifiedPayrollEmployee() {
+        user request = new user("StrongDoctorPass2026", "doctor-payroll", "doctor-payroll@example.test", "5551234567");
+        PayrollEmployeeClient.PayrollDoctorEmployee payrollEmployee =
+                new PayrollEmployeeClient.PayrollDoctorEmployee(
+                        "DT-000042", "Dr. Example", "Cardiology", "5551234567");
+        when(doctorRepository.findAllByPayrollEmployeeCodeIgnoreCase("DT-000042")).thenReturn(List.of());
+        when(doctorRepository.findAllByEmployeeIdIgnoreCase("DT-000042")).thenReturn(List.of());
+        when(userRepository.findAllByEmailIdIgnoreCase("doctor-payroll@example.test")).thenReturn(List.of());
+        when(userRepository.findByUserId("doctor-payroll")).thenReturn(List.of());
+        when(passwordEncoder.encode("StrongDoctorPass2026")).thenReturn("encoded-password");
+        when(doctorRepository.save(any(Doctor.class))).thenAnswer(invocation -> {
+            Doctor doctor = invocation.getArgument(0);
+            doctor.setId("doctor-profile-payroll");
+            return doctor;
+        });
+        when(userRepository.save(request)).thenReturn(request);
+
+        user created = userService.createStaffUser(request, Set.of("DOCTOR"), null, payrollEmployee);
+
+        assertEquals("doctor-profile-payroll", created.getDoctorId());
+        assertEquals("DT-000042", created.getPayrollEmployeeCode());
+        verify(doctorRepository).save(any(Doctor.class));
+        verify(userRepository).save(request);
+    }
+
+    @Test
+    void refusesToLinkPayrollEmployeeToAnotherDoctorLogin() {
+        user request = new user("StrongDoctorPass2026", "doctor-payroll", "doctor-payroll@example.test", "5551234567");
+        PayrollEmployeeClient.PayrollDoctorEmployee payrollEmployee =
+                new PayrollEmployeeClient.PayrollDoctorEmployee(
+                        "DT-000042", "Dr. Example", "Cardiology", "5551234567");
+        Doctor existingDoctor = new Doctor();
+        existingDoctor.setId("doctor-profile-payroll");
+        existingDoctor.setPayrollEmployeeCode("DT-000042");
+        user existingAccount = new user();
+        existingAccount.setId("other-account");
+        existingAccount.setDoctorId("doctor-profile-payroll");
+        when(doctorRepository.findAllByPayrollEmployeeCodeIgnoreCase("DT-000042"))
+                .thenReturn(List.of(existingDoctor));
+        when(doctorRepository.findAllByEmployeeIdIgnoreCase("DT-000042")).thenReturn(List.of());
+        when(userRepository.findAll()).thenReturn(List.of(existingAccount));
+
+        assertThrows(ResponseStatusException.class,
+                () -> userService.createStaffUser(request, Set.of("DOCTOR"), null, payrollEmployee));
+        verify(doctorRepository, never()).save(any(Doctor.class));
+        verify(userRepository, never()).save(any(user.class));
+    }
+
+    @Test
+    void preservesExistingDoctorScheduleAndFeeWhenLinkingPayrollEmployee() {
+        user request = new user("StrongDoctorPass2026", "doctor-payroll", "doctor-payroll@example.test", "5551234567");
+        PayrollEmployeeClient.PayrollDoctorEmployee payrollEmployee =
+                new PayrollEmployeeClient.PayrollDoctorEmployee(
+                        "DT-000042", "Dr. Example", "Cardiology", "5551234567");
+        Doctor existingDoctor = new Doctor();
+        existingDoctor.setId("doctor-profile-payroll");
+        existingDoctor.setEmployeeId("DT-LOCAL-1");
+        existingDoctor.setDoctorAvailabletime(List.of("09:00", "09:30"));
+        existingDoctor.setDoctorslot(2);
+        existingDoctor.setDoctorfee(500);
+        when(doctorRepository.findAllByPayrollEmployeeCodeIgnoreCase("DT-000042"))
+                .thenReturn(List.of(existingDoctor));
+        when(doctorRepository.findAllByEmployeeIdIgnoreCase("DT-000042")).thenReturn(List.of());
+        when(userRepository.findAllByEmailIdIgnoreCase("doctor-payroll@example.test")).thenReturn(List.of());
+        when(userRepository.findByUserId("doctor-payroll")).thenReturn(List.of());
+        when(passwordEncoder.encode("StrongDoctorPass2026")).thenReturn("encoded-password");
+        when(doctorRepository.save(existingDoctor)).thenReturn(existingDoctor);
+        when(userRepository.save(request)).thenReturn(request);
+
+        user created = userService.createStaffUser(request, Set.of("DOCTOR"), null, payrollEmployee);
+
+        assertEquals("doctor-profile-payroll", created.getDoctorId());
+        assertEquals("DT-LOCAL-1", existingDoctor.getEmployeeId());
+        assertEquals("DT-000042", existingDoctor.getPayrollEmployeeCode());
+        assertEquals(List.of("09:00", "09:30"), existingDoctor.getDoctorAvailabletime());
+        assertEquals(2, existingDoctor.getDoctorslot());
+        assertEquals(500, existingDoctor.getDoctorfee());
+    }
+
+    @Test
+    void removesDoctorAccessFromAnAccountWithoutAPayrollEmployeeLinkAtLogin() {
+        user account = new user();
+        account.setId("account-1");
+        account.setEmailId("doctor@example.test");
+        account.setPassword("encoded-password");
+        account.setDoctorId("doctor-profile-1");
+        account.setRoles(Set.of("DOCTOR", "CRM_EXECUTIVE", "HOSPITAL_ADMIN"));
+        when(userRepository.findAllByEmailIdIgnoreCase("doctor@example.test")).thenReturn(List.of(account));
+        when(passwordEncoder.matches("StrongDoctorPass2026", "encoded-password")).thenReturn(true);
+        when(userRepository.save(account)).thenReturn(account);
+
+        user authenticated = userService.authenticate("doctor@example.test", "StrongDoctorPass2026");
+
+        assertEquals(Set.of("CRM_EXECUTIVE", "HOSPITAL_ADMIN"), authenticated.getRoles());
+        verify(userRepository).save(account);
+    }
+
+    @Test
+    void refusesLoginWhenAnUnlinkedDoctorHasNoOtherRoles() {
+        user account = new user();
+        account.setEmailId("doctor@example.test");
+        account.setPassword("encoded-password");
+        account.setDoctorId("doctor-profile-1");
+        account.setRoles(Set.of("DOCTOR"));
+        when(userRepository.findAllByEmailIdIgnoreCase("doctor@example.test")).thenReturn(List.of(account));
+        when(passwordEncoder.matches("StrongDoctorPass2026", "encoded-password")).thenReturn(true);
+
+        assertNull(userService.authenticate("doctor@example.test", "StrongDoctorPass2026"));
+        verify(userRepository, never()).save(any(user.class));
+    }
+
+    @Test
+    void refusesToAssignDoctorRoleWithoutPayrollEmployeeLink() {
+        user account = new user();
+        account.setId("account-1");
+        account.setUserId("staff-one");
+        account.setRoles(Set.of("CRM_EXECUTIVE"));
+        when(userRepository.findByUserId("staff-one")).thenReturn(List.of(account));
+
+        assertThrows(ResponseStatusException.class,
+                () -> userService.updateRoles("staff-one", Set.of("CRM_EXECUTIVE", "DOCTOR")));
+        verify(userRepository, never()).save(any(user.class));
     }
 }

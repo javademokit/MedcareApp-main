@@ -22,6 +22,7 @@ public class user {
     private String emailId;
     private String mobileNo;
     private String doctorId;
+    private String payrollEmployeeCode;
     private String employeeCode;
     private Set<String> roles = Set.of("PATIENT");
     private Boolean active = true;
@@ -83,6 +84,14 @@ public class user {
 
     public void setDoctorId(String doctorId) {
         this.doctorId = doctorId;
+    }
+
+    public String getPayrollEmployeeCode() {
+        return payrollEmployeeCode;
+    }
+
+    public void setPayrollEmployeeCode(String payrollEmployeeCode) {
+        this.payrollEmployeeCode = payrollEmployeeCode;
     }
 
     public String getEmployeeCode() {

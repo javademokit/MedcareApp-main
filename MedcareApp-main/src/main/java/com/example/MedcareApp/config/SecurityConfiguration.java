@@ -127,40 +127,6 @@ public class SecurityConfiguration {
                         .requestMatchers(HttpMethod.POST, "/api/users/logout").authenticated()
                         .requestMatchers("/api/doctor-portal/**").hasRole("DOCTOR")
                         .requestMatchers("/api/patient-portal/**").hasRole("PATIENT")
-                        .requestMatchers("/api/hr/**", "/api/reports/hr/**").hasAnyRole(
-                                "SUPER_ADMIN", "HOSPITAL_ADMIN", "CLINIC_ADMIN", "HR", "FINANCE")
-                        .requestMatchers(HttpMethod.GET, "/api/employee-types", "/api/departments")
-                                .hasAnyRole("SUPER_ADMIN", "HOSPITAL_ADMIN", "CLINIC_ADMIN", "HR", "CRM_EXECUTIVE")
-                        .requestMatchers("/api/employees/**", "/api/employee-types/**", "/api/departments/**",
-                                "/api/designations/**", "/api/shifts/**", "/api/attendance/**").hasAnyRole(
-                                "SUPER_ADMIN", "HOSPITAL_ADMIN", "CLINIC_ADMIN", "HR")
-                        .requestMatchers(HttpMethod.GET, "/api/leaves/mine").hasAnyRole(
-                                "SUPER_ADMIN", "HOSPITAL_ADMIN", "CLINIC_ADMIN", "HR", "FINANCE",
-                                "DOCTOR", "NURSE", "HEAD_NURSE", "RECEPTIONIST", "CRM_EXECUTIVE",
-                                "BILLING_EXECUTIVE", "PHARMACIST", "LAB_TECHNICIAN")
-                        .requestMatchers(HttpMethod.POST, "/api/leaves").hasAnyRole(
-                                "SUPER_ADMIN", "HOSPITAL_ADMIN", "CLINIC_ADMIN", "HR", "FINANCE",
-                                "DOCTOR", "NURSE", "HEAD_NURSE", "RECEPTIONIST", "CRM_EXECUTIVE",
-                                "BILLING_EXECUTIVE", "PHARMACIST", "LAB_TECHNICIAN")
-                        .requestMatchers("/api/leaves/**").hasAnyRole(
-                                "SUPER_ADMIN", "HOSPITAL_ADMIN", "CLINIC_ADMIN", "HR")
-                        .requestMatchers("/api/salary/**").hasAnyRole(
-                                "SUPER_ADMIN", "HOSPITAL_ADMIN", "CLINIC_ADMIN", "HR", "FINANCE")
-                        .requestMatchers("/api/payroll/me/**", "/api/payslips/*/download")
-                                .hasAnyRole(
-                                "SUPER_ADMIN", "HOSPITAL_ADMIN", "CLINIC_ADMIN", "HR", "FINANCE",
-                                "DOCTOR", "NURSE", "HEAD_NURSE", "RECEPTIONIST", "CRM_EXECUTIVE",
-                                "BILLING_EXECUTIVE", "PHARMACIST", "LAB_TECHNICIAN")
-                        .requestMatchers(HttpMethod.GET, "/api/payslips/*/*").hasAnyRole(
-                                "SUPER_ADMIN", "HOSPITAL_ADMIN", "CLINIC_ADMIN", "HR", "FINANCE",
-                                "DOCTOR", "NURSE", "HEAD_NURSE", "RECEPTIONIST", "CRM_EXECUTIVE",
-                                "BILLING_EXECUTIVE", "PHARMACIST", "LAB_TECHNICIAN")
-                        .requestMatchers("/api/payroll/**").hasAnyRole(
-                                "SUPER_ADMIN", "HOSPITAL_ADMIN", "CLINIC_ADMIN", "HR", "FINANCE", "CRM_EXECUTIVE")
-                        .requestMatchers("/api/payslips/**").hasAnyRole(
-                                "SUPER_ADMIN", "HOSPITAL_ADMIN", "CLINIC_ADMIN", "HR", "FINANCE")
-                        .requestMatchers("/api/payroll/run/**").hasAnyRole(
-                                "SUPER_ADMIN", "HOSPITAL_ADMIN", "CLINIC_ADMIN", "HR", "FINANCE")
                         .requestMatchers(HttpMethod.POST,
                                 "/api/billing/appointment-invoices/gateway/payu/callback").permitAll()
                         .requestMatchers("/api/billing/appointment-invoices/**").hasAnyRole(
@@ -216,13 +182,13 @@ public class SecurityConfiguration {
                                 "/api/nursing/bed-waiting-list/*/cancel").hasAnyRole(
                                 "SUPER_ADMIN", "HOSPITAL_ADMIN", "CLINIC_ADMIN", "CRM_EXECUTIVE", "RECEPTIONIST", "HEAD_NURSE")
                         .requestMatchers(HttpMethod.GET, "/api/nursing/beds/*/history").hasAnyRole(
-                                "SUPER_ADMIN", "HOSPITAL_ADMIN", "CLINIC_ADMIN", "HEAD_NURSE")
+                                "SUPER_ADMIN", "HOSPITAL_ADMIN", "CLINIC_ADMIN", "CRM_EXECUTIVE", "HEAD_NURSE")
                         .requestMatchers(HttpMethod.POST, "/api/nursing/rooms", "/api/nursing/rooms/bulk")
                                 .hasAnyRole("SUPER_ADMIN", "HOSPITAL_ADMIN", "CLINIC_ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/nursing/rooms/**")
                                 .hasAnyRole("SUPER_ADMIN", "HOSPITAL_ADMIN", "CLINIC_ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/nursing/beds/*/cleaning-complete")
-                                .hasAnyRole("SUPER_ADMIN", "HOSPITAL_ADMIN", "CLINIC_ADMIN", "HEAD_NURSE")
+                                .hasAnyRole("SUPER_ADMIN", "HOSPITAL_ADMIN", "CLINIC_ADMIN", "CRM_EXECUTIVE", "HEAD_NURSE")
                         .requestMatchers(HttpMethod.GET, "/api/nursing/wards", "/api/nursing/wards/**",
                                 "/api/nursing/rooms/**", "/api/nursing/beds/**",
                                 "/api/nursing/rosters", "/api/nursing/assignments",
@@ -244,7 +210,7 @@ public class SecurityConfiguration {
                         .requestMatchers(HttpMethod.POST, "/api/nursing/wards/*/beds", "/api/nursing/rosters")
                                 .hasAnyRole("SUPER_ADMIN", "HOSPITAL_ADMIN", "CLINIC_ADMIN", "CRM_EXECUTIVE", "HEAD_NURSE")
                         .requestMatchers(HttpMethod.PUT, "/api/nursing/wards/*/beds/*")
-                                .hasAnyRole("SUPER_ADMIN", "HOSPITAL_ADMIN", "CLINIC_ADMIN", "HEAD_NURSE")
+                                .hasAnyRole("SUPER_ADMIN", "HOSPITAL_ADMIN", "CLINIC_ADMIN", "CRM_EXECUTIVE", "HEAD_NURSE")
                         .requestMatchers(HttpMethod.PUT, "/api/nursing/wards/**")
                                 .hasAnyRole("SUPER_ADMIN", "HOSPITAL_ADMIN", "CLINIC_ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/nursing/nurses/**")
@@ -270,11 +236,6 @@ public class SecurityConfiguration {
                                 "SUPER_ADMIN", "HOSPITAL_ADMIN", "CLINIC_ADMIN", "CRM_EXECUTIVE", "PHARMACIST")
                         .requestMatchers("/api/discharges/**").hasAnyRole(
                                 "SUPER_ADMIN", "HOSPITAL_ADMIN", "CLINIC_ADMIN", "DOCTOR", "CRM_EXECUTIVE", "BILLING_EXECUTIVE")
-                        .requestMatchers(HttpMethod.GET, "/api/staff/shifts/mine").hasRole("DOCTOR")
-                        .requestMatchers(HttpMethod.POST, "/api/staff/shifts/mine/*/check-in",
-                                "/api/staff/shifts/mine/*/check-out").hasRole("DOCTOR")
-                        .requestMatchers("/api/staff/shifts/**").hasAnyRole(
-                                "SUPER_ADMIN", "HOSPITAL_ADMIN", "CLINIC_ADMIN", "CRM_EXECUTIVE")
                         .requestMatchers("/api/daily-updates/**").hasAnyRole(
                                 "SUPER_ADMIN", "HOSPITAL_ADMIN", "CLINIC_ADMIN", "DOCTOR", "NURSE")
                         .requestMatchers("/api/reports/**").hasAnyRole(

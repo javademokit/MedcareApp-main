@@ -7,6 +7,7 @@ import com.example.payroll.model.PayrollRun;
 import com.example.payroll.model.PayslipSnapshot;
 import com.example.payroll.repo.AttendanceRepository;
 import com.example.payroll.repo.EmployeeRepository;
+import com.example.payroll.repo.OvertimeRequestRepository;
 import com.example.payroll.repo.PayrollRunRepository;
 import com.example.payroll.repo.PayslipSnapshotRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -31,7 +32,8 @@ class PayrollServicePayslipTest {
     private final PayrollRunRepository runs = mock(PayrollRunRepository.class);
     private final PayslipSnapshotRepository snapshots = mock(PayslipSnapshotRepository.class);
     private final PayrollService service = new PayrollService(
-            employees, attendance, runs, snapshots, mock(PayrollCalculator.class), new ObjectMapper());
+            employees, attendance, runs, snapshots, mock(OvertimeRequestRepository.class),
+            mock(PayrollCalculator.class), new ObjectMapper());
     private final Employee doctor = new Employee();
     private final PayrollRun run = new PayrollRun();
     private final PayrollRow row = new PayrollRow(

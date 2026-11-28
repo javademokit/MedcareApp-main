@@ -33,6 +33,22 @@ class PayslipPdfGeneratorTest {
         assertEquals(1, reader.getNumberOfPages());
         assertTrue(text.contains("Dr. Example"));
         assertTrue(text.contains("Basic salary"));
+        assertTrue(text.contains("MEDORA AI"));
+        assertTrue(text.contains("MEDCARE HOSPITAL"));
+        assertTrue(text.contains("PAYSLIP FOR THE MONTH OF OCTOBER 2026"));
+        assertTrue(text.contains("Days in month"));
+        assertTrue(text.contains("Weekly offs"));
+        assertTrue(text.contains("GROSS EARNINGS"));
+        assertTrue(text.contains("TOTAL DEDUCTIONS"));
+        assertTrue(text.contains("INR 80,000"));
+        assertTrue(text.contains("In words"));
+        assertTrue(text.contains("Rupees Eighty Thousand Only"));
+        assertTrue(text.contains("EMPLOYER CONTRIBUTIONS"));
+        assertTrue(text.contains("LEAVE BALANCE"));
+        assertTrue(text.contains("YEAR-TO-DATE"));
+        assertTrue(text.contains("Payment mode"));
+        assertTrue(text.contains("Authorized signature"));
+        assertTrue(text.contains("01/11/2026"));
         assertFalse(text.toLowerCase().contains("patient"));
         reader.close();
     }

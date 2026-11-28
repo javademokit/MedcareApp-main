@@ -19,7 +19,7 @@ import org.springframework.util.StringUtils;
 public class LocalDevelopmentAdminConfiguration {
     private static final Logger LOGGER = LoggerFactory.getLogger(LocalDevelopmentAdminConfiguration.class);
     private static final Set<String> ALL_ROLES = Set.of(
-            "SUPER_ADMIN", "HOSPITAL_ADMIN", "CLINIC_ADMIN", "DOCTOR", "NURSE", "HEAD_NURSE",
+            "SUPER_ADMIN", "HOSPITAL_ADMIN", "CLINIC_ADMIN", "NURSE", "HEAD_NURSE",
             "RECEPTIONIST", "CRM_EXECUTIVE", "BILLING_EXECUTIVE", "FINANCE", "HR", "PHARMACIST",
             "LAB_TECHNICIAN", "PATIENT");
 
@@ -32,6 +32,11 @@ public class LocalDevelopmentAdminConfiguration {
             @Value("${app.local-admin.mobile}") String mobile,
             @Value("${app.local-admin.password}") String password) {
         return arguments -> {
+            if (!StringUtils.hasText(userId) && !StringUtils.hasText(email)
+                    && !StringUtils.hasText(password)) {
+                LOGGER.info("Skipping local development admin; no local admin credentials are configured");
+                return;
+            }
             if (!StringUtils.hasText(userId) || !StringUtils.hasText(email)
                     || !StringUtils.hasText(password) || password.length() < 12) {
                 throw new IllegalStateException("Local admin requires a user ID, email, and password of at least 12 characters");
