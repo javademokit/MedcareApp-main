@@ -1,6 +1,7 @@
 package com.example.payroll.service;
 
 import com.example.payroll.dto.Dtos.OvertimeApprovalForm;
+import com.example.payroll.dto.Dtos.EmployeeBankDetailsDto;
 import com.example.payroll.dto.Dtos.OvertimePaymentForm;
 import com.example.payroll.dto.Dtos.OvertimeRequestDto;
 import com.example.payroll.dto.Dtos.OvertimeRequestForm;
@@ -22,6 +23,10 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 public class OvertimeRequestService {
@@ -44,7 +49,7 @@ public class OvertimeRequestService {
     public List<OvertimeRequestDto> mine(String employeeCode) {
         Employee employee = employee(employeeCode);
         return requests.findByEmployeeIdOrderByRequestedAtDesc(employee.getId()).stream()
-                .map(this::toDto)
+                .map(request -> toDto(request, employee))
                 .toList();
     }
 
@@ -66,6 +71,11 @@ public class OvertimeRequestService {
         }
 
         Employee employee = employee(employeeCode);
+        if (!EmployeeService.hasValidBankDetails(
+                employee.getBank(), employee.getBankAccountNumber(), employee.getIfscCode())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Add your bank name, account number, and IFSC code before requesting overtime");
+        }
         OvertimeAllowanceSetting allowance = employee.getRole() == null ? null
                 : allowanceSettings.findByEmployeeRoleIgnoreCase(employee.getRole().trim()).orElse(null);
         if (allowance == null || allowance.getDailyAllowance() == null
@@ -84,19 +94,37 @@ public class OvertimeRequestService {
         request.setEmployeeCode(employee.getCode());
         request.setEmployeeName(employee.getName());
         request.setEmployeeRole(employee.getRole());
+        request.setBank(employee.getBank());
+        request.setBankAccountNumber(employee.getBankAccountNumber());
+        request.setIfscCode(employee.getIfscCode());
         request.setOvertimeDate(form.overtimeDate());
         request.setHours(form.hours().stripTrailingZeros());
         request.setReason(reason);
         request.setDailyAllowance(allowance.getDailyAllowance());
         request.setStatus(OvertimeStatus.PENDING);
         request.setRequestedAt(LocalDateTime.now());
-        return toDto(requests.save(request));
+        return toDto(requests.save(request), employee);
     }
 
     public List<OvertimeRequestDto> all() {
-        return requests.findAllByOrderByRequestedAtDesc().stream()
-                .map(this::toDto)
+        List<OvertimeRequest> allRequests = requests.findAllByOrderByRequestedAtDesc();
+        Map<Long, Employee> employeeById = employees.findAllById(allRequests.stream()
+                        .map(OvertimeRequest::getEmployeeId)
+                        .filter(Objects::nonNull)
+                        .distinct()
+                        .toList())
+                .stream()
+                .collect(Collectors.toMap(Employee::getId, Function.identity()));
+        return allRequests.stream()
+                .map(request -> toDto(request, employeeById.get(request.getEmployeeId())))
                 .toList();
+    }
+
+    public EmployeeBankDetailsDto payoutDetails(String id) {
+        OvertimeRequest request = requests.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Overtime request was not found"));
+        return payoutDetails(request, employeeOrNull(request.getEmployeeId()));
     }
 
     public OvertimeRequestDto approve(String id, OvertimeApprovalForm form, String reviewer) {
@@ -105,6 +133,17 @@ public class OvertimeRequestService {
         if (request.getDailyAllowance() == null || request.getDailyAllowance().signum() <= 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "This request has no configured role-based per-diem allowance");
+        }
+        Employee employee = employeeOrNull(request.getEmployeeId());
+        EmployeeBankDetailsDto bankDetails = payoutDetails(request, employee);
+        if (!form.includeInPayroll() && !bankDetails.configured()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "The employee must add valid bank details before separate payment can be approved");
+        }
+        if (bankDetails.configured()) {
+            request.setBank(bankDetails.bank());
+            request.setBankAccountNumber(bankDetails.bankAccountNumber());
+            request.setIfscCode(bankDetails.ifscCode());
         }
         String payrollMonth = YearMonth.from(request.getOvertimeDate()).toString();
         if (form.includeInPayroll() && payrollRuns.findByPayMonth(payrollMonth).isPresent()) {
@@ -117,7 +156,7 @@ public class OvertimeRequestService {
         request.setStatus(OvertimeStatus.APPROVED);
         request.setReviewedAt(LocalDateTime.now());
         request.setReviewedBy(reviewer);
-        return toDto(requests.save(request));
+        return toDto(requests.save(request), employee);
     }
 
     public OvertimeRequestDto reject(String id, String reviewer) {
@@ -126,7 +165,7 @@ public class OvertimeRequestService {
         request.setIncludeInPayroll(false);
         request.setReviewedAt(LocalDateTime.now());
         request.setReviewedBy(reviewer);
-        return toDto(requests.save(request));
+        return toDto(requests.save(request), employeeOrNull(request.getEmployeeId()));
     }
 
     public OvertimeRequestDto markPaid(String id, OvertimePaymentForm form, String payer) {
@@ -147,18 +186,27 @@ public class OvertimeRequestService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Only approved overtime set for separate payment can be marked paid");
         }
+        if (!EmployeeService.hasValidBankDetails(
+                request.getBank(), request.getBankAccountNumber(), request.getIfscCode())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Valid bank details are required before recording this separate payment");
+        }
         request.setStatus(OvertimeStatus.PAID);
         request.setPaymentDate(form.paymentDate());
         request.setPaymentReference(paymentReference.isBlank() ? null : paymentReference);
         request.setPaidAt(LocalDateTime.now());
         request.setPaidBy(payer);
-        return toDto(requests.save(request));
+        return toDto(requests.save(request), employeeOrNull(request.getEmployeeId()));
     }
 
     private Employee employee(String employeeCode) {
         return employees.findByCodeIgnoreCase(employeeCode)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "No Payroll employee is linked to this account"));
+    }
+
+    private Employee employeeOrNull(Long employeeId) {
+        return employeeId == null ? null : employees.findById(employeeId).orElse(null);
     }
 
     private OvertimeRequest pending(String id) {
@@ -170,7 +218,7 @@ public class OvertimeRequestService {
         return request;
     }
 
-    private OvertimeRequestDto toDto(OvertimeRequest request) {
+    private OvertimeRequestDto toDto(OvertimeRequest request, Employee employee) {
         String month = YearMonth.from(request.getOvertimeDate()).toString();
         OvertimeStatus status = request.getStatus();
         if (status == OvertimeStatus.APPROVED && request.isIncludeInPayroll()
@@ -182,7 +230,23 @@ public class OvertimeRequestService {
                 request.getReason(), month, request.getDailyAllowance(), request.getApprovedAmount(), status,
                 request.isIncludeInPayroll(), request.getRequestedAt(),
                 request.getReviewedAt(), request.getReviewedBy(), request.getPaymentDate(),
-                request.getPaymentReference(), request.getPaidAt(), request.getPaidBy());
+                request.getPaymentReference(), request.getPaidAt(), request.getPaidBy(),
+                payoutDetails(request, employee).configured());
+    }
+
+    private EmployeeBankDetailsDto payoutDetails(OvertimeRequest request, Employee employee) {
+        if (EmployeeService.hasValidBankDetails(
+                request.getBank(), request.getBankAccountNumber(), request.getIfscCode())) {
+            return new EmployeeBankDetailsDto(request.getBank(), request.getBankAccountNumber(),
+                    request.getIfscCode(), true);
+        }
+        if (employee != null && EmployeeService.hasValidBankDetails(
+                employee.getBank(), employee.getBankAccountNumber(),
+                employee.getIfscCode())) {
+            return new EmployeeBankDetailsDto(employee.getBank(), employee.getBankAccountNumber(),
+                    employee.getIfscCode(), true);
+        }
+        return new EmployeeBankDetailsDto(null, null, null, false);
     }
 
     private ResponseStatusException badRequest(String message) {

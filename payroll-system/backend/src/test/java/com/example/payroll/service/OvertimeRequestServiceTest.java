@@ -15,6 +15,7 @@ import com.example.payroll.repo.OvertimeRequestRepository;
 import com.example.payroll.repo.PayrollRunRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -48,6 +49,9 @@ class OvertimeRequestServiceTest {
         employee.setCode("DT-000042");
         employee.setName("Dr. Example");
         employee.setRole("Doctor");
+        employee.setBank("Example Bank");
+        employee.setBankAccountNumber("123456789012");
+        employee.setIfscCode("HDFC0001234");
         when(employees.findByCodeIgnoreCase("DT-000042")).thenReturn(Optional.of(employee));
         OvertimeAllowanceSetting allowance = new OvertimeAllowanceSetting();
         allowance.setEmployeeRole("Doctor");
@@ -69,6 +73,26 @@ class OvertimeRequestServiceTest {
         assertEquals(new BigDecimal("2.5"), result.hours());
         assertEquals(new BigDecimal("1250.75"), result.dailyAllowance());
         assertFalse(result.includeInPayroll());
+        assertTrue(result.payoutDetailsConfigured());
+        ArgumentCaptor<OvertimeRequest> savedRequest = ArgumentCaptor.forClass(OvertimeRequest.class);
+        verify(requests).save(savedRequest.capture());
+        assertEquals("Example Bank", savedRequest.getValue().getBank());
+        assertEquals("123456789012", savedRequest.getValue().getBankAccountNumber());
+        assertEquals("HDFC0001234", savedRequest.getValue().getIfscCode());
+    }
+
+    @Test
+    void requiresBankDetailsBeforeSubmittingAnOvertimeRequest() {
+        employee.setBank(null);
+        employee.setBankAccountNumber(null);
+        employee.setIfscCode(null);
+
+        ResponseStatusException error = assertThrows(ResponseStatusException.class,
+                () -> service.request("DT-000042", new OvertimeRequestForm(
+                        LocalDate.now(), new BigDecimal("2"), "Emergency coverage")));
+
+        assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
+        verify(requests, never()).save(any(OvertimeRequest.class));
     }
 
     @Test
@@ -85,6 +109,18 @@ class OvertimeRequestServiceTest {
     }
 
     @Test
+    void doesNotAcceptRequestsUntilHrConfiguresTheEmployeeRoleRate() {
+        when(allowanceSettings.findByEmployeeRoleIgnoreCase("Doctor")).thenReturn(Optional.empty());
+
+        ResponseStatusException error = assertThrows(ResponseStatusException.class,
+                () -> service.request("DT-000042", new OvertimeRequestForm(
+                        LocalDate.now(), new BigDecimal("2"), "Emergency coverage")));
+
+        assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
+        verify(requests, never()).save(any(OvertimeRequest.class));
+    }
+
+    @Test
     void approvesForSeparatePaymentByDefaultAndRecordsThePayoutOnlyOnce() {
         OvertimeRequest pending = request(OvertimeStatus.PENDING, false);
         when(requests.findById("ot-1")).thenReturn(Optional.of(pending));
@@ -97,10 +133,42 @@ class OvertimeRequestServiceTest {
                 new OvertimePaymentForm(LocalDate.now(), "TRANSFER-123"), "payroll@example.test");
 
         assertEquals(OvertimeStatus.APPROVED, approved.status());
+        assertEquals(new BigDecimal("1250.75"), approved.approvedAmount());
         assertFalse(approved.includeInPayroll());
         assertEquals(OvertimeStatus.PAID, paid.status());
         assertEquals("TRANSFER-123", paid.paymentReference());
         assertEquals("payroll@example.test", paid.paidBy());
+    }
+
+    @Test
+    void requiresBankDetailsBeforeSeparateApproval() {
+        employee.setBank(null);
+        employee.setBankAccountNumber(null);
+        employee.setIfscCode(null);
+        OvertimeRequest pending = request(OvertimeStatus.PENDING, false);
+        pending.setBank(null);
+        pending.setBankAccountNumber(null);
+        pending.setIfscCode(null);
+        when(requests.findById("ot-1")).thenReturn(Optional.of(pending));
+
+        ResponseStatusException error = assertThrows(ResponseStatusException.class, () -> service.approve("ot-1",
+                new OvertimeApprovalForm(false), "payroll@example.test"));
+
+        assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
+        verify(requests, never()).save(any(OvertimeRequest.class));
+    }
+
+    @Test
+    void returnsTheBankDetailsSnapshotForAnAuthorizedPayoutLookup() {
+        OvertimeRequest pending = request(OvertimeStatus.PENDING, false);
+        when(requests.findById("ot-1")).thenReturn(Optional.of(pending));
+
+        var result = service.payoutDetails("ot-1");
+
+        assertTrue(result.configured());
+        assertEquals("Example Bank", result.bank());
+        assertEquals("123456789012", result.bankAccountNumber());
+        assertEquals("HDFC0001234", result.ifscCode());
     }
 
     @Test
@@ -136,6 +204,9 @@ class OvertimeRequestServiceTest {
         request.setEmployeeCode(employee.getCode());
         request.setEmployeeName(employee.getName());
         request.setEmployeeRole(employee.getRole());
+        request.setBank(employee.getBank());
+        request.setBankAccountNumber(employee.getBankAccountNumber());
+        request.setIfscCode(employee.getIfscCode());
         request.setOvertimeDate(LocalDate.of(2026, 10, 4));
         request.setHours(new BigDecimal("2.5"));
         request.setReason("Emergency coverage");

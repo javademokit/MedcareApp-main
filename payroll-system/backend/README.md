@@ -29,11 +29,22 @@ paid-leave dates are locked against manual attendance changes.
 
 - `GET /api/overtime-requests/mine` and `POST /api/overtime-requests` let linked
   employees list and submit overtime already worked.
+- Employees save or update their own bank name, account number, and IFSC with
+  `GET` and CSRF-protected `PUT /api/overtime-requests/bank-details`. Bank
+  details are required to submit a request and are snapshotted for that request.
+- Authorized reviewers can fetch a request's payout destination on demand with
+  `GET /api/overtime-requests/{id}/payout-details`. The response is not cached;
+  full account details are not included in the general request-list DTO.
 - `GET /api/overtime-requests` lists the review queue for HR, CRM, Finance, and
   hospital administrators.
-- `PUT /api/overtime-requests/{id}/approve` records the approved amount. Separate
-  payout is the default; `includeInPayroll` can opt the amount into its overtime
-  month if that payroll has not yet been processed.
+- HR manages daily per-diem rates by Payroll employee role through
+  `GET /api/overtime-settings`, `GET /api/overtime-settings/roles`, and
+  `PUT /api/overtime-settings`. Employees can view their configured role rate
+  with `GET /api/overtime-settings/mine`.
+- Each request represents one overtime date and snapshots the employee role's
+  daily allowance. `PUT /api/overtime-requests/{id}/approve` approves that
+  configured amount. Separate payout is the default; `includeInPayroll` can
+  opt the amount into its overtime month if that payroll has not yet been processed.
 - `PUT /api/overtime-requests/{id}/reject` rejects a pending request.
 - `PUT /api/overtime-requests/{id}/pay` records a completed separate payout with
   its date and optional reference. It does not initiate a bank transfer, and

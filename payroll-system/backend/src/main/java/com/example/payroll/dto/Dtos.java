@@ -25,6 +25,9 @@ public final class Dtos {
                               LocalDate registrationExpiryDate, Boolean identityVerified,
                               Boolean professionalCredentialVerified, Boolean contractSigned,
                               Boolean orientationComplete, Boolean systemAccessProvisioned) {}
+    public record EmployeeBankDetailsForm(String bank, String bankAccountNumber, String ifscCode) {}
+    public record EmployeeBankDetailsDto(String bank, String bankAccountNumber, String ifscCode,
+                                         boolean configured) {}
     public record EmployeeDocumentDto(String type, String label, String contentType, long size, Instant uploadedAt) {}
     public record EmployeeProfilePictureDto(String contentType, long size, Instant uploadedAt) {}
 
@@ -48,7 +51,7 @@ public final class Dtos {
                                      BigDecimal approvedAmount, OvertimeStatus status, boolean includeInPayroll,
                                      LocalDateTime requestedAt, LocalDateTime reviewedAt, String reviewedBy,
                                      LocalDate paymentDate, String paymentReference, LocalDateTime paidAt,
-                                     String paidBy) {}
+                                     String paidBy, boolean payoutDetailsConfigured) {}
     public record ShiftAttendanceDto(String shiftId, String employeeCode, String employeeName, String employeeRole,
                                      String department, LocalDate workDate, String shiftStatus,
                                      LocalTime scheduledStart, LocalTime scheduledEnd, Instant checkInAt,

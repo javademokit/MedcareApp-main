@@ -16,7 +16,7 @@ React app from `../GitHub/appp`.
 - **Employees**: each has a department, role, monthly gross and assigned salary structure. The employee form offers hospital and support-role suggestions while allowing custom job titles.
 - **Attendance**: the monthly register can be searched by employee name, ID, department or role. Only exceptions are stored. Weekdays default to present, Saturdays and Sundays are weekly offs. Payroll reviewers can also view doctor shift check-in/out times sourced from Medcare.
 - **Doctor leave**: doctors submit requests from their dashboard; HR and hospital administrators review them in Payroll Desk. Approved weekdays are recorded as paid leave, cannot be overwritten in attendance, and cannot be changed after payroll is processed.
-- **Overtime**: linked employees submit requests from their workspace. Payroll, CRM and HR reviewers approve or reject them. Separate payout is the default; reviewers can optionally include an approved amount in that month's salary. Separate payments are recorded after transfer and are not initiated by the service.
+- **Overtime**: HR configures a daily per-diem amount for each Payroll role. Employees save their bank name, account number and IFSC once, then submit one request per overtime date; each request snapshots its payout destination. Payroll, CRM and HR reviewers can view those details on demand, approve or reject the role-based amount, and record a separate payout after transfer. Reviewers can optionally include an approved amount in that month's salary instead.
 - **Pay** = gross split by the structure, then prorated by paid days / days in month. Present, paid leave and weekly offs are paid, a half day counts 0.5, absent is unpaid.
 - **Payroll run**: processing a month saves a payslip snapshot per employee and locks that month's attendance.
 - **Auto-run**: `PayrollScheduler` runs at 6:00 pm on the last day of every month (cron `0 0 18 L * *`, zone from `payroll.timezone`). It can be switched off in the UI.
@@ -53,10 +53,15 @@ Demo structures, 10 employees and sample absences load on first backend start.
 | GET | /api/leaves?month=2026-11 | requests overlapping a pay period (HR/admin) |
 | PUT | /api/leaves/{id}/{approve\|reject} | review a pending leave request (HR/admin) |
 | GET | /api/overtime-requests/mine | signed-in employee's overtime requests |
+| GET/PUT | /api/overtime-requests/bank-details | view or update the signed-in employee's payout details |
 | POST | /api/overtime-requests | submit overtime already worked |
 | GET | /api/overtime-requests | reviewer queue (HR/CRM/Finance/admin) |
+| GET | /api/overtime-requests/{id}/payout-details | fetch bank details for an authorized reviewer |
 | PUT | /api/overtime-requests/{id}/{approve\|reject} | review and optionally include approved overtime in salary |
 | PUT | /api/overtime-requests/{id}/pay | record a completed separate payout |
+| GET/PUT | /api/overtime-settings | list role allowances / HR configures a daily allowance |
+| GET | /api/overtime-settings/roles | Payroll employee roles available for allowance setup |
+| GET | /api/overtime-settings/mine | signed-in employee's role and configured daily allowance |
 | GET | /api/payroll/{month} | live figures, or saved figures if processed |
 | POST | /api/payroll/{month}/run | process the month now |
 | GET | /api/payroll/runs | run history |

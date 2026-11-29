@@ -1,6 +1,8 @@
 package com.example.payroll.service;
 
 import com.example.payroll.dto.Dtos.EmployeeDto;
+import com.example.payroll.dto.Dtos.EmployeeBankDetailsDto;
+import com.example.payroll.dto.Dtos.EmployeeBankDetailsForm;
 import com.example.payroll.model.Employee;
 import com.example.payroll.model.Structure;
 import com.example.payroll.repo.EmployeeRepository;
@@ -38,6 +40,37 @@ public class EmployeeService {
 
     public boolean exists(Long id) {
         return repo.existsById(id);
+    }
+
+    public EmployeeBankDetailsDto bankDetails(String employeeCode) {
+        Employee employee = employeeByCode(employeeCode);
+        return toBankDetailsDto(employee);
+    }
+
+    public EmployeeBankDetailsDto updateBankDetails(String employeeCode, EmployeeBankDetailsForm form) {
+        if (form == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Bank details are required");
+        }
+        String bank = trimToNull(form.bank());
+        String accountNumber = trimToNull(form.bankAccountNumber());
+        String ifscCode = trimToNull(form.ifscCode());
+        if (bank == null || bank.length() > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a bank name of up to 100 characters");
+        }
+        if (accountNumber == null || !accountNumber.matches("[0-9]{6,20}")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Enter a bank account number containing 6 to 20 digits");
+        }
+        validateIfscCode(ifscCode);
+        if (ifscCode == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a valid 11-character IFSC code");
+        }
+
+        Employee employee = employeeByCode(employeeCode);
+        employee.setBank(bank);
+        employee.setBankAccountNumber(accountNumber);
+        employee.setIfscCode(normalizeIfscCode(ifscCode));
+        return toBankDetailsDto(repo.save(employee));
     }
 
     public EmployeeDto save(Long id, EmployeeDto d) {
@@ -218,5 +251,22 @@ public class EmployeeService {
                 e.getProfessionalRegistrationNo(), e.getRegistrationExpiryDate(), e.isIdentityVerified(),
                 e.isProfessionalCredentialVerified(), e.isContractSigned(), e.isOrientationComplete(),
                 e.isSystemAccessProvisioned());
+    }
+
+    private Employee employeeByCode(String employeeCode) {
+        return repo.findByCodeIgnoreCase(employeeCode)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payroll employee not found"));
+    }
+
+    private EmployeeBankDetailsDto toBankDetailsDto(Employee employee) {
+        return new EmployeeBankDetailsDto(employee.getBank(), employee.getBankAccountNumber(),
+                employee.getIfscCode(), hasValidBankDetails(employee.getBank(), employee.getBankAccountNumber(),
+                employee.getIfscCode()));
+    }
+
+    public static boolean hasValidBankDetails(String bank, String accountNumber, String ifscCode) {
+        return bank != null && !bank.isBlank() && bank.trim().length() <= 100
+                && accountNumber != null && accountNumber.matches("[0-9]{6,20}")
+                && ifscCode != null && ifscCode.toUpperCase(Locale.ROOT).matches("[A-Z]{4}0[A-Z0-9]{6}");
     }
 }

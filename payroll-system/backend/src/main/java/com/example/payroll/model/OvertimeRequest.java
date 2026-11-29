@@ -16,6 +16,10 @@ public class OvertimeRequest {
     private Long employeeId;
     private String employeeCode;
     private String employeeName;
+    private String employeeRole;
+    private String bank;
+    private String bankAccountNumber;
+    private String ifscCode;
     private LocalDate overtimeDate;
     private BigDecimal hours;
     private String reason;
@@ -40,6 +44,14 @@ public class OvertimeRequest {
     public void setEmployeeCode(String employeeCode) { this.employeeCode = employeeCode; }
     public String getEmployeeName() { return employeeName; }
     public void setEmployeeName(String employeeName) { this.employeeName = employeeName; }
+    public String getEmployeeRole() { return employeeRole; }
+    public void setEmployeeRole(String employeeRole) { this.employeeRole = employeeRole; }
+    public String getBank() { return bank; }
+    public void setBank(String bank) { this.bank = bank; }
+    public String getBankAccountNumber() { return bankAccountNumber; }
+    public void setBankAccountNumber(String bankAccountNumber) { this.bankAccountNumber = bankAccountNumber; }
+    public String getIfscCode() { return ifscCode; }
+    public void setIfscCode(String ifscCode) { this.ifscCode = ifscCode; }
     public LocalDate getOvertimeDate() { return overtimeDate; }
     public void setOvertimeDate(LocalDate overtimeDate) { this.overtimeDate = overtimeDate; }
     public BigDecimal getHours() { return hours; }

@@ -56,7 +56,7 @@ class PayrollServiceOvertimeTest {
         assertEquals(new BigDecimal("1050.00"), result.rows().get(0).gross());
         assertEquals(new BigDecimal("950.00"), result.rows().get(0).net());
         assertEquals("Approved overtime", result.rows().get(0).earnings().get(1).name());
-        assertEquals(new BigDecimal("250"), result.rows().get(0).earnings().get(1).amount());
+        assertEquals(new BigDecimal("250.00"), result.rows().get(0).earnings().get(1).amount());
     }
 
     @Test
