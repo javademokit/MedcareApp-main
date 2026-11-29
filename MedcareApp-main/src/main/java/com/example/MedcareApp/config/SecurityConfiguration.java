@@ -139,6 +139,9 @@ public class SecurityConfiguration {
                         .requestMatchers("/api/users/**").hasAnyRole("SUPER_ADMIN", "HOSPITAL_ADMIN", "CLINIC_ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/doctors").authenticated()
                         .requestMatchers("/api/doctors/**").hasAnyRole("SUPER_ADMIN", "HOSPITAL_ADMIN", "CLINIC_ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/patients").hasAnyRole(
+                                "SUPER_ADMIN", "HOSPITAL_ADMIN", "CLINIC_ADMIN", "RECEPTIONIST",
+                                "CRM_EXECUTIVE")
                         .requestMatchers(HttpMethod.GET, "/api/patients/**").hasAnyRole(
                                 "SUPER_ADMIN", "HOSPITAL_ADMIN", "CLINIC_ADMIN",
                                 "RECEPTIONIST", "CRM_EXECUTIVE", "BILLING_EXECUTIVE")

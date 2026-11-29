@@ -29,6 +29,11 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 export PATH="$JAVA_HOME/bin:$PATH"
 mvn spring-boot:run          # http://localhost:8080
 ```
+Demo structures, employees and sample absences are inserted only with an explicit
+local `dev` profile and never when `prod` is active. To load local demo data:
+```
+mvn spring-boot:run -Dspring-boot.run.profiles=dev
+```
 Main React app (needs Node 18+; payroll API defaults to `http://localhost:8080/api`):
 ```
 cd /Users/rishabhaadi/Documents/GitHub/appp
@@ -36,7 +41,6 @@ npm start                    # http://localhost:3000
 ```
 The app's `.env.example` documents `REACT_APP_PAYROLL_API_URL` if the payroll
 backend is hosted somewhere other than `http://localhost:8080/api`.
-Demo structures, 10 employees and sample absences load on first backend start.
 
 ## API
 | Method | Path | Purpose |

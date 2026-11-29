@@ -53,9 +53,7 @@ public class UserService {
         newUser.setRoles(Set.of("PATIENT"));
         newUser.setActive(true);
         newUser.setPassword(passwordEncoder.encode(newUser.getPassword()));
-        user savedUser = userRepository.save(newUser);
-        ensurePatientProfileForUser(savedUser);
-        return savedUser;
+        return userRepository.save(newUser);
     }
 
     public user createStaffUser(user newUser, Set<String> roles) {
@@ -232,18 +230,22 @@ public class UserService {
     }
 
     private Doctor findPayrollDoctorProfile(String employeeCode) {
-        List<Doctor> matches = java.util.stream.Stream.concat(
+        List<Doctor> matches = findDoctorProfilesByPayrollCode(employeeCode);
+        if (matches.size() > 1) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Multiple doctor profiles match this payroll employee ID");
+        }
+        return matches.isEmpty() ? null : matches.get(0);
+    }
+
+    private List<Doctor> findDoctorProfilesByPayrollCode(String employeeCode) {
+        return java.util.stream.Stream.concat(
                         doctorRepository.findAllByPayrollEmployeeCodeIgnoreCase(employeeCode).stream(),
                         doctorRepository.findAllByEmployeeIdIgnoreCase(employeeCode).stream())
                 .collect(java.util.stream.Collectors.toMap(
                         Doctor::getId, doctor -> doctor, (first, ignored) -> first))
                 .values().stream()
                 .toList();
-        if (matches.size() > 1) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Multiple doctor profiles match this payroll employee ID");
-        }
-        return matches.isEmpty() ? null : matches.get(0);
     }
 
     private void validatePayrollDoctorEmployee(PayrollEmployeeClient.PayrollDoctorEmployee employee) {
@@ -281,14 +283,31 @@ public class UserService {
     }
 
     public boolean hasValidPayrollDoctorLink(user account) {
-        if (account == null || !StringUtils.hasText(account.getDoctorId())
-                || !StringUtils.hasText(account.getPayrollEmployeeCode())) {
-            return false;
+        return findLinkedPayrollDoctorProfile(account) != null;
+    }
+
+    public Doctor findLinkedPayrollDoctorProfile(user account) {
+        if (account == null || !StringUtils.hasText(account.getDoctorId())) return null;
+        String doctorIdentifier = account.getDoctorId().trim();
+        Doctor doctor = doctorRepository.findById(doctorIdentifier).orElse(null);
+        if (doctor == null) {
+            List<Doctor> matches = findDoctorProfilesByPayrollCode(doctorIdentifier);
+            if (matches.size() != 1) return null;
+            doctor = matches.get(0);
         }
-        return doctorRepository.findById(account.getDoctorId().trim())
-                .map(doctor -> StringUtils.hasText(doctor.getPayrollEmployeeCode())
-                        && doctor.getPayrollEmployeeCode().equalsIgnoreCase(account.getPayrollEmployeeCode().trim()))
-                .orElse(false);
+        if (doctor == null) return null;
+
+        String accountPayrollCode = account.getPayrollEmployeeCode();
+        String doctorPayrollCode = doctor.getPayrollEmployeeCode();
+        if (StringUtils.hasText(doctorPayrollCode)) {
+            return !StringUtils.hasText(accountPayrollCode)
+                    || doctorPayrollCode.trim().equalsIgnoreCase(accountPayrollCode.trim())
+                    ? doctor : null;
+        }
+        return StringUtils.hasText(accountPayrollCode)
+                && StringUtils.hasText(doctor.getEmployeeId())
+                && doctor.getEmployeeId().trim().equalsIgnoreCase(accountPayrollCode.trim())
+                ? doctor : null;
     }
 
     private void ensureDoctorProfileUnlinked(String doctorId, String exceptUserId) {
@@ -327,15 +346,30 @@ public class UserService {
             passwordNeedsUpgrade = true;
         }
         boolean rolesChanged = false;
-        if (account.getRoles().contains("DOCTOR") && !hasValidPayrollDoctorLink(account)) {
-            Set<String> remainingRoles = account.getRoles().stream()
-                    .filter(role -> !"DOCTOR".equals(role))
-                    .collect(java.util.stream.Collectors.toUnmodifiableSet());
-            if (remainingRoles.isEmpty()) return null;
-            account.setRoles(remainingRoles);
-            rolesChanged = true;
+        boolean payrollLinkRepaired = false;
+        if (account.getRoles().contains("DOCTOR")) {
+            Doctor linkedDoctor = findLinkedPayrollDoctorProfile(account);
+            if (linkedDoctor == null) {
+                Set<String> remainingRoles = account.getRoles().stream()
+                        .filter(role -> !"DOCTOR".equals(role))
+                        .collect(java.util.stream.Collectors.toUnmodifiableSet());
+                if (remainingRoles.isEmpty()) return null;
+                account.setRoles(remainingRoles);
+                rolesChanged = true;
+            } else {
+                if (StringUtils.hasText(linkedDoctor.getId())
+                        && !linkedDoctor.getId().equals(account.getDoctorId())) {
+                    account.setDoctorId(linkedDoctor.getId());
+                    payrollLinkRepaired = true;
+                }
+                if (!StringUtils.hasText(account.getPayrollEmployeeCode())
+                        && StringUtils.hasText(linkedDoctor.getPayrollEmployeeCode())) {
+                    account.setPayrollEmployeeCode(linkedDoctor.getPayrollEmployeeCode().trim());
+                    payrollLinkRepaired = true;
+                }
+            }
         }
-        if (passwordNeedsUpgrade || rolesChanged) return userRepository.save(account);
+        if (passwordNeedsUpgrade || rolesChanged || payrollLinkRepaired) return userRepository.save(account);
         return account;
     }
 

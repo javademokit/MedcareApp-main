@@ -1,10 +1,12 @@
 package com.example.MedcareApp.Entity;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import lombok.Data;
 import org.springframework.data.annotation.Id;
+import org.springframework.data.annotation.Version;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 @Data
@@ -12,6 +14,8 @@ import org.springframework.data.mongodb.core.mapping.Document;
 public class Consultation {
     @Id
     private String id = UUID.randomUUID().toString();
+    @Version
+    private Long version;
     private String appointmentId;
     private String patientId;
     private String doctorId;
@@ -28,5 +32,17 @@ public class Consultation {
     private String doctorNotes;
     private String followUpDate;
     private String status = "COMPLETED";
+    private List<DraftMedicationOrder> draftMedicationOrders = new ArrayList<>();
     private Instant createdAt = Instant.now();
+
+    @Data
+    public static class DraftMedicationOrder {
+        private String medicationId;
+        private String dose;
+        private String route;
+        private String frequency;
+        private String duration;
+        private int quantity;
+        private String instructions;
+    }
 }

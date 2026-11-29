@@ -4,6 +4,7 @@ import com.example.payroll.model.*;
 import com.example.payroll.repo.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
 import java.time.DayOfWeek;
@@ -12,8 +13,9 @@ import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Loads demo structures, employees and a few absences on first start (only when the database is empty). */
+/** Loads demo data only for explicit local development runs. */
 @Component
+@Profile("dev & !prod")
 @RequiredArgsConstructor
 public class DataSeeder implements CommandLineRunner {
     private final StructureRepository structures;

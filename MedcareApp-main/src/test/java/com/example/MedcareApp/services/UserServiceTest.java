@@ -1,8 +1,10 @@
 package com.example.MedcareApp.services;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -56,6 +58,20 @@ class UserServiceTest {
 
         assertThrows(IllegalStateException.class,
                 () -> userService.promoteExistingAccountToSuperAdmin("demo@medcare.local"));
+    }
+
+    @Test
+    void publicPatientSignupDoesNotCreateAnUnverifiedPatientProfile() {
+        user request = new user("StrongPatientPass2026", "patient-one", "patient@example.test", "5557654321");
+        when(userRepository.findAllByEmailIdIgnoreCase("patient@example.test")).thenReturn(List.of());
+        when(passwordEncoder.encode("StrongPatientPass2026")).thenReturn("encoded-password");
+        when(userRepository.save(request)).thenReturn(request);
+
+        user created = userService.createUser(request);
+
+        assertEquals(Set.of("PATIENT"), created.getRoles());
+        verify(userRepository).save(request);
+        verify(patientRepository, never()).save(any(Patient.class));
     }
 
     @Test
@@ -224,6 +240,59 @@ class UserServiceTest {
         assertEquals(List.of("09:00", "09:30"), existingDoctor.getDoctorAvailabletime());
         assertEquals(2, existingDoctor.getDoctorslot());
         assertEquals(500, existingDoctor.getDoctorfee());
+    }
+
+    @Test
+    void preservesDoctorAccessAndRepairsAccountPayrollCodeFromTheLinkedProfile() {
+        user account = new user();
+        account.setEmailId("doctor@example.test");
+        account.setPassword("encoded-password");
+        account.setDoctorId("doctor-profile-1");
+        account.setRoles(Set.of("DOCTOR"));
+        Doctor doctor = new Doctor();
+        doctor.setId("doctor-profile-1");
+        doctor.setPayrollEmployeeCode("DT-000042");
+        when(userRepository.findAllByEmailIdIgnoreCase("doctor@example.test")).thenReturn(List.of(account));
+        when(passwordEncoder.matches("StrongDoctorPass2026", "encoded-password")).thenReturn(true);
+        when(doctorRepository.findById("doctor-profile-1")).thenReturn(Optional.of(doctor));
+        when(userRepository.save(account)).thenReturn(account);
+
+        user authenticated = userService.authenticate("doctor@example.test", "StrongDoctorPass2026");
+
+        assertEquals(Set.of("DOCTOR"), authenticated.getRoles());
+        assertEquals("DT-000042", authenticated.getPayrollEmployeeCode());
+        verify(userRepository).save(account);
+    }
+
+    @Test
+    void acceptsLegacyPayrollCodeStoredAsTheDoctorEmployeeIdOnlyWhenAccountCodeMatches() {
+        user account = new user();
+        account.setDoctorId("doctor-profile-1");
+        account.setPayrollEmployeeCode("DT-000042");
+        Doctor doctor = new Doctor();
+        doctor.setId("doctor-profile-1");
+        doctor.setEmployeeId("DT-000042");
+        when(doctorRepository.findById("doctor-profile-1")).thenReturn(Optional.of(doctor));
+
+        assertTrue(userService.hasValidPayrollDoctorLink(account));
+
+        account.setPayrollEmployeeCode("DT-999999");
+        assertFalse(userService.hasValidPayrollDoctorLink(account));
+    }
+
+    @Test
+    void resolvesLegacyDoctorAccountIdentifierThroughThePayrollLinkedProfile() {
+        user account = new user();
+        account.setDoctorId("DT-000042");
+        account.setPayrollEmployeeCode("DT-000042");
+        Doctor doctor = new Doctor();
+        doctor.setId("doctor-profile-1");
+        doctor.setPayrollEmployeeCode("DT-000042");
+        when(doctorRepository.findById("DT-000042")).thenReturn(Optional.empty());
+        when(doctorRepository.findAllByPayrollEmployeeCodeIgnoreCase("DT-000042")).thenReturn(List.of(doctor));
+        when(doctorRepository.findAllByEmployeeIdIgnoreCase("DT-000042")).thenReturn(List.of());
+
+        assertEquals("doctor-profile-1", userService.findLinkedPayrollDoctorProfile(account).getId());
     }
 
     @Test

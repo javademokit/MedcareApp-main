@@ -66,7 +66,7 @@ public class UserController {
         try {
             userService.createUser(newUser);
             response.put("success", true);
-            response.put("message", "Account created. A hospital administrator must assign staff access.");
+            response.put("message", "Account created. Contact the hospital to register and link your patient record.");
             return ResponseEntity.status(201).body(response);
         } catch (IllegalArgumentException exception) {
             response.put("success", false);

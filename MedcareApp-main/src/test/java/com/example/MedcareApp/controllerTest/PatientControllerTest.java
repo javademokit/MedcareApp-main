@@ -12,6 +12,7 @@ import com.example.MedcareApp.Entity.Patient;
 import com.example.MedcareApp.Interafce.PatientRepository;
 import com.example.MedcareApp.services.NursingService;
 import com.example.MedcareApp.web.PatientAdmissionRequest;
+import com.example.MedcareApp.web.PatientRegistrationRequest;
 import java.time.LocalDate;
 import java.util.List;
 import java.security.Principal;
@@ -28,6 +29,48 @@ class PatientControllerTest {
     @Mock private PatientRepository patientRepository;
     @Mock private NursingService nursingService;
     @InjectMocks private PatientController controller;
+
+    @Test
+    void registersHospitalPatientWithGeneratedPatientId() {
+        PatientRegistrationRequest request = new PatientRegistrationRequest(
+                "A Patient", "34", LocalDate.of(1992, 1, 1), "Female",
+                "patient@example.test", "555-123-4567", "12 Main Street");
+        when(patientRepository.findAllByPatientEmailIdIgnoreCase("patient@example.test")).thenReturn(List.of());
+        when(patientRepository.findAllByPatientId(any())).thenReturn(List.of());
+        when(patientRepository.save(any(Patient.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        var response = controller.registerPatient(request);
+
+        assertEquals(HttpStatus.CREATED, response.getStatusCode());
+        assertEquals("A Patient", response.getBody().getPatientName());
+        assertEquals("patient@example.test", response.getBody().getPatientEmailId());
+        assertEquals("555-123-4567", response.getBody().getPatientmobileNo());
+        org.junit.jupiter.api.Assertions.assertTrue(response.getBody().getPatientId().matches("PT-\\d{6}"));
+    }
+
+    @Test
+    void rejectsRegistrationWhenEmailAlreadyBelongsToPatientRecord() {
+        PatientRegistrationRequest request = new PatientRegistrationRequest(
+                "A Patient", "", null, null, "patient@example.test", "5551234567", null);
+        when(patientRepository.findAllByPatientEmailIdIgnoreCase("patient@example.test"))
+                .thenReturn(List.of(new Patient()));
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class, () -> controller.registerPatient(request));
+
+        assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+    }
+
+    @Test
+    void rejectsInvalidMobileNumberDuringRegistration() {
+        PatientRegistrationRequest request = new PatientRegistrationRequest(
+                "A Patient", "", null, null, null, "invalid5551234", null);
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class, () -> controller.registerPatient(request));
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+    }
 
     @Test
     void admissionUpdatesTheExistingPatientInsteadOfCreatingAnotherRecord() {

@@ -4,8 +4,10 @@ import com.example.MedcareApp.Entity.Appointment;
 import com.example.MedcareApp.Entity.Patient;
 import com.example.MedcareApp.Entity.billing.AppointmentInvoice;
 import com.example.MedcareApp.Entity.user;
+import com.example.MedcareApp.Interafce.ConsultationRepository;
 import com.example.MedcareApp.Interafce.PatientRepository;
 import com.example.MedcareApp.services.AppointmentService;
+import com.example.MedcareApp.services.PharmacyService;
 import com.example.MedcareApp.services.UserService;
 import com.example.MedcareApp.services.PatientIdentifierService;
 import com.example.MedcareApp.services.PaymentGatewayService;
@@ -35,20 +37,26 @@ import org.springframework.web.server.ResponseStatusException;
 @PreAuthorize("hasRole('PATIENT')")
 public class PatientPortalController {
     private final PatientRepository patientRepository;
+    private final ConsultationRepository consultationRepository;
     private final UserService userService;
     private final AppointmentService appointmentService;
+    private final PharmacyService pharmacyService;
     private final PatientIdentifierService patientIdentifierService;
     private final PaymentGatewayService paymentGatewayService;
 
     public PatientPortalController(
             PatientRepository patientRepository,
+            ConsultationRepository consultationRepository,
             UserService userService,
             AppointmentService appointmentService,
+            PharmacyService pharmacyService,
             PatientIdentifierService patientIdentifierService,
             PaymentGatewayService paymentGatewayService) {
         this.patientRepository = patientRepository;
+        this.consultationRepository = consultationRepository;
         this.userService = userService;
         this.appointmentService = appointmentService;
+        this.pharmacyService = pharmacyService;
         this.patientIdentifierService = patientIdentifierService;
         this.paymentGatewayService = paymentGatewayService;
     }
@@ -105,6 +113,18 @@ public class PatientPortalController {
     public List<Appointment> getAppointments(Principal principal) {
         Patient patient = getLinkedPatient(principal);
         return appointmentService.getAppointmentsForPatient(patient.getPatientId());
+    }
+
+    @GetMapping("/medical-records")
+    public Map<String, Object> getMedicalRecords(Principal principal) {
+        Patient patient = getLinkedPatient(principal);
+        String patientId = patient.getPatientId();
+        return Map.of(
+                "consultations", consultationRepository.findAllByPatientIdOrderByCreatedAtDesc(patientId).stream()
+                        .filter(consultation -> consultation.getStatus() == null
+                                || "COMPLETED".equalsIgnoreCase(consultation.getStatus()))
+                        .toList(),
+                "prescriptions", pharmacyService.getMedicationPrescriptionsForPatient(patientId));
     }
 
     @GetMapping("/payments/gateways")
@@ -192,10 +212,8 @@ public class PatientPortalController {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Appointment details are required");
             }
             if (request.isRegisterNewPatient()) {
-                request.setPatientId(null);
-                request.setPatientEmailId(null);
-                return ResponseEntity.status(HttpStatus.CREATED)
-                        .body(appointmentService.bookAppointment(request));
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                        "New patient records must be registered by hospital staff");
             }
 
             if (request.getPatientName() == null || request.getPatientName().isBlank()) {
@@ -245,7 +263,8 @@ public class PatientPortalController {
         }
         List<Patient> patients = patientRepository.findAllByPatientEmailIdIgnoreCase(account.getEmailId());
         if (patients.isEmpty()) {
-            return userService.ensurePatientProfileForUser(account);
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "No hospital-registered patient profile is linked to this account. Contact the hospital to register your patient record.");
         }
         if (patients.size() != 1) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
