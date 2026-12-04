@@ -13,6 +13,14 @@ python3 -m http.server 4173
 
 Then visit `http://localhost:4173`.
 
+## Access from GitHub
+
+The `Deploy company website` GitHub Actions workflow publishes this folder to:
+
+`https://javademokit.github.io/MedcareApp-main/`
+
+It deploys automatically when changes to `company-website/` or the deployment workflow are pushed to `main`. You can also start a run from the repository's **Actions** tab using **Deploy company website → Run workflow**.
+
 ## Configure before publishing
 
 At the top of the inline script in `index.html`, the supplied sales contact details are configured. Add the recorded-demo URL when it is available:
@@ -33,7 +41,7 @@ const SITE_CONFIG = Object.freeze({
 - `liveDemoVideoUrl` enables the recorded-video link. Only HTTP and HTTPS URLs are accepted.
 - The sales contact is Shyam Yadav. Phone and WhatsApp display `+918095042235`.
 - The footer shows the sales contact, mobile, WhatsApp, office address, and email link.
-- Until an email/video URL is configured, the form prepares a copyable request locally and visitors can call or WhatsApp Medora Sales.
+- The form opens a prefilled email draft to the configured address. If the email is cleared, it prepares a copyable request locally; visitors can also call or WhatsApp Shyam Yadav.
 - The form does not submit to a server or store leads. Do not enter patient or sensitive health information.
 
 ## Product scope represented
