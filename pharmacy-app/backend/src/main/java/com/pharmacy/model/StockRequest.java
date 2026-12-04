@@ -1,0 +1,25 @@
+package com.pharmacy.model;
+
+import java.time.LocalDateTime;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.mapping.Document;
+
+@Data @Builder @NoArgsConstructor @AllArgsConstructor
+@Document("stock_requests")
+public class StockRequest {
+    @Id private String id;
+    private String medicineId;
+    private String medicineName;
+    private int requestedUnits;
+    private String notes;
+    private String status;
+    private String requestedBy;
+    private LocalDateTime requestedAt;
+    private String updatedBy;
+    private LocalDateTime updatedAt;
+    private String adminNote;
+}

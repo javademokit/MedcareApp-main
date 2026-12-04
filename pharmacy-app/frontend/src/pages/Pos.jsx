@@ -21,6 +21,7 @@ const roundHalfUp = (value, places) => {
 export default function Pos() {
   const { hasRole } = useAuth();
   const [q, setQ] = useState('');
+  const [patientGroup, setPatientGroup] = useState('');
   const [hits, setHits] = useState([]);
   const [cart, setCart] = useState([]);
   const [cust, setCust] = useState({ patientRegNo: '', name: '', phone: '' });
@@ -33,12 +34,19 @@ export default function Pos() {
   const [invoice, setInvoice] = useState(null);
   const searchRef = useRef();
   const patientLookupSeq = useRef(0);
+  const medicineLookupSeq = useRef(0);
 
   useEffect(() => {
     const query = q.trim();
-    const t = setTimeout(() => api.get('/sales/lookup', { params: { q: query } }).then((r) => setHits(r.data)).catch(() => setHits([])), query ? 200 : 0);
-    return () => clearTimeout(t);
-  }, [q]);
+    const sequence = ++medicineLookupSeq.current;
+    const t = setTimeout(() => api.get('/sales/lookup', { params: { q: query, patientGroup: patientGroup || undefined } })
+      .then((r) => { if (sequence === medicineLookupSeq.current) setHits(r.data); })
+      .catch(() => { if (sequence === medicineLookupSeq.current) setHits([]); }), query ? 200 : 0);
+    return () => {
+      clearTimeout(t);
+      if (sequence === medicineLookupSeq.current) medicineLookupSeq.current += 1;
+    };
+  }, [q, patientGroup]);
 
   useEffect(() => {
     const normalizedPhone = normalizeMobileForLookup(cust.phone);
@@ -147,13 +155,16 @@ export default function Pos() {
       {err && <div className="alert err">{err}</div>}
       <div className="pos">
         <div>
+          <select aria-label="Filter medicines by patient group" value={patientGroup} onChange={(e) => setPatientGroup(e.target.value)}>
+            <option value="">All patient groups</option><option value="PEDIATRIC">Pediatric</option><option value="ADULT">Adult</option>
+          </select>
           <input ref={searchRef} autoFocus placeholder="Search by brand, salt or barcode" value={q} onChange={(e) => setQ(e.target.value)} />
           {hits.length > 0 && (
             <div className="hits">
               {!q.trim() && <div className="hits-label">Available medicines</div>}
               {hits.map((m) => (
                 <button key={m.medicineId} className="hit" disabled={m.stock <= 0} onClick={() => add(m)}>
-                  <span><b>{m.brandName}</b> <ScheduleBadge value={m.schedule} /><br /><small style={{ color: 'var(--muted)' }}>{m.genericName}</small></span>
+                  <span><b>{m.brandName}</b> <ScheduleBadge value={m.schedule} /> <small>{m.patientGroup || 'BOTH'}</small><br /><small style={{ color: 'var(--muted)' }}>{m.genericName}</small></span>
                   <span>{m.stock > 0 ? <>{m.stock} units | {money(m.mrp)}/pack</> : 'Out of stock'}</span>
                   <ExpiryChip value={m.nearestExpiry} />
                 </button>

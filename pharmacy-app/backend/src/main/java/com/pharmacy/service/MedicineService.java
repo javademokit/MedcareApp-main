@@ -5,7 +5,11 @@ import static org.springframework.data.mongodb.core.query.Query.query;
 
 import com.pharmacy.common.ApiException;
 import com.pharmacy.model.Medicine;
+import com.pharmacy.model.DoseType;
+import com.pharmacy.model.DosingRule;
+import com.pharmacy.model.PatientGroup;
 import com.pharmacy.repo.Repos.MedicineRepository;
+import com.pharmacy.web.Dto.DosingRuleRequest;
 import com.pharmacy.web.Dto.MedicineImportResponse;
 import com.pharmacy.web.Dto.MedicineRequest;
 import jakarta.validation.ConstraintViolation;
@@ -59,12 +63,20 @@ public class MedicineService {
     private final AuditService audit;
     private final Validator validator;
 
-    public List<Medicine> search(String q, int limit) {
-        Criteria c = where("active").is(true);
+    public List<Medicine> search(String q, int limit, PatientGroup patientGroup) {
+        List<Criteria> filters = new ArrayList<>();
+        filters.add(where("active").is(true));
+        if (patientGroup == PatientGroup.PEDIATRIC || patientGroup == PatientGroup.ADULT) {
+            filters.add(new Criteria().orOperator(
+                    where("patientGroup").in(patientGroup, PatientGroup.BOTH),
+                    where("patientGroup").exists(false)));
+        }
         if (q != null && !q.isBlank()) {
             Pattern p = Pattern.compile(Pattern.quote(q.trim()), Pattern.CASE_INSENSITIVE);
-            c.orOperator(where("brandName").regex(p), where("genericName").regex(p), where("barcode").is(q.trim()));
+            filters.add(new Criteria().orOperator(
+                    where("brandName").regex(p), where("genericName").regex(p), where("barcode").is(q.trim())));
         }
+        Criteria c = new Criteria().andOperator(filters.toArray(Criteria[]::new));
         return mongo.find(query(c).with(Sort.by("brandName")).limit(limit), Medicine.class);
     }
 
@@ -76,12 +88,14 @@ public class MedicineService {
         Medicine m = apply(new Medicine(), r);
         m.setActive(true);
         m = repo.save(m);
+        if (setDosingRuleMedicineIds(m)) m = repo.save(m);
         audit.log("CREATE", "Medicine", m.getId(), m.getBrandName());
         return m;
     }
 
     public Medicine update(String id, MedicineRequest r) {
         Medicine m = apply(get(id), r);
+        setDosingRuleMedicineIds(m);
         m = repo.save(m);
         audit.log("UPDATE", "Medicine", id, m.getBrandName());
         return m;
@@ -256,7 +270,7 @@ public class MedicineService {
         int reorderLevel = reorderText.isEmpty() ? 0 : parseWholeNumber(reorderText, "Reorder Level");
         String barcode = optional(value(row, columns, "barcode", formatter, evaluator));
         return new MedicineRequest(brandName, genericName, manufacturer, dosageForm, unitsPerPack,
-                hsnCode, gstPercent, schedule, storage, reorderLevel, barcode);
+                hsnCode, gstPercent, schedule, storage, reorderLevel, barcode, null, null);
     }
 
     private static String value(Row row, Map<String, Integer> columns, String key,
@@ -335,6 +349,9 @@ public class MedicineService {
 
     private Medicine apply(Medicine m, MedicineRequest r) {
         if (!SCHEDULES.contains(r.schedule())) throw ApiException.bad("Schedule must be one of " + SCHEDULES);
+        if (r.patientGroup() != null) m.setPatientGroup(r.patientGroup());
+        if (m.getPatientGroup() == null) m.setPatientGroup(PatientGroup.BOTH);
+        if (r.dosingRules() != null) m.setDosingRules(mapDosingRules(r.dosingRules(), m.getId()));
         m.setBrandName(r.brandName().trim());
         m.setGenericName(r.genericName());
         m.setManufacturer(r.manufacturer());
@@ -347,5 +364,52 @@ public class MedicineService {
         m.setReorderLevel(r.reorderLevel());
         m.setBarcode(r.barcode());
         return m;
+    }
+
+    private static List<DosingRule> mapDosingRules(List<DosingRuleRequest> requests, String medicineId) {
+        return requests.stream().map(rule -> {
+            if (rule.group() == null || rule.doseType() == null)
+                throw ApiException.bad("Each dosing rule must include a patient group and dose type.");
+            if (!validRange(rule.minAgeMonths(), rule.maxAgeMonths())
+                    || !validRange(rule.minWeightKg(), rule.maxWeightKg()))
+                throw ApiException.bad("Dosing rule minimum values cannot exceed their maximum values.");
+            if (rule.minAgeMonths() != null && rule.minAgeMonths() < 0
+                    || rule.maxAgeMonths() != null && rule.maxAgeMonths() < 0
+                    || rule.minWeightKg() != null && rule.minWeightKg() < 0
+                    || rule.maxWeightKg() != null && rule.maxWeightKg() < 0
+                    || rule.maxDailyDoseMg() != null && rule.maxDailyDoseMg() <= 0
+                    || rule.timesPerDay() != null && rule.timesPerDay() <= 0)
+                throw ApiException.bad("Dosing rule age, weight, maximum dose, and frequency values are invalid.");
+            if (rule.doseType() == DoseType.WEIGHT_BASED
+                    && (rule.doseMgPerKg() == null || rule.doseMgPerKg() <= 0 || rule.fixedDoseMg() != null))
+                throw ApiException.bad("Weight-based rules require a positive mg/kg value.");
+            if (rule.doseType() == DoseType.FIXED
+                    && (rule.fixedDoseMg() == null || rule.fixedDoseMg() <= 0 || rule.doseMgPerKg() != null))
+                throw ApiException.bad("Fixed-dose rules require a positive fixed dose in mg.");
+            return DosingRule.builder()
+                    .id(java.util.UUID.randomUUID().toString())
+                    .medicineId(medicineId)
+                    .group(rule.group())
+                    .minAgeMonths(rule.minAgeMonths())
+                    .maxAgeMonths(rule.maxAgeMonths())
+                    .minWeightKg(rule.minWeightKg())
+                    .maxWeightKg(rule.maxWeightKg())
+                    .doseType(rule.doseType())
+                    .doseMgPerKg(rule.doseMgPerKg())
+                    .fixedDoseMg(rule.fixedDoseMg())
+                    .maxDailyDoseMg(rule.maxDailyDoseMg())
+                    .timesPerDay(rule.timesPerDay())
+                    .build();
+        }).toList();
+    }
+
+    private static boolean validRange(Number min, Number max) {
+        return min == null || max == null || min.doubleValue() <= max.doubleValue();
+    }
+
+    private static boolean setDosingRuleMedicineIds(Medicine medicine) {
+        if (medicine.getDosingRules() == null || medicine.getDosingRules().isEmpty()) return false;
+        medicine.getDosingRules().forEach(rule -> rule.setMedicineId(medicine.getId()));
+        return true;
     }
 }

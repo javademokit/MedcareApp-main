@@ -105,6 +105,9 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; colo
 .badge.X, .badge.NDPS { background: var(--red-bg); color: var(--red); }
 .badge.QUARANTINE, .badge.RECALLED, .badge.CANCELLED { background: var(--red-bg); color: var(--red); }
 .badge.ACTIVE, .badge.COMPLETED { background: var(--green-bg); color: var(--green); }
+.badge.OPEN, .badge.ORDERED { background: var(--amber-bg); color: var(--amber); }
+.badge.FULFILLED { background: var(--green-bg); color: var(--green); }
+.badge.REJECTED { background: var(--red-bg); color: var(--red); }
 .exp { display: inline-block; border: 1px solid; border-radius: 4px; padding: 1px 7px; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .exp.ok { color: var(--green); border-color: #9fd2b5; background: var(--green-bg); }
 .exp.soon { color: var(--amber); border-color: #e6c27a; background: var(--amber-bg); }

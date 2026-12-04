@@ -46,17 +46,18 @@ public class SalesService {
     }
 
     /** POS search: medicine + sellable stock + MRP and expiry of the batch that FEFO will pick first. */
-    public List<LookupRow> lookup(String q) {
+    public List<LookupRow> lookup(String q, PatientGroup patientGroup) {
         List<LookupRow> rows = new ArrayList<>();
         boolean quickPicks = q == null || q.isBlank();
         int candidateLimit = quickPicks ? 30 : 15;
-        for (Medicine m : medicineService.search(q, candidateLimit)) {
+        for (Medicine m : medicineService.search(q, candidateLimit, patientGroup)) {
             List<Batch> bs = sellableBatches(m.getId());
             int stock = bs.stream().mapToInt(Batch::getQtyAvailable).sum();
             if (quickPicks && stock == 0) continue;
             Batch first = bs.isEmpty() ? null : bs.get(0);
             rows.add(new LookupRow(m.getId(), m.getBrandName(), m.getGenericName(), m.getSchedule(), m.getGstPercent(),
-                    m.getUnitsPerPack(), stock, first == null ? null : first.getMrp(), first == null ? null : first.getExpiryDate()));
+                    m.getUnitsPerPack(), stock, first == null ? null : first.getMrp(),
+                    first == null ? null : first.getExpiryDate(), m.getPatientGroup()));
             if (quickPicks && rows.size() == 6) break;
         }
         return rows;

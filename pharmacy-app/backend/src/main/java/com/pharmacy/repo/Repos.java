@@ -2,6 +2,7 @@ package com.pharmacy.repo;
 
 import com.pharmacy.model.*;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Pageable;
@@ -27,6 +28,12 @@ public final class Repos {
     }
     public interface SaleRepository extends MongoRepository<Sale, String> {
         List<Sale> findAllByOrderByInvoiceDateDesc(Pageable p);
+    }
+    public interface StockRequestRepository extends MongoRepository<StockRequest, String> {
+        List<StockRequest> findAllByOrderByRequestedAtDesc();
+        List<StockRequest> findAllByRequestedByOrderByRequestedAtDesc(String username);
+        boolean existsByMedicineIdAndStatusIn(String medicineId, Collection<String> statuses);
+        boolean existsByMedicineNameIgnoreCaseAndStatusIn(String medicineName, Collection<String> statuses);
     }
     public interface RegisterRepository extends MongoRepository<RegisterEntry, String> {
         List<RegisterEntry> findByRegisterAndAtBetweenOrderByAtAsc(String register, LocalDateTime from, LocalDateTime to);

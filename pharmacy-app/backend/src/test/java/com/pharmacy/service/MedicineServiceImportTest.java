@@ -1,19 +1,26 @@
 package com.pharmacy.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.pharmacy.common.ApiException;
+import com.pharmacy.model.DoseType;
 import com.pharmacy.model.Medicine;
+import com.pharmacy.model.PatientGroup;
 import com.pharmacy.repo.Repos.MedicineRepository;
+import com.pharmacy.web.Dto.DosingRuleRequest;
+import com.pharmacy.web.Dto.MedicineRequest;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import jakarta.validation.ValidatorFactory;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.util.List;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -98,6 +105,32 @@ class MedicineServiceImportTest {
             assertEquals("Brand Name", workbook.getSheet("Medicines").getRow(0).getCell(0).getStringCellValue());
             assertEquals("Barcode", workbook.getSheet("Medicines").getRow(0).getCell(10).getStringCellValue());
         }
+    }
+
+    @Test
+    void storesPatientGroupAndDosingRuleAsReferenceData() {
+        when(medicines.save(any(Medicine.class))).thenAnswer(call -> call.getArgument(0));
+        MedicineRequest request = new MedicineRequest("Example", "Example salt", "Maker", "Syrup", 1,
+                null, BigDecimal.valueOf(12), "OTC", "ROOM", 0, null, PatientGroup.PEDIATRIC,
+                List.of(new DosingRuleRequest(PatientGroup.PEDIATRIC, 6, 60, 5.0, 20.0,
+                        DoseType.WEIGHT_BASED, 10.0, null, 40.0, 3)));
+
+        Medicine created = service.create(request);
+
+        assertEquals(PatientGroup.PEDIATRIC, created.getPatientGroup());
+        assertEquals(1, created.getDosingRules().size());
+        assertEquals(DoseType.WEIGHT_BASED, created.getDosingRules().get(0).getDoseType());
+        assertEquals(10.0, created.getDosingRules().get(0).getDoseMgPerKg(), 0.001);
+    }
+
+    @Test
+    void rejectsDosingRuleWithReversedAgeRange() {
+        MedicineRequest request = new MedicineRequest("Example", null, null, "Syrup", 1,
+                null, BigDecimal.valueOf(12), "OTC", "ROOM", 0, null, PatientGroup.PEDIATRIC,
+                List.of(new DosingRuleRequest(PatientGroup.PEDIATRIC, 60, 6, null, null,
+                        DoseType.FIXED, null, 5.0, null, 1)));
+
+        assertThrows(ApiException.class, () -> service.create(request));
     }
 
     private static MockMultipartFile workbook(String[]... rows) throws IOException {

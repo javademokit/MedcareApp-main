@@ -31,10 +31,16 @@ public final class Controllers {
     @RestController @RequestMapping("/api/v1/medicines") @RequiredArgsConstructor
     public static class MedicineController {
         private final MedicineService svc;
-        @GetMapping public List<Medicine> list(@RequestParam(required = false) String q, @RequestParam(defaultValue = "200") int limit) {
-            return svc.search(q, Math.min(limit, 500));
+        @GetMapping public List<Medicine> list(@RequestParam(required = false) String q,
+                                               @RequestParam(required = false) PatientGroup patientGroup,
+                                               @RequestParam(defaultValue = "200") int limit,
+                                               Authentication auth) {
+            return svc.search(q, Math.min(limit, 500), patientGroup).stream()
+                    .map(medicine -> medicineForRole(medicine, auth)).toList();
         }
-        @GetMapping("/{id}") public Medicine get(@PathVariable String id) { return svc.get(id); }
+        @GetMapping("/{id}") public Medicine get(@PathVariable String id, Authentication auth) {
+            return medicineForRole(svc.get(id), auth);
+        }
         @GetMapping("/import-template") @PreAuthorize("hasRole('ADMIN')")
         public ResponseEntity<byte[]> importTemplate() {
             return ResponseEntity.ok()
@@ -54,6 +60,15 @@ public final class Controllers {
         public Medicine update(@PathVariable String id, @Valid @RequestBody MedicineRequest r) { return svc.update(id, r); }
         @DeleteMapping("/{id}") @PreAuthorize("hasAnyRole('ADMIN','MANAGER')")
         public void deactivate(@PathVariable String id) { svc.deactivate(id); }
+
+        private static Medicine medicineForRole(Medicine medicine, Authentication auth) {
+            boolean canReviewRules = auth.getAuthorities().stream().anyMatch(authority ->
+                    authority.getAuthority().equals("ROLE_ADMIN")
+                            || authority.getAuthority().equals("ROLE_MANAGER")
+                            || authority.getAuthority().equals("ROLE_PHARMACIST"));
+            if (!canReviewRules) medicine.setDosingRules(null);
+            return medicine;
+        }
     }
 
     @RestController @RequestMapping("/api/v1/inventory") @RequiredArgsConstructor
@@ -93,7 +108,10 @@ public final class Controllers {
     @RestController @RequestMapping("/api/v1/sales") @RequiredArgsConstructor
     public static class SalesController {
         private final SalesService svc;
-        @GetMapping("/lookup") public List<LookupRow> lookup(@RequestParam(defaultValue = "") String q) { return svc.lookup(q); }
+        @GetMapping("/lookup") public List<LookupRow> lookup(@RequestParam(defaultValue = "") String q,
+                                                             @RequestParam(required = false) PatientGroup patientGroup) {
+            return svc.lookup(q, patientGroup);
+        }
         @PostMapping @ResponseStatus(HttpStatus.CREATED) @PreAuthorize("hasAnyRole('ADMIN','MANAGER','PHARMACIST','CASHIER')")
         public Sale create(@Valid @RequestBody SaleRequest r, Authentication a) { return svc.create(r, a); }
         @GetMapping public List<Sale> recent(@RequestParam(defaultValue = "50") int limit) { return svc.recent(Math.min(limit, 200)); }
@@ -132,6 +150,24 @@ public final class Controllers {
         @GetMapping @PreAuthorize("hasAnyRole('ADMIN','MANAGER','AUDITOR')")
         public List<AuditLog> list(@RequestParam(defaultValue = "100") int limit) {
             return repo.findAllByOrderByAtDesc(PageRequest.of(0, Math.min(limit, 500)));
+        }
+    }
+
+    @RestController @RequestMapping("/api/v1/stock-requests") @RequiredArgsConstructor
+    public static class StockRequestController {
+        private final StockRequestService svc;
+        @PostMapping @PreAuthorize("hasAnyRole('ADMIN','MANAGER','PHARMACIST','CASHIER','STOREKEEPER')")
+        public StockRequest create(@Valid @RequestBody StockRequestCreate body, Authentication auth) {
+            return svc.create(body, auth.getName());
+        }
+        @GetMapping("/mine")
+        public List<StockRequest> mine(Authentication auth) { return svc.mine(auth.getName()); }
+        @GetMapping("/admin") @PreAuthorize("hasAnyRole('ADMIN','MANAGER')")
+        public List<StockRequest> all() { return svc.all(); }
+        @PatchMapping("/{id}") @PreAuthorize("hasAnyRole('ADMIN','MANAGER')")
+        public StockRequest update(@PathVariable String id, @Valid @RequestBody StockRequestUpdate body,
+                                   Authentication auth) {
+            return svc.update(id, body, auth.getName());
         }
     }
 }

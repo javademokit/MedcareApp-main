@@ -1,5 +1,7 @@
 package com.pharmacy.web;
 
+import com.pharmacy.model.DoseType;
+import com.pharmacy.model.PatientGroup;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
@@ -15,7 +17,12 @@ public final class Dto {
     public record MedicineRequest(
             @NotBlank String brandName, String genericName, String manufacturer, String dosageForm,
             @Min(1) int unitsPerPack, String hsnCode, @NotNull BigDecimal gstPercent,
-            @NotBlank String schedule, String storage, @Min(0) int reorderLevel, String barcode) {}
+            @NotBlank String schedule, String storage, @Min(0) int reorderLevel, String barcode,
+            PatientGroup patientGroup, @Valid List<DosingRuleRequest> dosingRules) {}
+    public record DosingRuleRequest(PatientGroup group, Integer minAgeMonths, Integer maxAgeMonths,
+                                    Double minWeightKg, Double maxWeightKg, DoseType doseType,
+                                    Double doseMgPerKg, Double fixedDoseMg, Double maxDailyDoseMg,
+                                    Integer timesPerDay) {}
     public record MedicineImportResponse(int imported, int rejected, List<String> errors) {}
 
     public record SupplierRequest(@NotBlank String name, String gstin, String drugLicenceNo, String phone, String address) {}
@@ -36,10 +43,15 @@ public final class Dto {
 
     public record AdjustRequest(@NotBlank String batchId, int qtyDelta, @NotBlank String reason) {}
     public record StatusRequest(@NotBlank String status) {}
+    public record StockRequestCreate(String medicineId, @NotBlank @Size(max = 150) String medicineName,
+                                     @Min(1) @Max(100000) int requestedUnits, @Size(max = 500) String notes) {}
+    public record StockRequestUpdate(@NotBlank @Pattern(regexp = "ORDERED|FULFILLED|REJECTED") String status,
+                                     @Size(max = 500) String adminNote) {}
 
     // ---- responses ----
     public record LookupRow(String medicineId, String brandName, String genericName, String schedule,
-                            BigDecimal gstPercent, int unitsPerPack, int stock, BigDecimal mrp, LocalDate nearestExpiry) {}
+                            BigDecimal gstPercent, int unitsPerPack, int stock, BigDecimal mrp,
+                            LocalDate nearestExpiry, PatientGroup patientGroup) {}
     public record BatchView(String id, String medicineId, String medicineName, String batchNo, LocalDate mfgDate,
                             LocalDate expiryDate, BigDecimal mrp, BigDecimal purchaseRate, int qtyAvailable,
                             int unitsPerPack, String status) {}

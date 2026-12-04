@@ -1,19 +1,44 @@
 import { useEffect, useState } from 'react';
-import api from '../api';
-import { money } from '../fmt';
+import api, { errMsg } from '../api';
+import { useAuth } from '../auth';
+import { dateTime, money } from '../fmt';
 import { Empty, ExpiryChip } from '../components/ui';
 
 const PAYMENT_LABELS = { CASH: 'Cash', UPI: 'UPI', CARD: 'Card', CREDIT: 'Customer credit', OTHER: 'Other' };
 const billLabel = (count) => `${count} ${count === 1 ? 'bill' : 'bills'}`;
 
 export default function Dashboard() {
+  const { hasRole } = useAuth();
+  const isAdmin = hasRole('ADMIN', 'MANAGER');
   const [d, setD] = useState(null);
   const [exp, setExp] = useState([]);
+  const [stockRequests, setStockRequests] = useState([]);
+  const [requestErr, setRequestErr] = useState('');
+  const [requestBusy, setRequestBusy] = useState('');
   useEffect(() => {
     api.get('/dashboard').then((r) => setD(r.data));
     api.get('/inventory/expiring', { params: { days: 90 } }).then((r) => setExp(r.data.slice(0, 8)));
-  }, []);
+    if (isAdmin) api.get('/stock-requests/admin').then((r) => setStockRequests(r.data)).catch((e) => setRequestErr(errMsg(e)));
+  }, [isAdmin]);
   if (!d) return <div className="empty">Loading dashboard...</div>;
+
+  const updateStockRequest = async (item, status) => {
+    setRequestBusy(item.id);
+    setRequestErr('');
+    try {
+      await api.patch(`/stock-requests/${item.id}`, { status });
+      try {
+        const { data } = await api.get('/stock-requests/admin');
+        setStockRequests(data);
+      } catch (e) {
+        setRequestErr(`Request updated, but the list could not refresh: ${errMsg(e)}`);
+      }
+    } catch (e) {
+      setRequestErr(errMsg(e));
+    } finally {
+      setRequestBusy('');
+    }
+  };
 
   const salesTrend = d.salesTrend || [];
   const paymentBreakdown = d.paymentBreakdown || [];
@@ -107,6 +132,43 @@ export default function Dashboard() {
           </div>
         ) : <Empty>No medicines are below their reorder levels.</Empty>}
       </section>
+      {isAdmin && (
+        <section className="panel admin-stock-requests">
+          <div className="head">
+            <h2>Staff stock requests</h2>
+            <span className="badge OPEN">{stockRequests.filter((item) => item.status === 'OPEN').length} awaiting order</span>
+          </div>
+          <p className="import-help">Receive the supplier invoice under Purchases before marking an order as received.</p>
+          {requestErr && <div className="alert err">{requestErr}</div>}
+          {stockRequests.length ? (
+            <div className="scroll">
+              <table className="tbl">
+                <thead><tr><th>Medicine</th><th className="num">Units</th><th>Requested by</th><th>Requested</th><th>Notes</th><th>Status</th><th>Action</th></tr></thead>
+                <tbody>
+                  {stockRequests.map((item) => (
+                    <tr key={item.id}>
+                      <td><b>{item.medicineName}</b></td><td className="num">{item.requestedUnits}</td>
+                      <td>{item.requestedBy}</td><td>{dateTime(item.requestedAt)}</td>
+                      <td>{item.notes || item.adminNote || '—'}</td>
+                      <td><span className={`badge ${item.status}`}>{item.status}</span></td>
+                      <td className="row">
+                        {item.status === 'OPEN' && <>
+                          <button className="link" disabled={requestBusy === item.id} onClick={() => updateStockRequest(item, 'ORDERED')}>Order placed</button>
+                          <button className="link" disabled={requestBusy === item.id} onClick={() => updateStockRequest(item, 'REJECTED')}>Reject</button>
+                        </>}
+                        {item.status === 'ORDERED' && <>
+                          <button className="link" disabled={requestBusy === item.id} onClick={() => updateStockRequest(item, 'FULFILLED')}>Mark received</button>
+                          <button className="link" disabled={requestBusy === item.id} onClick={() => updateStockRequest(item, 'REJECTED')}>Reject</button>
+                        </>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : !requestErr && <Empty>No staff stock requests.</Empty>}
+        </section>
+      )}
       <div className="grid2">
         <div>
           <h2>Expiring or expired</h2>

@@ -1,6 +1,7 @@
 package com.pharmacy.model;
 
 import java.math.BigDecimal;
+import java.util.List;
 import lombok.*;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
@@ -25,5 +26,7 @@ public class Medicine {
     private String storage;
     private int reorderLevel;
     private String barcode;
+    @Builder.Default private PatientGroup patientGroup = PatientGroup.BOTH;
+    private List<DosingRule> dosingRules;
     private boolean active;
 }

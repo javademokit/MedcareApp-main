@@ -1,0 +1,77 @@
+package com.pharmacy.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.when;
+
+import com.pharmacy.common.ApiException;
+import com.pharmacy.model.Medicine;
+import com.pharmacy.model.StockRequest;
+import com.pharmacy.repo.Repos.MedicineRepository;
+import com.pharmacy.repo.Repos.StockRequestRepository;
+import com.pharmacy.web.Dto.StockRequestCreate;
+import com.pharmacy.web.Dto.StockRequestUpdate;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+@ExtendWith(MockitoExtension.class)
+class StockRequestServiceTest {
+    @Mock private StockRequestRepository requests;
+    @Mock private MedicineRepository medicines;
+    @Mock private AuditService audit;
+    private StockRequestService service;
+
+    @BeforeEach
+    void setUp() {
+        service = new StockRequestService(requests, medicines, audit);
+    }
+
+    @Test
+    void requestUsesCanonicalMedicineNameAndRecordsRequester() {
+        Medicine medicine = Medicine.builder().id("m-1").brandName("Crocin Advance").active(true).build();
+        when(medicines.findById("m-1")).thenReturn(Optional.of(medicine));
+        when(requests.existsByMedicineIdAndStatusIn(eq("m-1"), anyCollection())).thenReturn(false);
+        when(requests.existsByMedicineNameIgnoreCaseAndStatusIn(eq("Crocin Advance"), anyCollection())).thenReturn(false);
+        when(requests.save(any(StockRequest.class))).thenAnswer(call -> call.getArgument(0));
+
+        StockRequest result = service.create(new StockRequestCreate("m-1", "wrong label", 40, "Out of stock"), "cashier");
+
+        assertEquals("Crocin Advance", result.getMedicineName());
+        assertEquals("m-1", result.getMedicineId());
+        assertEquals(40, result.getRequestedUnits());
+        assertEquals("OPEN", result.getStatus());
+        assertEquals("cashier", result.getRequestedBy());
+    }
+
+    @Test
+    void activeRequestCannotBeSubmittedTwice() {
+        Medicine medicine = Medicine.builder().id("m-1").brandName("Crocin Advance").active(true).build();
+        when(medicines.findById("m-1")).thenReturn(Optional.of(medicine));
+        when(requests.existsByMedicineIdAndStatusIn(eq("m-1"), anyCollection())).thenReturn(true);
+
+        assertThrows(ApiException.class,
+                () -> service.create(new StockRequestCreate("m-1", "Crocin Advance", 40, null), "cashier"));
+    }
+
+    @Test
+    void requestMustBeOrderedBeforeItCanBeFulfilled() {
+        StockRequest request = StockRequest.builder().id("request-1").medicineName("Crocin").status("OPEN").build();
+        when(requests.findById("request-1")).thenReturn(Optional.of(request));
+        when(requests.save(any(StockRequest.class))).thenAnswer(call -> call.getArgument(0));
+
+        assertThrows(ApiException.class,
+                () -> service.update("request-1", new StockRequestUpdate("FULFILLED", null), "admin"));
+        StockRequest updated = service.update("request-1", new StockRequestUpdate("ORDERED", "PO-123"), "admin");
+
+        assertEquals("ORDERED", updated.getStatus());
+        assertEquals("PO-123", updated.getAdminNote());
+        assertEquals("admin", updated.getUpdatedBy());
+    }
+}
