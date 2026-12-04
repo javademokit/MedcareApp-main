@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import api, { errMsg } from '../api';
 import { useAuth } from '../auth';
 import { Empty, Field, Modal, ScheduleBadge } from '../components/ui';
@@ -12,6 +12,10 @@ export default function Medicines() {
   const [q, setQ] = useState('');
   const [form, setForm] = useState(null);
   const [err, setErr] = useState('');
+  const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState(null);
+  const importInput = useRef(null);
+  const isAdmin = hasRole('ADMIN');
 
   const load = () => api.get('/medicines', { params: { q } }).then((r) => setRows(r.data));
   useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [q]);
@@ -26,15 +30,71 @@ export default function Medicines() {
   };
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
 
+  const downloadTemplate = async () => {
+    setErr('');
+    try {
+      const { data } = await api.get('/medicines/import-template', { responseType: 'blob' });
+      const url = URL.createObjectURL(data);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'medicine-import-template.xlsx';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) {
+      setErr(errMsg(e));
+    }
+  };
+
+  const importExcel = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setErr('');
+    setImportResult(null);
+    setImporting(true);
+    const data = new FormData();
+    data.append('file', file);
+    try {
+      const { data: result } = await api.post('/medicines/import', data);
+      setImportResult(result);
+      load().catch((x) => setErr(`Import finished, but the medicine list could not refresh: ${errMsg(x)}`));
+    } catch (x) {
+      setErr(errMsg(x));
+    } finally {
+      setImporting(false);
+    }
+  };
+
   return (
     <>
       <div className="head">
         <h1>Medicines</h1>
         <div className="row">
           <input style={{ width: 260 }} placeholder="Search brand, salt or barcode" value={q} onChange={(e) => setQ(e.target.value)} />
+          {isAdmin && (
+            <>
+              <button className="btn ghost" onClick={downloadTemplate} disabled={importing}>Download Excel template</button>
+              <button className="btn" onClick={() => importInput.current?.click()} disabled={importing}>
+                {importing ? 'Importing...' : 'Import Excel'}
+              </button>
+              <input ref={importInput} type="file" accept=".xlsx,.xls" hidden onChange={importExcel} />
+            </>
+          )}
           {canEdit && <button className="btn" onClick={() => { setErr(''); setForm(blank); }}>Add medicine</button>}
         </div>
       </div>
+      {err && !form && <div className="alert err">{err}</div>}
+      {isAdmin && <div className="import-help">Download the template and fill one medicine per row (up to 500). Brand name, units per pack, GST, and schedule are required. Use Purchases for supplier, batch, expiry, MRP, and stock.</div>}
+      {importResult && (
+        <div className={`alert ${importResult.rejected ? 'warn' : 'ok'}`}>
+          <b>Imported {importResult.imported}; rejected {importResult.rejected}.</b>
+          {!!importResult.errors?.length && (
+            <ul className="import-errors">{importResult.errors.map((message, index) => <li key={index}>{message}</li>)}</ul>
+          )}
+        </div>
+      )}
       <div className="scroll">
         <table className="tbl">
           <thead><tr><th>Brand</th><th>Salt / generic</th><th>Schedule</th><th className="num">Units/pack</th><th className="num">GST %</th><th>HSN</th><th className="num">Reorder at</th><th /></tr></thead>

@@ -3,6 +3,9 @@ import api from '../api';
 import { money } from '../fmt';
 import { Empty, ExpiryChip } from '../components/ui';
 
+const PAYMENT_LABELS = { CASH: 'Cash', UPI: 'UPI', CARD: 'Card', CREDIT: 'Customer credit', OTHER: 'Other' };
+const billLabel = (count) => `${count} ${count === 1 ? 'bill' : 'bills'}`;
+
 export default function Dashboard() {
   const [d, setD] = useState(null);
   const [exp, setExp] = useState([]);
@@ -11,6 +14,14 @@ export default function Dashboard() {
     api.get('/inventory/expiring', { params: { days: 90 } }).then((r) => setExp(r.data.slice(0, 8)));
   }, []);
   if (!d) return <div className="empty">Loading dashboard...</div>;
+
+  const salesTrend = d.salesTrend || [];
+  const paymentBreakdown = d.paymentBreakdown || [];
+  const lowStock = d.lowStock || [];
+  const salesTotal = salesTrend.reduce((sum, day) => sum + Number(day.sales || 0), 0);
+  const billsTotal = salesTrend.reduce((sum, day) => sum + Number(day.bills || 0), 0);
+  const maxDaySales = Math.max(1, ...salesTrend.map((day) => Number(day.sales || 0)));
+  const paymentTotal = paymentBreakdown.reduce((sum, method) => sum + Number(method.sales || 0), 0);
 
   return (
     <>
@@ -21,29 +32,108 @@ export default function Dashboard() {
         <div><span>Batches expiring in 90 days</span><b style={{ color: d.expiringSoon ? 'var(--amber)' : undefined }}>{d.expiringSoon}</b></div>
         <div><span>Expired batches still in stock</span><b style={{ color: d.expired ? 'var(--red)' : undefined }}>{d.expired}</b></div>
       </div>
+      <div className="grid2 report-grid">
+        <section className="report-card">
+          <div className="report-heading">
+            <div><h2>Sales trend</h2><span>Last 7 days · {billLabel(billsTotal)}</span></div>
+            <b>{money(salesTotal)}</b>
+          </div>
+          {salesTotal > 0 ? (
+            <div className="sales-chart" role="img" aria-label={`Sales over the last 7 days: ${money(salesTotal)} across ${billLabel(billsTotal)}`}>
+              {salesTrend.map((day) => {
+                const amount = Number(day.sales || 0);
+                const localDate = new Date(`${day.date}T12:00:00`);
+                return (
+                  <div className="sales-day" key={day.date} title={`${localDate.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}: ${money(amount)}, ${billLabel(day.bills)}`}>
+                    <div className="sales-bar-track" aria-hidden="true">
+                      <div className="sales-bar" style={{ height: `${amount ? Math.max((amount / maxDaySales) * 100, 4) : 0}%` }} />
+                    </div>
+                    <span>{localDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>
+                    <small>{billLabel(day.bills)}</small>
+                  </div>
+                );
+              })}
+            </div>
+          ) : <Empty>No completed sales in the last 7 days.</Empty>}
+        </section>
+        <section className="report-card">
+          <div className="report-heading">
+            <div><h2>Sales by payment method</h2><span>Last 7 days</span></div>
+            <b>{paymentBreakdown.length} methods</b>
+          </div>
+          {paymentTotal > 0 ? (
+            <div className="payment-chart">
+              {paymentBreakdown.map((method) => {
+                const amount = Number(method.sales || 0);
+                const share = (amount / paymentTotal) * 100;
+                return (
+                  <div className="payment-item" key={method.paymentMode}>
+                    <div className="payment-item-heading">
+                      <strong>{PAYMENT_LABELS[method.paymentMode] || method.paymentMode}</strong>
+                      <b>{money(amount)}</b>
+                    </div>
+                    <div className="payment-track" aria-hidden="true"><div style={{ width: `${share}%` }} /></div>
+                    <small>{billLabel(method.bills)} · {share.toFixed(1)}%</small>
+                  </div>
+                );
+              })}
+            </div>
+          ) : <Empty>No completed sales in the last 7 days.</Empty>}
+        </section>
+      </div>
+      <section className="report-card inventory-report">
+        <div className="report-heading">
+          <div><h2>Lowest stock medicines</h2><span>Stock on hand compared with reorder level</span></div>
+          <b>{lowStock.length} below level</b>
+        </div>
+        {lowStock.length ? (
+          <div className="stock-chart">
+            {lowStock.slice(0, 6).map((item) => {
+              const stock = Number(item.stock || 0);
+              const reorderLevel = Number(item.reorderLevel || 0);
+              const fill = reorderLevel > 0 ? Math.min((stock / reorderLevel) * 100, 100) : 0;
+              return (
+                <div className="stock-item" key={item.medicineId} title={`${item.name}: ${stock} units in stock, reorder at ${reorderLevel}`}>
+                  <div className="stock-item-heading">
+                    <strong>{item.name}</strong>
+                    <b className={stock === 0 ? 'out-of-stock' : ''}>{stock} / {reorderLevel}</b>
+                  </div>
+                  <div className="stock-track" aria-hidden="true">
+                    <div className={stock === 0 ? 'out-of-stock' : ''} style={{ width: `${fill}%` }} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : <Empty>No medicines are below their reorder levels.</Empty>}
+      </section>
       <div className="grid2">
         <div>
           <h2>Expiring or expired</h2>
-          <table className="tbl">
-            <thead><tr><th>Medicine</th><th>Batch</th><th>Expiry</th><th className="num">Units</th></tr></thead>
-            <tbody>
-              {exp.map((b) => (
-                <tr key={b.id}><td>{b.medicineName}</td><td>{b.batchNo}</td><td><ExpiryChip value={b.expiryDate} /></td><td className="num">{b.qtyAvailable}</td></tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="scroll">
+            <table className="tbl">
+              <thead><tr><th>Medicine</th><th>Batch</th><th>Expiry</th><th className="num">Units</th></tr></thead>
+              <tbody>
+                {exp.map((b) => (
+                  <tr key={b.id}><td>{b.medicineName}</td><td>{b.batchNo}</td><td><ExpiryChip value={b.expiryDate} /></td><td className="num">{b.qtyAvailable}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           {!exp.length && <Empty>No batches near expiry.</Empty>}
         </div>
         <div>
           <h2>Below reorder level</h2>
-          <table className="tbl">
-            <thead><tr><th>Medicine</th><th className="num">In stock</th><th className="num">Reorder at</th></tr></thead>
-            <tbody>
-              {d.lowStock.map((r) => (
-                <tr key={r.medicineId}><td>{r.name}</td><td className="num" style={{ color: 'var(--red)', fontWeight: 600 }}>{r.stock}</td><td className="num">{r.reorderLevel}</td></tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="scroll">
+            <table className="tbl">
+              <thead><tr><th>Medicine</th><th className="num">In stock</th><th className="num">Reorder at</th></tr></thead>
+              <tbody>
+                {d.lowStock.map((r) => (
+                  <tr key={r.medicineId}><td>{r.name}</td><td className="num" style={{ color: 'var(--red)', fontWeight: 600 }}>{r.stock}</td><td className="num">{r.reorderLevel}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           {!d.lowStock.length && <Empty>Everything is above its reorder level.</Empty>}
         </div>
       </div>

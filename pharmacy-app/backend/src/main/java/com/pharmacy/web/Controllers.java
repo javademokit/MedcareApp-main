@@ -10,10 +10,14 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 public final class Controllers {
     private Controllers() {}
@@ -31,6 +35,18 @@ public final class Controllers {
             return svc.search(q, Math.min(limit, 500));
         }
         @GetMapping("/{id}") public Medicine get(@PathVariable String id) { return svc.get(id); }
+        @GetMapping("/import-template") @PreAuthorize("hasRole('ADMIN')")
+        public ResponseEntity<byte[]> importTemplate() {
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=medicine-import-template.xlsx")
+                    .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                    .body(svc.medicineImportTemplate());
+        }
+        @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+        @PreAuthorize("hasRole('ADMIN')")
+        public MedicineImportResponse importExcel(@RequestParam("file") MultipartFile file) {
+            return svc.importExcel(file);
+        }
         @PostMapping @ResponseStatus(HttpStatus.CREATED)
         @PreAuthorize("hasAnyRole('ADMIN','MANAGER','PHARMACIST')")
         public Medicine create(@Valid @RequestBody MedicineRequest r) { return svc.create(r); }

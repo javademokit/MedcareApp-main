@@ -3,6 +3,10 @@ server:
 spring:
   application:
     name: pharmacy-backend
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 11MB
   data:
     mongodb:
       uri: mongodb://localhost:27017/pharmacy?replicaSet=rs0

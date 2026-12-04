@@ -16,6 +16,7 @@ public final class Dto {
             @NotBlank String brandName, String genericName, String manufacturer, String dosageForm,
             @Min(1) int unitsPerPack, String hsnCode, @NotNull BigDecimal gstPercent,
             @NotBlank String schedule, String storage, @Min(0) int reorderLevel, String barcode) {}
+    public record MedicineImportResponse(int imported, int rejected, List<String> errors) {}
 
     public record SupplierRequest(@NotBlank String name, String gstin, String drugLicenceNo, String phone, String address) {}
 
@@ -43,6 +44,9 @@ public final class Dto {
                             LocalDate expiryDate, BigDecimal mrp, BigDecimal purchaseRate, int qtyAvailable,
                             int unitsPerPack, String status) {}
     public record LowStockRow(String medicineId, String name, int stock, int reorderLevel) {}
+    public record DailySalesReport(LocalDate date, BigDecimal sales, int bills) {}
+    public record PaymentModeReport(String paymentMode, BigDecimal sales, int bills) {}
     public record DashboardResponse(BigDecimal todaySales, int todayBills, long expiringSoon, long expired,
-                                    List<LowStockRow> lowStock) {}
+                                    List<LowStockRow> lowStock, List<DailySalesReport> salesTrend,
+                                    List<PaymentModeReport> paymentBreakdown) {}
 }
