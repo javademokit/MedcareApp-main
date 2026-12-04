@@ -3,3 +3,9 @@ export const money = (n) =>
 export const date = (d) => (d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '');
 export const dateTime = (d) => (d ? new Date(d).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '');
 export const daysUntil = (d) => Math.ceil((new Date(d) - new Date().setHours(0, 0, 0, 0)) / 86400000);
+export const stockRequestStatusLabel = (status) => ({
+  OPEN: 'Requested',
+  ORDERED: 'Order placed',
+  FULFILLED: 'Received',
+  REJECTED: 'Rejected',
+}[status] || status || 'Unknown');

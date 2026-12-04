@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import api, { errMsg } from '../api';
 import { useAuth } from '../auth';
-import { dateTime, money } from '../fmt';
+import { dateTime, money, stockRequestStatusLabel } from '../fmt';
 import { Empty, ExpiryChip } from '../components/ui';
 
 const PAYMENT_LABELS = { CASH: 'Cash', UPI: 'UPI', CARD: 'Card', CREDIT: 'Customer credit', OTHER: 'Other' };
@@ -171,7 +171,7 @@ export default function Dashboard() {
                       <td><b>{item.medicineName}</b></td><td className="num">{item.requestedUnits}</td>
                       <td>{item.requestedBy}</td><td>{dateTime(item.requestedAt)}</td>
                       <td>{item.notes || item.adminNote || '—'}</td>
-                      <td><span className={`badge ${item.status}`}>{item.status}</span></td>
+                      <td><span className={`badge ${item.status}`}>{stockRequestStatusLabel(item.status)}</span></td>
                       <td className="row">
                         {item.status === 'OPEN' && <>
                           <button className="link" disabled={requestBusy === item.id} onClick={() => updateStockRequest(item, 'ORDERED')}>Order placed</button>

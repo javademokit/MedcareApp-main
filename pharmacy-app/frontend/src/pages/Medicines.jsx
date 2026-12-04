@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import api, { errMsg } from '../api';
 import { useAuth } from '../auth';
-import { dateTime } from '../fmt';
+import { dateTime, stockRequestStatusLabel } from '../fmt';
 import { Empty, Field, Modal, ScheduleBadge } from '../components/ui';
 
 const blank = { brandName: '', genericName: '', manufacturer: '', dosageForm: 'Tablet', unitsPerPack: 10, hsnCode: '', gstPercent: 12, schedule: 'OTC', storage: 'ROOM', reorderLevel: 0, barcode: '', patientGroup: '', dosingRules: [] };
@@ -21,6 +21,7 @@ export default function Medicines() {
   const [requestErr, setRequestErr] = useState('');
   const [requestLoadErr, setRequestLoadErr] = useState('');
   const [myRequests, setMyRequests] = useState([]);
+  const [refreshingRequests, setRefreshingRequests] = useState(false);
   const [requesting, setRequesting] = useState(false);
   const importInput = useRef(null);
   const medicineListSeq = useRef(0);
@@ -39,13 +40,18 @@ export default function Medicines() {
       medicineListSeq.current += 1;
     };
   }, [q, patientGroup]);
-  const loadMyRequests = () => api.get('/stock-requests/mine').then((r) => {
-    setMyRequests(r.data);
+  const loadMyRequests = useCallback(async () => {
+    const { data } = await api.get('/stock-requests/mine');
+    setMyRequests(data);
     setRequestLoadErr('');
-  });
+  }, []);
   useEffect(() => {
-    if (canRequest) loadMyRequests().catch((e) => setRequestLoadErr(errMsg(e)));
-  }, [canRequest]);
+    if (!canRequest) return undefined;
+    const refresh = () => loadMyRequests().catch((e) => setRequestLoadErr(errMsg(e)));
+    refresh();
+    const interval = window.setInterval(refresh, 15000);
+    return () => window.clearInterval(interval);
+  }, [canRequest, loadMyRequests]);
 
   const save = async (e) => {
     e.preventDefault(); setErr('');
@@ -201,18 +207,35 @@ export default function Medicines() {
       </div>
       {canRequest && (
         <section className="panel" style={{ marginTop: 16 }}>
-          <h2>My restock requests</h2>
+          <div className="head">
+            <h2>My restock requests</h2>
+            <button className="btn ghost sm" disabled={refreshingRequests} onClick={async () => {
+              setRefreshingRequests(true);
+              try {
+                await loadMyRequests();
+              } catch (e) {
+                setRequestLoadErr(errMsg(e));
+              } finally {
+                setRefreshingRequests(false);
+              }
+            }}>{refreshingRequests ? 'Refreshing...' : 'Refresh'}</button>
+          </div>
           {requestLoadErr && <div className="alert err">{requestLoadErr}</div>}
           {myRequests.length ? (
             <div className="scroll">
               <table className="tbl">
-                <thead><tr><th>Medicine</th><th className="num">Units requested</th><th>Requested</th><th>Status</th><th>Admin note</th></tr></thead>
+                <thead><tr><th>Medicine</th><th className="num">Units</th><th>Requested by</th><th>Requested</th><th>Notes</th><th>Status</th><th>Action</th></tr></thead>
                 <tbody>
                   {myRequests.map((item) => (
                     <tr key={item.id}>
-                      <td>{item.medicineName}</td><td className="num">{item.requestedUnits}</td>
-                      <td>{dateTime(item.requestedAt)}</td><td><span className={`badge ${item.status}`}>{item.status}</span></td>
-                      <td>{item.adminNote || '—'}</td>
+                      <td><b>{item.medicineName}</b></td><td className="num">{item.requestedUnits}</td>
+                      <td>{item.requestedBy}</td><td>{dateTime(item.requestedAt)}</td>
+                      <td>{item.notes || item.adminNote || '—'}</td>
+                      <td><span className={`badge ${item.status}`}>{stockRequestStatusLabel(item.status)}</span></td>
+                      <td>{item.status === 'OPEN' ? 'Awaiting admin' : item.status === 'ORDERED'
+                        ? `Order placed${item.updatedBy ? ` by ${item.updatedBy}` : ''}`
+                        : item.status === 'FULFILLED' ? `Received${item.updatedBy ? ` by ${item.updatedBy}` : ''}`
+                          : item.status === 'REJECTED' ? `Rejected${item.updatedBy ? ` by ${item.updatedBy}` : ''}` : '—'}</td>
                     </tr>
                   ))}
                 </tbody>
