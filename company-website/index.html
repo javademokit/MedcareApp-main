@@ -214,6 +214,17 @@
     .app-task:last-child { border-bottom: 0; }
     .app-task strong { color: var(--ink); font-size: .65rem; text-align: right; }
     .dashboard-note { margin: 12px 0 0; color: var(--muted); text-align: center; font-size: .67rem; }
+    .product-screens { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 15px; margin-top: 40px; }
+    .product-screen { min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 17px; background: #fff; box-shadow: 0 10px 28px rgba(16,42,42,.06); }
+    .product-screen-image { aspect-ratio: 1.85 / 1; overflow: hidden; background: #eaf0ed; }
+    .product-screen-image img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; }
+    .product-screen--pharmacy .product-screen-image { aspect-ratio: 2 / 1; }
+    .product-screen--pharmacy .product-screen-image img { object-position: center bottom; }
+    .product-screen-caption { padding: 15px 16px 17px; }
+    .product-screen-caption small { display: block; margin-bottom: 5px; color: var(--green-deep); font-size: .64rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+    .product-screen-caption h3 { margin: 0 0 5px; font-size: .91rem; letter-spacing: -.025em; }
+    .product-screen-caption p { margin: 0; color: var(--muted); font-size: .72rem; }
+    .screen-data-note { margin: 14px 0 0; color: var(--muted); text-align: center; font-size: .68rem; }
 
     .feature-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
     .feature-card { min-height: 183px; padding: 23px; border: 1px solid rgba(255,255,255,.13); border-radius: 18px; background: rgba(255,255,255,.055); }
@@ -377,6 +388,7 @@
       .app-topbar { margin: -14px -14px 13px; padding: 10px 14px; }
       .app-content-grid { grid-template-columns: 1fr; }
       .dashboard-preview { min-height: 0; }
+      .product-screens { grid-template-columns: repeat(2, minmax(0,1fr)); }
       .feature-grid { grid-template-columns: 1fr 1fr; }
       .demo-grid { grid-template-columns: 1fr; }
       .demo-copy { padding: 25px; }
@@ -414,6 +426,7 @@
       .app-metric strong { font-size: .92rem; }
       .app-panel { padding: 11px; }
       .app-table th, .app-table td { padding: 7px 4px; font-size: .57rem; }
+      .product-screens { grid-template-columns: 1fr; gap: 12px; margin-top: 28px; }
       .product-panel-top { flex-direction: column; }
       .detail-columns { grid-template-columns: 1fr; gap: 22px; margin-top: 25px; }
       .product-foot { align-items: flex-start; flex-direction: column; }
@@ -641,6 +654,21 @@
           </div>
         </div>
         <p class="dashboard-note">Sample screens for sales discussions only. They do not read patient, employee, inventory, or AI system data.</p>
+        <div class="product-screens" aria-label="Product screenshots">
+          <figure class="product-screen product-screen--pharmacy">
+            <div class="product-screen-image"><img src="assets/pharmacy-pos-preview.png" alt="Pharmacy Desk new bill screen with medicine search, patient fields, and estimated total" loading="lazy" decoding="async"></div>
+            <figcaption class="product-screen-caption"><small>Pharmacy Desk</small><h3>Point-of-sale billing</h3><p>Medicine search, patient details, and bill completion flow.</p></figcaption>
+          </figure>
+          <figure class="product-screen">
+            <div class="product-screen-image"><img src="assets/medora-crm-home.png" alt="Medora AI Health Care homepage with hospital CRM introduction and demo actions" loading="lazy" decoding="async"></div>
+            <figcaption class="product-screen-caption"><small>Medora AI</small><h3>Healthcare CRM overview</h3><p>Product introduction, features, modules, and demo entry points.</p></figcaption>
+          </figure>
+          <figure class="product-screen">
+            <div class="product-screen-image"><img src="assets/medcare-crm-login.png" alt="Medcare hospital CRM staff login screen with blank email and password fields" loading="lazy" decoding="async"></div>
+            <figcaption class="product-screen-caption"><small>Medcare CRM</small><h3>Staff sign-in</h3><p>Hospital CRM and HR login entry point for authorized staff.</p></figcaption>
+          </figure>
+        </div>
+        <p class="screen-data-note">Screenshots were supplied from local builds. Verify that visible account labels and operational values are approved before publishing them publicly.</p>
       </div>
     </section>
 

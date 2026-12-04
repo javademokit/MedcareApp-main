@@ -53,4 +53,4 @@ const SITE_CONFIG = Object.freeze({
 
 The dashboard and product tour are illustrative sales examples, not live integrations or real records. Confirm product availability, security controls, integrations, and deployment requirements with the team before making customer commitments.
 
-The project dashboard selector includes sample previews for Pharmacy Desk, Medcare CRM, Payroll Desk, and Medora AI. It does not start or connect to those application servers.
+The project dashboard selector includes sample previews for Pharmacy Desk, Medcare CRM, Payroll Desk, and Medora AI. The screenshots in `assets/` were supplied from local builds; review visible details before public deployment. The site does not start or connect to those application servers.
