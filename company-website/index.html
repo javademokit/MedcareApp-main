@@ -1,0 +1,1496 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#102a2a">
+  <meta name="description" content="Discover Medcare's connected healthcare operations suite: hospital CRM, Payroll Desk, Pharmacy Desk, and Medora AI.">
+  <title>Medcare | Connected healthcare operations</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #102a2a;
+      --ink-soft: #445957;
+      --muted: #71817c;
+      --paper: #f7f8f3;
+      --surface: #fff;
+      --line: #e2e8df;
+      --green: #b9ef74;
+      --green-deep: #39744c;
+      --mint: #e8f5e8;
+      --blue: #dcecf2;
+      --peach: #f9e5d7;
+      --purple: #ece5f6;
+      --shadow: 0 24px 70px rgba(16, 42, 42, .11);
+      --radius: 22px;
+      --content: 1180px;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; scroll-padding-top: 90px; }
+    body { margin: 0; background: var(--paper); color: var(--ink); line-height: 1.55; }
+    body.menu-open { overflow: hidden; }
+    a { color: inherit; }
+    button, input, select, textarea { font: inherit; }
+    button, a { -webkit-tap-highlight-color: transparent; }
+    button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+      outline: 3px solid #65a578;
+      outline-offset: 3px;
+    }
+    .wrap { width: min(var(--content), calc(100% - 48px)); margin-inline: auto; }
+    .skip-link { position: absolute; top: -50px; left: 16px; z-index: 20; background: var(--green); padding: 10px 14px; border-radius: 10px; }
+    .skip-link:focus { top: 10px; }
+
+    .announcement { padding: 9px 16px; background: var(--ink); color: #e8f1e7; text-align: center; font-size: .79rem; letter-spacing: .02em; }
+    .announcement strong { color: var(--green); font-weight: 700; }
+    .site-header { position: sticky; top: 0; z-index: 10; background: rgba(247, 248, 243, .94); backdrop-filter: blur(16px); border-bottom: 1px solid rgba(226, 232, 223, .85); }
+    .nav { min-height: 76px; display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; font-size: 1.03rem; font-weight: 850; letter-spacing: -.055em; }
+    .brand-mark { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 11px; background: var(--green); color: var(--ink); }
+    .brand-mark svg { width: 21px; height: 21px; }
+    .brand small { display: block; margin-top: -3px; color: var(--muted); font-size: .62rem; font-weight: 700; letter-spacing: .13em; }
+    .nav-links { display: flex; align-items: center; gap: 29px; }
+    .nav-links a { color: var(--ink-soft); text-decoration: none; font-size: .88rem; font-weight: 650; transition: color .2s ease; }
+    .nav-links a:hover, .nav-links a[aria-current="location"] { color: var(--green-deep); }
+    .nav-cta { margin-left: 2px; }
+    .menu-toggle { display: none; border: 1px solid var(--line); background: var(--surface); width: 42px; height: 42px; border-radius: 13px; color: var(--ink); cursor: pointer; }
+
+    .button { min-height: 48px; display: inline-flex; align-items: center; justify-content: center; gap: 9px; padding: 0 19px; border: 1px solid transparent; border-radius: 14px; background: var(--green); color: var(--ink); text-decoration: none; font-size: .9rem; font-weight: 780; cursor: pointer; transition: transform .18s ease, box-shadow .18s ease, background .18s ease; }
+    .button:hover { transform: translateY(-2px); box-shadow: 0 10px 25px rgba(57, 116, 76, .15); }
+    .button-dark { background: var(--ink); color: #fff; }
+    .button-dark:hover { background: #1c4140; }
+    .button-quiet { border-color: var(--line); background: rgba(255,255,255,.72); color: var(--ink); }
+    .button-small { min-height: 40px; padding-inline: 14px; border-radius: 12px; font-size: .82rem; }
+    .button:disabled { cursor: not-allowed; opacity: .58; transform: none; box-shadow: none; }
+
+    .hero { position: relative; overflow: hidden; padding: 74px 0 85px; }
+    .hero::before { content: ""; position: absolute; width: 660px; height: 660px; right: -230px; top: -285px; border-radius: 50%; background: radial-gradient(circle, rgba(185,239,116,.4), rgba(185,239,116,0) 68%); pointer-events: none; }
+    .hero::after { content: ""; position: absolute; width: 540px; height: 540px; left: -350px; bottom: -340px; border-radius: 50%; background: radial-gradient(circle, rgba(220,236,242,.85), rgba(220,236,242,0) 68%); pointer-events: none; }
+    .hero-grid { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, .98fr) minmax(440px, 1.02fr); align-items: center; gap: 48px; }
+    .eyebrow { display: inline-flex; align-items: center; gap: 8px; color: var(--green-deep); font-size: .75rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+    .eyebrow-dot { width: 8px; height: 8px; border-radius: 50%; background: #79b36f; box-shadow: 0 0 0 4px rgba(121,179,111,.15); }
+    h1, h2, h3, p { margin-top: 0; }
+    h1 { max-width: 650px; margin: 19px 0 20px; font-size: clamp(2.9rem, 5.3vw, 5.2rem); line-height: .99; letter-spacing: -.075em; font-weight: 790; }
+    h1 em { color: var(--green-deep); font-style: normal; }
+    .hero-copy { max-width: 540px; color: var(--ink-soft); font-size: 1.08rem; line-height: 1.75; }
+    .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 28px 0 25px; }
+    .hero-note { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: .8rem; }
+    .hero-note svg { flex: 0 0 auto; color: var(--green-deep); }
+    .hero-visual { position: relative; min-height: 450px; display: flex; align-items: center; justify-content: center; }
+    .dashboard { position: relative; width: min(100%, 560px); padding: 19px; border: 1px solid rgba(255,255,255,.85); border-radius: 24px; background: rgba(255,255,255,.82); box-shadow: var(--shadow); transform: rotate(1deg); }
+    .dash-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 3px 4px 17px; }
+    .dash-brand { display: flex; align-items: center; gap: 9px; font-size: .83rem; font-weight: 800; letter-spacing: -.02em; }
+    .dash-dot { width: 9px; height: 9px; background: #75b67e; border-radius: 50%; }
+    .dash-date { color: var(--muted); font-size: .69rem; }
+    .dash-title { padding: 16px; border-radius: 17px; background: var(--ink); color: #fff; }
+    .dash-title p { margin: 0 0 9px; color: #c4d2cb; font-size: .7rem; }
+    .dash-title strong { display: block; font-size: 1.23rem; letter-spacing: -.035em; }
+    .dash-title span { display: block; margin-top: 7px; color: var(--green); font-size: .72rem; }
+    .dash-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 11px 0; }
+    .dash-card { min-height: 91px; padding: 12px; border: 1px solid var(--line); border-radius: 15px; background: #fff; }
+    .dash-card small { display: block; color: var(--muted); font-size: .63rem; }
+    .dash-card strong { display: block; margin-top: 8px; font-size: 1.14rem; letter-spacing: -.04em; }
+    .dash-card span { display: block; color: var(--green-deep); font-size: .62rem; font-weight: 700; }
+    .dash-bottom { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .dash-list { min-height: 112px; padding: 13px; border: 1px solid var(--line); border-radius: 15px; background: #fff; }
+    .dash-list h3 { margin: 0 0 10px; font-size: .72rem; }
+    .dash-row { display: flex; align-items: center; gap: 8px; margin: 8px 0; color: var(--ink-soft); font-size: .63rem; }
+    .dash-row i { width: 7px; height: 7px; flex: 0 0 auto; border-radius: 50%; background: #88bb7b; }
+    .dash-row i.orange { background: #e4a178; }
+    .dash-row i.blue { background: #70a9c2; }
+    .floating-tag { position: absolute; z-index: 2; display: flex; align-items: center; gap: 9px; padding: 11px 14px; border: 1px solid rgba(255,255,255,.9); border-radius: 14px; background: #fff; box-shadow: 0 12px 30px rgba(16,42,42,.1); font-size: .72rem; font-weight: 760; }
+    .floating-tag svg { width: 17px; height: 17px; color: var(--green-deep); }
+    .tag-one { top: 29px; right: -6px; transform: rotate(4deg); }
+    .tag-two { left: -21px; bottom: 43px; transform: rotate(-4deg); }
+
+    .section { padding: 96px 0; }
+    .section-soft { background: #eef2ea; }
+    .section-dark { background: var(--ink); color: #f8faf5; }
+    .section-heading { max-width: 720px; margin: 0 auto 42px; text-align: center; }
+    .section-heading .eyebrow { justify-content: center; }
+    .section-heading h2 { margin: 14px 0 15px; font-size: clamp(2rem, 3.8vw, 3.35rem); line-height: 1.05; letter-spacing: -.06em; }
+    .section-heading p { max-width: 630px; margin: 0 auto; color: var(--muted); font-size: 1rem; }
+    .section-dark .section-heading p { color: #bdcbc4; }
+    .section-dark .eyebrow { color: var(--green); }
+
+    .platform-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+    .platform-card { position: relative; min-height: 205px; padding: 23px; overflow: hidden; border: 1px solid var(--line); border-radius: 19px; background: #fff; }
+    .platform-card::after { content: ""; position: absolute; right: -25px; bottom: -47px; width: 120px; height: 120px; border-radius: 50%; background: var(--card-tint); opacity: .75; }
+    .platform-icon { width: 42px; height: 42px; display: grid; place-items: center; margin-bottom: 25px; border-radius: 14px; background: var(--card-tint); color: var(--ink); }
+    .platform-icon svg { width: 22px; height: 22px; }
+    .platform-card h3 { position: relative; z-index: 1; margin: 0 0 7px; font-size: 1rem; letter-spacing: -.025em; }
+    .platform-card p { position: relative; z-index: 1; max-width: 230px; margin: 0; color: var(--muted); font-size: .82rem; }
+    .platform-step { position: absolute; top: 24px; right: 23px; color: #9baa9d; font-size: .68rem; font-weight: 750; }
+    .platform-note { margin: 24px 0 0; color: var(--muted); text-align: center; font-size: .77rem; }
+
+    .product-layout { display: grid; grid-template-columns: 280px minmax(0, 1fr); align-items: start; gap: 45px; }
+    .product-intro { position: sticky; top: 110px; }
+    .product-intro h2 { margin: 13px 0 13px; font-size: clamp(2rem, 3vw, 2.8rem); line-height: 1.04; letter-spacing: -.06em; }
+    .product-intro p { color: var(--muted); font-size: .93rem; }
+    .product-tabs { display: grid; gap: 8px; margin-top: 24px; }
+    .product-tab { width: 100%; display: flex; align-items: center; gap: 12px; padding: 13px; border: 1px solid transparent; border-radius: 15px; background: transparent; color: var(--ink-soft); text-align: left; cursor: pointer; transition: background .2s ease, border .2s ease; }
+    .product-tab:hover { background: #fff; }
+    .product-tab[aria-selected="true"] { border-color: var(--line); background: #fff; color: var(--ink); box-shadow: 0 8px 24px rgba(16,42,42,.04); }
+    .tab-icon { width: 38px; height: 38px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 12px; background: var(--tab-color); }
+    .tab-icon svg { width: 19px; height: 19px; }
+    .tab-label strong { display: block; font-size: .85rem; }
+    .tab-label small { display: block; color: var(--muted); font-size: .7rem; }
+    .product-panel { min-height: 565px; padding: clamp(24px, 4vw, 43px); border: 1px solid var(--line); border-radius: 25px; background: #fff; box-shadow: 0 14px 45px rgba(16,42,42,.05); }
+    .product-panel-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; }
+    .product-kicker { color: var(--green-deep); font-size: .7rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+    .product-panel h3 { margin: 8px 0 10px; font-size: clamp(1.7rem, 3vw, 2.4rem); line-height: 1.05; letter-spacing: -.06em; }
+    .product-panel .product-lede { max-width: 640px; margin-bottom: 0; color: var(--ink-soft); font-size: .94rem; }
+    .product-status { display: inline-flex; align-items: center; gap: 7px; flex: 0 0 auto; padding: 8px 10px; border: 1px solid #dfeadd; border-radius: 999px; background: #f4fbf1; color: #477a4f; font-size: .68rem; font-weight: 750; }
+    .product-status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #76b96f; }
+    .detail-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 34px; }
+    .detail-block h4 { margin: 0 0 13px; color: var(--ink); font-size: .82rem; }
+    .detail-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+    .detail-list li { position: relative; padding-left: 23px; color: var(--ink-soft); font-size: .82rem; }
+    .detail-list li::before { content: "✓"; position: absolute; left: 0; top: 0; color: var(--green-deep); font-weight: 850; }
+    .product-foot { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin-top: 35px; padding-top: 21px; border-top: 1px solid var(--line); }
+    .product-foot p { max-width: 500px; margin: 0; color: var(--muted); font-size: .78rem; }
+    .product-foot a { flex: 0 0 auto; }
+
+    .dashboard-tabs { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin: 0 auto 20px; }
+    .dashboard-tab { min-height: 42px; padding: 0 15px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink-soft); font-size: .8rem; font-weight: 750; cursor: pointer; }
+    .dashboard-tab:hover { border-color: #b7c8b7; }
+    .dashboard-tab[aria-selected="true"] { border-color: var(--ink); background: var(--ink); color: #fff; }
+    .dashboard-panel { overflow: hidden; border: 1px solid var(--line); border-radius: 21px; background: #f0f3f2; box-shadow: 0 18px 50px rgba(16,42,42,.08); }
+    .dashboard-panel:focus { outline: none; }
+    .dashboard-preview { min-height: 480px; }
+    .dashboard-fallback { padding: 50px 20px; color: var(--muted); text-align: center; }
+    .app-shell { display: grid; grid-template-columns: 196px minmax(0, 1fr); min-height: 555px; }
+    .app-sidebar { display: flex; flex-direction: column; padding: 19px 13px 15px; background: #142a3b; color: #fff; }
+    .app-brand { display: flex; align-items: center; gap: 8px; padding: 0 6px 21px; font-size: .77rem; font-weight: 800; }
+    .app-brand-mark { width: 25px; height: 25px; display: grid; place-items: center; border-radius: 8px; background: var(--green); color: var(--ink); font-size: .77rem; }
+    .app-product-name { margin: 0 5px 17px; padding-bottom: 15px; border-bottom: 1px solid rgba(255,255,255,.1); }
+    .app-product-name strong { display: block; font-size: .9rem; }
+    .app-product-name small { color: #a7b8c5; font-size: .68rem; }
+    .app-nav-label { margin: 0 7px 8px; color: #8ea1af; font-size: .62rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+    .app-nav { display: grid; gap: 3px; }
+    .app-nav span { padding: 9px 8px; border-radius: 8px; color: #c6d1d9; font-size: .7rem; }
+    .app-nav span.is-active { background: #087f78; color: #fff; font-weight: 750; }
+    .app-role { margin-top: auto; padding: 14px 6px 0; border-top: 1px solid rgba(255,255,255,.1); color: #a7b8c5; font-size: .65rem; }
+    .app-main { min-width: 0; padding: 22px; background: #f1f4f3; }
+    .app-topbar { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: -22px -22px 19px; padding: 13px 22px; border-bottom: 1px solid #e1e8e5; background: rgba(255,255,255,.84); }
+    .app-topbar-title { display: flex; align-items: center; gap: 8px; color: var(--ink-soft); font-size: .72rem; font-weight: 750; }
+    .app-topbar-title span { width: 8px; height: 8px; border-radius: 50%; background: #53a67c; }
+    .sample-label { padding: 5px 8px; border-radius: 999px; background: #fff5dc; color: #85642b; font-size: .61rem; font-weight: 800; white-space: nowrap; }
+    .app-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; margin-bottom: 13px; }
+    .app-heading h3 { margin: 0; font-size: 1.2rem; letter-spacing: -.04em; }
+    .app-heading p { margin: 4px 0 0; color: var(--muted); font-size: .69rem; }
+    .app-metrics { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 8px; margin-bottom: 10px; }
+    .app-metric { min-width: 0; padding: 12px; border: 1px solid #dfe6e2; border-radius: 10px; background: #fff; }
+    .app-metric small { display: block; min-height: 28px; color: var(--muted); font-size: .62rem; }
+    .app-metric strong { display: block; overflow-wrap: anywhere; font-size: 1.08rem; letter-spacing: -.035em; }
+    .app-metric .metric-note { display: block; margin-top: 3px; color: var(--muted); font-size: .58rem; }
+    .app-content-grid { display: grid; grid-template-columns: minmax(0,1.08fr) minmax(0,.92fr); gap: 9px; }
+    .app-panel { min-width: 0; padding: 14px; border: 1px solid #dfe6e2; border-radius: 10px; background: #fff; }
+    .app-panel-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+    .app-panel-heading h4 { margin: 0; font-size: .74rem; }
+    .app-panel-heading small { color: var(--muted); font-size: .59rem; }
+    .chart-bars { height: 124px; display: grid; grid-template-columns: repeat(7, minmax(0,1fr)); align-items: end; gap: 8px; padding: 0 5px 0; border-bottom: 1px solid #edf1ee; }
+    .chart-day { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; }
+    .chart-bar { width: min(22px, 72%); height: var(--bar-height); min-height: 8px; border-radius: 5px 5px 0 0; background: #dcece4; }
+    .chart-bar.is-current { background: #087f78; }
+    .chart-day small { color: var(--muted); font-size: .55rem; }
+    .app-payments { display: grid; gap: 13px; }
+    .payment-row { display: grid; gap: 5px; }
+    .payment-label { display: flex; justify-content: space-between; gap: 8px; color: var(--ink-soft); font-size: .65rem; }
+    .payment-label strong { color: var(--ink); }
+    .payment-track { height: 7px; overflow: hidden; border-radius: 99px; background: #edf2ef; }
+    .payment-track span { display: block; height: 100%; width: var(--payment-width); border-radius: inherit; background: #12897e; }
+    .app-bottom-panel { margin-top: 9px; }
+    .app-table { width: 100%; border-collapse: collapse; text-align: left; }
+    .app-table th, .app-table td { padding: 8px 7px; border-bottom: 1px solid #edf1ee; color: var(--ink-soft); font-size: .63rem; }
+    .app-table th { color: var(--muted); font-size: .57rem; font-weight: 750; }
+    .app-table tr:last-child td { border-bottom: 0; }
+    .table-status { display: inline-flex; align-items: center; gap: 5px; }
+    .table-status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #77aa6d; }
+    .table-status.is-warning::before { background: #d99a45; }
+    .app-task-list { display: grid; }
+    .app-task { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 0; border-bottom: 1px solid #edf1ee; color: var(--ink-soft); font-size: .64rem; }
+    .app-task:last-child { border-bottom: 0; }
+    .app-task strong { color: var(--ink); font-size: .65rem; text-align: right; }
+    .dashboard-note { margin: 12px 0 0; color: var(--muted); text-align: center; font-size: .67rem; }
+
+    .feature-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    .feature-card { min-height: 183px; padding: 23px; border: 1px solid rgba(255,255,255,.13); border-radius: 18px; background: rgba(255,255,255,.055); }
+    .feature-card .feature-icon { width: 35px; height: 35px; display: grid; place-items: center; margin-bottom: 19px; border: 1px solid rgba(185,239,116,.3); border-radius: 11px; color: var(--green); }
+    .feature-card svg { width: 18px; height: 18px; }
+    .feature-card h3 { margin: 0 0 7px; font-size: .93rem; }
+    .feature-card p { margin: 0; color: #bdcbc4; font-size: .79rem; }
+    .disclaimer { margin: 25px auto 0; max-width: 850px; color: #a9bbb1; text-align: center; font-size: .74rem; }
+
+    .demo-grid { display: grid; grid-template-columns: minmax(0, .86fr) minmax(0, 1.14fr); align-items: stretch; gap: 20px; }
+    .demo-copy { padding: 33px; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; }
+    .demo-copy h3 { margin: 13px 0 11px; font-size: 1.7rem; line-height: 1.08; letter-spacing: -.05em; }
+    .demo-copy p { color: var(--muted); font-size: .88rem; }
+    .tour-steps { display: grid; gap: 8px; margin-top: 24px; }
+    .tour-step { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid transparent; border-radius: 14px; background: transparent; color: var(--ink-soft); text-align: left; cursor: pointer; }
+    .tour-step:hover { background: var(--paper); }
+    .tour-step[aria-pressed="true"] { border-color: var(--line); background: #f7f9f4; color: var(--ink); }
+    .tour-number { width: 29px; height: 29px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 10px; background: var(--green); font-size: .72rem; font-weight: 800; }
+    .tour-step strong { display: block; font-size: .8rem; }
+    .tour-step small { display: block; color: var(--muted); font-size: .69rem; }
+    .demo-screen { position: relative; min-height: 420px; overflow: hidden; padding: 27px; border-radius: var(--radius); background: #dce8df; }
+    .demo-screen::before { content: ""; position: absolute; width: 380px; height: 380px; right: -110px; top: -175px; border-radius: 50%; background: rgba(185,239,116,.65); }
+    .demo-window { position: relative; z-index: 1; min-height: 354px; padding: 19px; border: 1px solid rgba(255,255,255,.95); border-radius: 20px; background: rgba(255,255,255,.92); box-shadow: 0 18px 45px rgba(16,42,42,.14); }
+    .window-bar { display: flex; align-items: center; justify-content: space-between; padding-bottom: 15px; border-bottom: 1px solid var(--line); }
+    .window-title { display: flex; align-items: center; gap: 8px; font-size: .75rem; font-weight: 800; }
+    .window-title span { width: 9px; height: 9px; border-radius: 50%; background: #78b76c; }
+    .window-pills { display: flex; gap: 4px; }
+    .window-pills i { width: 6px; height: 6px; border-radius: 50%; background: #c8d2ca; }
+    .preview-content { padding: 23px 4px 5px; }
+    .preview-eyebrow { color: var(--green-deep); font-size: .65rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+    .preview-content h4 { margin: 7px 0 7px; font-size: 1.2rem; letter-spacing: -.04em; }
+    .preview-content p { max-width: 500px; margin: 0; color: var(--muted); font-size: .78rem; }
+    .preview-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; margin: 20px 0 15px; }
+    .preview-stat { min-height: 76px; padding: 11px; border: 1px solid var(--line); border-radius: 12px; }
+    .preview-stat small { display: block; color: var(--muted); font-size: .6rem; }
+    .preview-stat strong { display: block; margin-top: 8px; font-size: .92rem; }
+    .preview-flow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px; border-radius: 12px; background: #f3f6f1; color: var(--ink-soft); font-size: .66rem; }
+    .preview-flow b { color: var(--green-deep); }
+    .video-slot { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-top: 18px; padding: 15px 17px; border: 1px dashed #cad4ca; border-radius: 14px; background: rgba(255,255,255,.66); }
+    .video-slot p { margin: 0; color: var(--muted); font-size: .72rem; }
+    .video-slot strong { display: block; margin-bottom: 2px; color: var(--ink); font-size: .78rem; }
+    .video-slot a[hidden], .video-slot p[hidden] { display: none; }
+    .tour-caption { margin: 14px 0 0; color: var(--muted); text-align: right; font-size: .67rem; }
+
+    .sales-section { background: #eaf1e9; }
+    .sales-layout { display: grid; grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr); gap: 52px; align-items: start; }
+    .sales-copy h2 { margin: 13px 0 17px; font-size: clamp(2.2rem, 4vw, 3.45rem); line-height: 1.03; letter-spacing: -.065em; }
+    .sales-copy > p { max-width: 435px; color: var(--ink-soft); font-size: .95rem; }
+    .sales-benefits { display: grid; gap: 13px; margin: 29px 0; padding: 0; list-style: none; }
+    .sales-benefits li { display: flex; gap: 11px; color: var(--ink-soft); font-size: .85rem; }
+    .sales-benefits svg { width: 18px; height: 18px; flex: 0 0 auto; color: var(--green-deep); }
+    .sales-contact-card { display: grid; gap: 0; margin: 24px 0 18px; overflow: hidden; border: 1px solid rgba(255,255,255,.92); border-radius: 17px; background: rgba(255,255,255,.68); }
+    .sales-contact-item { display: flex; align-items: flex-start; gap: 12px; padding: 14px 15px; border-bottom: 1px solid rgba(226,232,223,.85); text-decoration: none; }
+    .sales-contact-item:last-child { border-bottom: 0; }
+    a.sales-contact-item:hover { background: rgba(255,255,255,.85); }
+    .sales-contact-icon { width: 34px; height: 34px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 11px; background: #e4f2df; color: var(--green-deep); }
+    .sales-contact-icon svg { width: 17px; height: 17px; }
+    .sales-contact-copy { min-width: 0; }
+    .sales-contact-copy small { display: block; margin-bottom: 2px; color: var(--muted); font-size: .65rem; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; }
+    .sales-contact-copy strong, .sales-contact-copy address { display: block; color: var(--ink); font-size: .81rem; font-style: normal; font-weight: 750; overflow-wrap: anywhere; }
+    .sales-contact-copy span { display: block; margin-top: 2px; color: var(--muted); font-size: .7rem; }
+    .sales-contact { padding: 12px 15px; border-left: 3px solid #8cbd7d; border-radius: 0 10px 10px 0; background: rgba(255,255,255,.54); color: var(--ink-soft); font-size: .78rem; }
+    .sales-contact { padding: 12px 15px; border-left: 3px solid #8cbd7d; border-radius: 0 10px 10px 0; background: rgba(255,255,255,.54); color: var(--ink-soft); font-size: .78rem; }
+    .lead-card { padding: clamp(22px, 4vw, 34px); border: 1px solid rgba(255,255,255,.95); border-radius: 23px; background: #fff; box-shadow: 0 18px 50px rgba(16,42,42,.08); }
+    .lead-card h3 { margin: 0 0 6px; font-size: 1.23rem; letter-spacing: -.04em; }
+    .lead-card > p { margin-bottom: 23px; color: var(--muted); font-size: .78rem; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .field { display: grid; gap: 6px; }
+    .field-full { grid-column: 1 / -1; }
+    .field label { color: var(--ink-soft); font-size: .72rem; font-weight: 750; }
+    .field input, .field select, .field textarea { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid #dfe6dc; border-radius: 11px; background: #fbfcf9; color: var(--ink); font-size: .82rem; }
+    .field textarea { min-height: 83px; resize: vertical; }
+    .field input::placeholder, .field textarea::placeholder { color: #a1aca3; }
+    .form-foot { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin-top: 17px; }
+    .privacy-note { max-width: 240px; margin: 0; color: var(--muted); font-size: .66rem; }
+    .lead-result { margin-top: 17px; padding: 14px; border: 1px solid var(--line); border-radius: 13px; background: #f8faf6; }
+    .lead-result[hidden] { display: none; }
+    .lead-result p { margin: 0 0 9px; color: var(--ink-soft); font-size: .76rem; }
+    .lead-result textarea { width: 100%; min-height: 120px; padding: 11px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); font-size: .72rem; }
+    .result-actions { display: flex; align-items: center; gap: 10px; margin-top: 9px; }
+    .form-status { min-height: 1.4em; margin: 9px 0 0; color: var(--green-deep); font-size: .72rem; }
+
+    .faq-list { max-width: 800px; margin: 0 auto; border-top: 1px solid var(--line); }
+    .faq-item { border-bottom: 1px solid var(--line); }
+    .faq-question { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 0; border: 0; background: none; color: var(--ink); text-align: left; font-weight: 750; cursor: pointer; }
+    .faq-question span:last-child { color: var(--green-deep); font-size: 1.3rem; transition: transform .2s ease; }
+    .faq-question[aria-expanded="true"] span:last-child { transform: rotate(45deg); }
+    .faq-answer { max-width: 720px; padding: 0 35px 20px 0; color: var(--muted); font-size: .83rem; }
+    .faq-answer[hidden] { display: none; }
+
+    .final-cta { padding: 63px 0; background: var(--green); }
+    .final-cta-inner { display: flex; align-items: center; justify-content: space-between; gap: 30px; }
+    .final-cta h2 { max-width: 650px; margin: 0; font-size: clamp(1.8rem, 3.1vw, 2.7rem); line-height: 1.06; letter-spacing: -.06em; }
+    .final-cta p { margin: 8px 0 0; color: #385943; font-size: .85rem; }
+    .final-cta .button { flex: 0 0 auto; background: var(--ink); color: #fff; }
+    .footer { padding: 29px 0; background: var(--ink); color: #c8d3cd; }
+    .footer-inner { display: grid; grid-template-columns: minmax(190px,.9fr) minmax(250px,1.2fr) auto; align-items: start; gap: 35px; }
+    .footer .brand { color: #fff; }
+    .footer .brand small { color: #a8b8ae; }
+    .footer-note { margin: 0; font-size: .7rem; }
+    .footer-sales { display: grid; gap: 6px; }
+    .footer-sales h2 { margin: 0 0 3px; color: #fff; font-size: .82rem; }
+    .footer-sales p { margin: 0; color: #c8d3cd; font-size: .7rem; }
+    .footer-sales a { width: fit-content; color: #d1ded4; text-decoration: none; font-size: .7rem; }
+    .footer-sales a:hover { color: var(--green); }
+    .footer-sales a[hidden], .footer-sales p[hidden] { display: none; }
+    .footer-links { display: flex; gap: 18px; }
+    .footer-links a { color: #d1ded4; text-decoration: none; font-size: .72rem; }
+    .footer-links a:hover { color: var(--green); }
+    .reveal { opacity: 0; transform: translateY(15px); transition: opacity .55s ease, transform .55s ease; }
+    .reveal.is-visible { opacity: 1; transform: translateY(0); }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+
+    @media (max-width: 980px) {
+      .hero-grid { grid-template-columns: 1fr 1fr; gap: 25px; }
+      .hero-visual { min-height: 390px; }
+      .dashboard { padding: 14px; }
+      .product-layout { grid-template-columns: 235px minmax(0, 1fr); gap: 25px; }
+      .product-panel { padding: 26px; }
+      .sales-layout { gap: 30px; }
+      .app-shell { grid-template-columns: 168px minmax(0, 1fr); }
+      .app-main { padding: 17px; }
+      .app-topbar { margin: -17px -17px 16px; padding-inline: 17px; }
+      .app-metrics { grid-template-columns: repeat(2, minmax(0,1fr)); }
+    }
+    @media (max-width: 760px) {
+      .wrap { width: min(var(--content), calc(100% - 36px)); }
+      .nav { min-height: 68px; }
+      .menu-toggle { display: grid; place-items: center; }
+      .nav-links { position: fixed; top: 68px; right: 0; left: 0; display: none; align-items: stretch; gap: 0; padding: 12px 18px 20px; border-bottom: 1px solid var(--line); background: var(--paper); box-shadow: 0 18px 25px rgba(16,42,42,.08); }
+      .nav-links.is-open { display: grid; }
+      .nav-links a { padding: 13px 5px; }
+      .nav-cta { margin: 9px 0 0; }
+      .hero { padding: 55px 0 65px; }
+      .hero-grid { grid-template-columns: 1fr; gap: 15px; }
+      h1 { max-width: 600px; font-size: clamp(2.8rem, 11vw, 4.5rem); }
+      .hero-copy { font-size: 1rem; }
+      .hero-visual { min-height: 390px; margin: 2px 6px 0; }
+      .tag-one { right: 0; }
+      .tag-two { left: -4px; }
+      .section { padding: 72px 0; }
+      .platform-strip { grid-template-columns: 1fr 1fr; }
+      .platform-card { min-height: 180px; padding: 19px; }
+      .product-layout { grid-template-columns: 1fr; gap: 18px; }
+      .product-intro { position: static; }
+      .product-intro h2 { max-width: 520px; }
+      .product-tabs { grid-template-columns: repeat(2, 1fr); gap: 7px; margin-top: 18px; }
+      .product-tab { padding: 9px; }
+      .tab-label small { font-size: .64rem; }
+      .product-panel { min-height: 0; padding: 24px; }
+      .dashboard-tabs { justify-content: flex-start; flex-wrap: nowrap; overflow-x: auto; padding: 2px 2px 8px; }
+      .dashboard-tab { flex: 0 0 auto; }
+      .app-shell { display: block; min-height: 0; }
+      .app-sidebar { padding: 10px; }
+      .app-brand { display: none; }
+      .app-product-name { margin: 0 5px 8px; padding-bottom: 8px; }
+      .app-nav-label, .app-role { display: none; }
+      .app-nav { display: flex; overflow-x: auto; gap: 4px; }
+      .app-nav span { flex: 0 0 auto; padding: 8px; white-space: nowrap; }
+      .app-main { padding: 14px; }
+      .app-topbar { margin: -14px -14px 13px; padding: 10px 14px; }
+      .app-content-grid { grid-template-columns: 1fr; }
+      .dashboard-preview { min-height: 0; }
+      .feature-grid { grid-template-columns: 1fr 1fr; }
+      .demo-grid { grid-template-columns: 1fr; }
+      .demo-copy { padding: 25px; }
+      .sales-layout { grid-template-columns: 1fr; gap: 28px; }
+      .sales-copy h2 { max-width: 600px; }
+      .sales-benefits { grid-template-columns: 1fr 1fr; }
+      .footer-inner { grid-template-columns: 1fr 1fr; }
+      .final-cta-inner { align-items: flex-start; flex-direction: column; }
+    }
+    @media (max-width: 480px) {
+      .wrap { width: min(var(--content), calc(100% - 28px)); }
+      .announcement { font-size: .69rem; }
+      .hero-actions { align-items: stretch; flex-direction: column; }
+      .hero-actions .button { width: 100%; }
+      .hero-visual { min-height: 336px; margin-inline: 0; }
+      .dashboard { padding: 10px; border-radius: 19px; }
+      .dash-top { padding-bottom: 10px; }
+      .dash-card { min-height: 78px; padding: 9px; }
+      .dash-card strong { font-size: 1rem; }
+      .dash-list { min-height: 104px; padding: 10px; }
+      .floating-tag { padding: 9px 11px; font-size: .65rem; }
+      .tag-one { top: 11px; }
+      .tag-two { bottom: 14px; }
+      .platform-strip { gap: 9px; }
+      .platform-card { min-height: 177px; padding: 15px; }
+      .platform-icon { margin-bottom: 17px; }
+      .platform-card p { font-size: .75rem; }
+      .product-tabs { grid-template-columns: 1fr 1fr; }
+      .tab-icon { width: 31px; height: 31px; border-radius: 10px; }
+      .tab-label strong { font-size: .73rem; }
+      .tab-label small { font-size: .59rem; }
+      .product-panel { padding: 20px 17px; }
+      .app-heading h3 { font-size: 1rem; }
+      .app-metric { padding: 9px; }
+      .app-metric strong { font-size: .92rem; }
+      .app-panel { padding: 11px; }
+      .app-table th, .app-table td { padding: 7px 4px; font-size: .57rem; }
+      .product-panel-top { flex-direction: column; }
+      .detail-columns { grid-template-columns: 1fr; gap: 22px; margin-top: 25px; }
+      .product-foot { align-items: flex-start; flex-direction: column; }
+      .feature-grid { grid-template-columns: 1fr; }
+      .feature-card { min-height: 0; }
+      .demo-screen { min-height: auto; padding: 15px; }
+      .demo-window { min-height: 340px; padding: 13px; }
+      .preview-stats { gap: 5px; }
+      .preview-stat { padding: 8px; }
+      .preview-stat strong { font-size: .76rem; }
+      .video-slot { align-items: flex-start; flex-direction: column; }
+      .sales-benefits { grid-template-columns: 1fr; }
+      .lead-card { padding: 20px 16px; }
+      .form-grid { grid-template-columns: 1fr; }
+      .field-full { grid-column: auto; }
+      .form-foot { align-items: flex-start; flex-direction: column; }
+      .form-foot .button { width: 100%; }
+      .footer-inner { grid-template-columns: 1fr; gap: 22px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
+      .reveal { opacity: 1; transform: none; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="announcement"><strong>Medcare healthcare suite</strong><span> &nbsp; Four connected products. One clearer view of care operations.</span></div>
+  <header class="site-header">
+    <nav class="nav wrap" aria-label="Main navigation">
+      <a class="brand" href="#top" aria-label="Medcare home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7V3Z" fill="currentColor"/></svg>
+        </span>
+        <span>medcare<small>HEALTHCARE OPERATIONS</small></span>
+      </a>
+      <button class="menu-toggle" id="menuToggle" type="button" aria-expanded="false" aria-controls="navLinks" aria-label="Open menu">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+      <div class="nav-links" id="navLinks">
+        <a href="#platform">Platform</a>
+        <a href="#products">Products</a>
+        <a href="#project-dashboards">Dashboards</a>
+        <a href="#demo">Product tour</a>
+        <a href="#sales">For sales teams</a>
+        <a class="button button-dark button-small nav-cta" href="#sales">Book a live demo <span aria-hidden="true">↗</span></a>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top">
+      <div class="wrap hero-grid">
+        <div>
+          <span class="eyebrow"><span class="eyebrow-dot"></span> Healthcare teams, working in sync</span>
+          <h1>Better care starts with <em>clearer operations.</em></h1>
+          <p class="hero-copy">Medcare brings hospital workflows, payroll, pharmacy operations, and practical AI into one connected story—so teams can spend less time switching tools and more time moving care forward.</p>
+          <div class="hero-actions">
+            <a class="button" href="#sales">Plan a live walkthrough <span aria-hidden="true">↗</span></a>
+            <a class="button button-quiet" href="#products">Explore the products <span aria-hidden="true">↓</span></a>
+          </div>
+          <p class="hero-note">
+            <svg viewBox="0 0 20 20" width="18" height="18" fill="none" aria-hidden="true"><path d="m4 10 4 4 8-8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            A product overview built from the Medcare project suite—not a live patient system.
+          </p>
+        </div>
+        <div class="hero-visual" aria-label="Illustrative healthcare operations dashboard">
+          <div class="floating-tag tag-one">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 12h4l2-6 4 12 2-6h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Care workflows
+          </div>
+          <div class="dashboard">
+            <div class="dash-top">
+              <div class="dash-brand"><span class="dash-dot"></span> Care operations overview</div>
+              <span class="dash-date">Illustrative view · Today</span>
+            </div>
+            <div class="dash-title">
+              <p>CONNECTED WORKSPACE</p>
+              <strong>Teams in the same picture.</strong>
+              <span>Patients · People · Pharmacy · Intelligence</span>
+            </div>
+            <div class="dash-cards">
+              <div class="dash-card"><small>Care coordination</small><strong>Patients</strong><span>Appointments & records</span></div>
+              <div class="dash-card"><small>People operations</small><strong>Payroll</strong><span>Attendance & payslips</span></div>
+              <div class="dash-card"><small>Dispensary</small><strong>Stock</strong><span>Expiry-aware workflow</span></div>
+            </div>
+            <div class="dash-bottom">
+              <div class="dash-list">
+                <h3>Connected workflows</h3>
+                <div class="dash-row"><i></i> Appointment to consultation</div>
+                <div class="dash-row"><i class="orange"></i> Attendance to payroll</div>
+                <div class="dash-row"><i class="blue"></i> Prescription to dispense</div>
+              </div>
+              <div class="dash-list">
+                <h3>Helpful intelligence</h3>
+                <div class="dash-row"><i></i> Knowledge-base answers</div>
+                <div class="dash-row"><i class="blue"></i> Local-model option</div>
+                <div class="dash-row"><i class="orange"></i> Clear source references</div>
+              </div>
+            </div>
+          </div>
+          <div class="floating-tag tag-two">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3 4 7v5c0 5 3.4 8 8 9 4.6-1 8-4 8-9V7l-8-4Z" stroke="currentColor" stroke-width="1.8"/><path d="m9 12 2 2 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Role-aware workflows
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="platform">
+      <div class="wrap">
+        <div class="section-heading reveal">
+          <span class="eyebrow"><span class="eyebrow-dot"></span> The connected platform</span>
+          <h2>One healthcare journey.<br>Four useful product layers.</h2>
+          <p>Use the products independently or explore how the wider Medcare suite connects care delivery with the people and processes behind it.</p>
+        </div>
+        <div class="platform-strip">
+          <article class="platform-card reveal" style="--card-tint: var(--mint)">
+            <span class="platform-step">01 / CARE</span>
+            <span class="platform-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h16v14H4zM8 3v4m8-4v4M7 11h4m2 0h4m-10 4h4"/></svg></span>
+            <h3>Hospital CRM</h3>
+            <p>Patient, appointment, clinical, ward, billing, and care coordination workflows.</p>
+          </article>
+          <article class="platform-card reveal" style="--card-tint: var(--blue)">
+            <span class="platform-step">02 / PEOPLE</span>
+            <span class="platform-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19V5m0 14h16M7 15l4-4 3 2 5-6"/><path d="M16 7h3v3"/></svg></span>
+            <h3>Payroll Desk</h3>
+            <p>Attendance-driven payroll, leave, overtime, pay structures, and payslip runs.</p>
+          </article>
+          <article class="platform-card reveal" style="--card-tint: var(--peach)">
+            <span class="platform-step">03 / SUPPLY</span>
+            <span class="platform-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z"/><path d="m4.5 7.8 7.5 4.3 7.5-4.3M12 12v8.5M8 5.2l8 4.6"/></svg></span>
+            <h3>Pharmacy Desk</h3>
+            <p>Stock, purchasing, point of sale, prescription controls, and audit history.</p>
+          </article>
+          <article class="platform-card reveal" style="--card-tint: var(--purple)">
+            <span class="platform-step">04 / INTELLIGENCE</span>
+            <span class="platform-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v3m0 12v3M4.6 4.6l2.1 2.1m10.6 10.6 2.1 2.1M3 12h3m12 0h3M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1"/><circle cx="12" cy="12" r="4"/></svg></span>
+            <h3>Medora AI</h3>
+            <p>Knowledge-grounded answers, appointment assistance, and event-driven notifications.</p>
+          </article>
+        </div>
+        <p class="platform-note">Each product has its own workflows and deployment needs. Ask the team to map integrations to your environment.</p>
+      </div>
+    </section>
+
+    <section class="section section-soft" id="products">
+      <div class="wrap product-layout">
+        <aside class="product-intro">
+          <span class="eyebrow"><span class="eyebrow-dot"></span> Project-wise details</span>
+          <h2>Explore the work behind the suite.</h2>
+          <p>Choose a project to see its audience, core workflows, and a concise talk track for your next conversation.</p>
+          <div class="product-tabs" role="tablist" aria-label="Medcare products">
+            <button class="product-tab" type="button" id="tab-crm" role="tab" aria-selected="true" aria-controls="productPanel" data-product="crm">
+              <span class="tab-icon" style="--tab-color: var(--mint)" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h16v14H4zM8 3v4m8-4v4M7 11h4m2 0h4m-10 4h4"/></svg></span>
+              <span class="tab-label"><strong>Medcare CRM</strong><small>Hospital operations</small></span>
+            </button>
+            <button class="product-tab" type="button" id="tab-payroll" role="tab" aria-selected="false" aria-controls="productPanel" data-product="payroll" tabindex="-1">
+              <span class="tab-icon" style="--tab-color: var(--blue)" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19V5m0 14h16M7 15l4-4 3 2 5-6"/></svg></span>
+              <span class="tab-label"><strong>Payroll Desk</strong><small>Attendance to pay</small></span>
+            </button>
+            <button class="product-tab" type="button" id="tab-pharmacy" role="tab" aria-selected="false" aria-controls="productPanel" data-product="pharmacy" tabindex="-1">
+              <span class="tab-icon" style="--tab-color: var(--peach)" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z"/><path d="m4.5 7.8 7.5 4.3 7.5-4.3M12 12v8.5"/></svg></span>
+              <span class="tab-label"><strong>Pharmacy Desk</strong><small>Inventory & dispensing</small></span>
+            </button>
+            <button class="product-tab" type="button" id="tab-medora" role="tab" aria-selected="false" aria-controls="productPanel" data-product="medora" tabindex="-1">
+              <span class="tab-icon" style="--tab-color: var(--purple)" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v3m0 12v3M4.6 4.6l2.1 2.1m10.6 10.6 2.1 2.1M3 12h3m12 0h3"/><circle cx="12" cy="12" r="4"/></svg></span>
+              <span class="tab-label"><strong>Medora AI</strong><small>AI-enabled workflows</small></span>
+            </button>
+          </div>
+        </aside>
+        <article class="product-panel reveal" id="productPanel" role="tabpanel" aria-labelledby="tab-crm" tabindex="0">
+          <div class="product-panel-top">
+            <div>
+              <span class="product-kicker" id="productKicker">Hospital CRM · MedcareApp-main</span>
+              <h3 id="productTitle">A calmer command centre for care.</h3>
+              <p class="product-lede" id="productLede">Bring patient journeys and hospital operations into a clearer workflow—from registration and appointments to clinical follow-up, billing, nursing, and discharge.</p>
+            </div>
+            <span class="product-status" id="productStatus">Core product</span>
+          </div>
+          <div class="detail-columns">
+            <div class="detail-block">
+              <h4>What teams can do</h4>
+              <ul class="detail-list" id="productCapabilities">
+                <li>Manage patient profiles, admissions, appointments, and availability.</li>
+                <li>Support doctor consultations, drafts, and patient portal workflows.</li>
+                <li>Coordinate wards, beds, assignments, nursing care, and handovers.</li>
+                <li>Track lab requests, samples, results, reports, and review steps.</li>
+              </ul>
+            </div>
+            <div class="detail-block">
+              <h4>How to frame the demo</h4>
+              <ul class="detail-list" id="productBenefits">
+                <li>Start with a patient journey, then show the staff workflow behind it.</li>
+                <li>Connect clinical operations with billing, discharge, and reporting.</li>
+                <li>Show emergency and ambulance workflows as an operational extension.</li>
+                <li>Tailor the walkthrough to the prospect's existing hospital process.</li>
+              </ul>
+            </div>
+          </div>
+          <div class="product-foot">
+            <p id="productPitch">Talk track: “Medcare connects patient-facing workflows with the operational teams supporting every visit.”</p>
+            <a class="button button-dark button-small" href="#sales" id="productCta">Discuss this product <span aria-hidden="true">↗</span></a>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="section" id="project-dashboards">
+      <div class="wrap">
+        <div class="section-heading reveal">
+          <span class="eyebrow"><span class="eyebrow-dot"></span> Project-wise dashboards</span>
+          <h2>See each product in its own workspace.</h2>
+          <p>Switch between the Pharmacy Desk, hospital CRM, Payroll Desk, and Medora AI dashboard previews. Every value below is illustrative—not connected to a running application.</p>
+        </div>
+        <div class="dashboard-tabs" role="tablist" aria-label="Project dashboard previews">
+          <button class="dashboard-tab" id="dashboard-tab-pharmacy" type="button" role="tab" aria-selected="true" aria-controls="projectDashboardPanel" data-dashboard="pharmacy">Pharmacy Desk</button>
+          <button class="dashboard-tab" id="dashboard-tab-crm" type="button" role="tab" aria-selected="false" aria-controls="projectDashboardPanel" data-dashboard="crm" tabindex="-1">Medcare CRM</button>
+          <button class="dashboard-tab" id="dashboard-tab-payroll" type="button" role="tab" aria-selected="false" aria-controls="projectDashboardPanel" data-dashboard="payroll" tabindex="-1">Payroll Desk</button>
+          <button class="dashboard-tab" id="dashboard-tab-medora" type="button" role="tab" aria-selected="false" aria-controls="projectDashboardPanel" data-dashboard="medora" tabindex="-1">Medora AI</button>
+        </div>
+        <div class="dashboard-panel" id="projectDashboardPanel" role="tabpanel" aria-labelledby="dashboard-tab-pharmacy" tabindex="0">
+          <div class="dashboard-preview" id="dashboardContent">
+            <p class="dashboard-fallback">Enable JavaScript to view the project dashboard previews.</p>
+          </div>
+        </div>
+        <p class="dashboard-note">Sample screens for sales discussions only. They do not read patient, employee, inventory, or AI system data.</p>
+      </div>
+    </section>
+
+    <template id="dashboard-pharmacy">
+      <div class="app-shell">
+        <aside class="app-sidebar" aria-label="Pharmacy Desk sample navigation">
+          <div class="app-brand"><span class="app-brand-mark">M</span> Medora</div>
+          <div class="app-product-name"><strong>Pharmacy Desk</strong><small>Dispensing and stock</small></div>
+          <div class="app-nav-label">Workspace</div>
+          <nav class="app-nav" aria-label="Pharmacy Desk sections">
+            <span class="is-active">Dashboard</span><span>New bill</span><span>Invoices</span><span>Medicines</span><span>Stock and expiry</span><span>Purchases</span><span>Registers</span>
+          </nav>
+          <div class="app-role">Sample workspace<br>Pharmacy team</div>
+        </aside>
+        <div class="app-main">
+          <div class="app-topbar"><div class="app-topbar-title"><span></span> Pharmacy operations</div><span class="sample-label">ILLUSTRATIVE DATA</span></div>
+          <div class="app-heading"><div><h3>Today at the counter</h3><p>Sales, billing, stock, and expiry overview</p></div></div>
+          <div class="app-metrics">
+            <article class="app-metric"><small>Sales today</small><strong>₹12,480</strong><span class="metric-note">Sample amount</span></article>
+            <article class="app-metric"><small>Bills today</small><strong>26</strong><span class="metric-note">Sample count</span></article>
+            <article class="app-metric"><small>Batches expiring soon</small><strong>3</strong><span class="metric-note">Review window</span></article>
+            <article class="app-metric"><small>Expired batches</small><strong>0</strong><span class="metric-note">Sample status</span></article>
+          </div>
+          <div class="app-content-grid">
+            <section class="app-panel" aria-label="Illustrative pharmacy sales trend">
+              <div class="app-panel-heading"><div><h4>Sales trend</h4><small>Sample totals · last 7 days</small></div><strong>₹12,480</strong></div>
+              <div class="chart-bars" role="img" aria-label="Illustrative weekly sales bars, highest on the final day">
+                <div class="chart-day"><span class="chart-bar" style="--bar-height:36%"></span><small>M</small></div><div class="chart-day"><span class="chart-bar" style="--bar-height:54%"></span><small>T</small></div><div class="chart-day"><span class="chart-bar" style="--bar-height:43%"></span><small>W</small></div><div class="chart-day"><span class="chart-bar" style="--bar-height:65%"></span><small>T</small></div><div class="chart-day"><span class="chart-bar" style="--bar-height:51%"></span><small>F</small></div><div class="chart-day"><span class="chart-bar" style="--bar-height:72%"></span><small>S</small></div><div class="chart-day"><span class="chart-bar is-current" style="--bar-height:89%"></span><small>Today</small></div>
+              </div>
+            </section>
+            <section class="app-panel">
+              <div class="app-panel-heading"><div><h4>Sales by payment method</h4><small>Sample mix</small></div><strong>2 types</strong></div>
+              <div class="app-payments">
+                <div class="payment-row"><div class="payment-label"><span>UPI</span><strong>₹9,860</strong></div><div class="payment-track"><span style="--payment-width:79%"></span></div></div>
+                <div class="payment-row"><div class="payment-label"><span>Cash</span><strong>₹2,620</strong></div><div class="payment-track"><span style="--payment-width:36%"></span></div></div>
+              </div>
+            </section>
+          </div>
+          <section class="app-panel app-bottom-panel">
+            <div class="app-panel-heading"><div><h4>Stock to review</h4><small>Example items compared with reorder levels</small></div><strong>2 items</strong></div>
+            <table class="app-table"><thead><tr><th>Medicine</th><th>On hand</th><th>Reorder point</th><th>Status</th></tr></thead><tbody><tr><td>Medicine A</td><td>9 packs</td><td>15 packs</td><td><span class="table-status is-warning">Reorder</span></td></tr><tr><td>Medicine B</td><td>46 packs</td><td>30 packs</td><td><span class="table-status">In range</span></td></tr></tbody></table>
+          </section>
+        </div>
+      </div>
+    </template>
+
+    <template id="dashboard-crm">
+      <div class="app-shell">
+        <aside class="app-sidebar" aria-label="Medcare CRM sample navigation">
+          <div class="app-brand"><span class="app-brand-mark">M</span> Medcare</div>
+          <div class="app-product-name"><strong>Hospital CRM</strong><small>Care team operations</small></div>
+          <div class="app-nav-label">Workspace</div>
+          <nav class="app-nav" aria-label="Hospital CRM sections">
+            <span class="is-active">Dashboard</span><span>Patients</span><span>Appointments</span><span>Wards and beds</span><span>Lab reports</span><span>Billing</span><span>Discharge</span>
+          </nav>
+          <div class="app-role">Sample workspace<br>Care team</div>
+        </aside>
+        <div class="app-main">
+          <div class="app-topbar"><div class="app-topbar-title"><span></span> Hospital operations</div><span class="sample-label">ILLUSTRATIVE DATA</span></div>
+          <div class="app-heading"><div><h3>Care team overview</h3><p>Appointments, ward coordination, diagnostics, and billing</p></div></div>
+          <div class="app-metrics">
+            <article class="app-metric"><small>Appointments today</small><strong>28</strong><span class="metric-note">Sample count</span></article>
+            <article class="app-metric"><small>Active admissions</small><strong>12</strong><span class="metric-note">Sample count</span></article>
+            <article class="app-metric"><small>Beds in use</small><strong>36 / 48</strong><span class="metric-note">Example occupancy</span></article>
+            <article class="app-metric"><small>Reports to review</small><strong>7</strong><span class="metric-note">Sample queue</span></article>
+          </div>
+          <div class="app-content-grid">
+            <section class="app-panel" aria-label="Illustrative hospital activity trend">
+              <div class="app-panel-heading"><div><h4>Care activity</h4><small>Example visits · last 7 days</small></div><strong>Workflows</strong></div>
+              <div class="chart-bars" role="img" aria-label="Illustrative weekly care activity, highest on the final day">
+                <div class="chart-day"><span class="chart-bar" style="--bar-height:41%"></span><small>M</small></div><div class="chart-day"><span class="chart-bar" style="--bar-height:58%"></span><small>T</small></div><div class="chart-day"><span class="chart-bar" style="--bar-height:49%"></span><small>W</small></div><div class="chart-day"><span class="chart-bar" style="--bar-height:69%"></span><small>T</small></div><div class="chart-day"><span class="chart-bar" style="--bar-height:61%"></span><small>F</small></div><div class="chart-day"><span class="chart-bar" style="--bar-height:75%"></span><small>S</small></div><div class="chart-day"><span class="chart-bar is-current" style="--bar-height:86%"></span><small>Today</small></div>
+              </div>
+            </section>
+            <section class="app-panel">
+              <div class="app-panel-heading"><div><h4>Care coordination</h4><small>Example work queues</small></div><strong>3 queues</strong></div>
+              <div class="app-task-list"><div class="app-task"><span>Consultations</span><strong>In progress · sample</strong></div><div class="app-task"><span>Lab review</span><strong>7 to review</strong></div><div class="app-task"><span>Discharge planning</span><strong>2 cases</strong></div></div>
+            </section>
+          </div>
+          <section class="app-panel app-bottom-panel">
+            <div class="app-panel-heading"><div><h4>Team handoffs</h4><small>Example operational checkpoints</small></div><strong>Today</strong></div>
+            <table class="app-table"><thead><tr><th>Workflow</th><th>Team</th><th>Next step</th><th>Status</th></tr></thead><tbody><tr><td>Appointment arrival</td><td>Front desk</td><td>Prepare consultation</td><td><span class="table-status">Ready</span></td></tr><tr><td>Diagnostic report</td><td>Clinical team</td><td>Review result</td><td><span class="table-status is-warning">Pending</span></td></tr></tbody></table>
+          </section>
+        </div>
+      </div>
+    </template>
+
+    <template id="dashboard-payroll">
+      <div class="app-shell">
+        <aside class="app-sidebar" aria-label="Payroll Desk sample navigation">
+          <div class="app-brand"><span class="app-brand-mark">M</span> Medcare</div>
+          <div class="app-product-name"><strong>Payroll Desk</strong><small>People and payroll</small></div>
+          <div class="app-nav-label">Workspace</div>
+          <nav class="app-nav" aria-label="Payroll Desk sections">
+            <span class="is-active">Dashboard</span><span>Employees</span><span>Attendance</span><span>Leave requests</span><span>Overtime</span><span>Salary structures</span><span>Payroll runs</span>
+          </nav>
+          <div class="app-role">Sample workspace<br>HR reviewer</div>
+        </aside>
+        <div class="app-main">
+          <div class="app-topbar"><div class="app-topbar-title"><span></span> People operations</div><span class="sample-label">ILLUSTRATIVE DATA</span></div>
+          <div class="app-heading"><div><h3>Payroll month at a glance</h3><p>Attendance review, approvals, and payroll preparation</p></div></div>
+          <div class="app-metrics">
+            <article class="app-metric"><small>Employees</small><strong>128</strong><span class="metric-note">Sample count</span></article>
+            <article class="app-metric"><small>Attendance exceptions</small><strong>6</strong><span class="metric-note">Example review queue</span></article>
+            <article class="app-metric"><small>Leave and overtime</small><strong>3</strong><span class="metric-note">Sample pending items</span></article>
+            <article class="app-metric"><small>Payroll run</small><strong>Draft</strong><span class="metric-note">Illustrative status</span></article>
+          </div>
+          <div class="app-content-grid">
+            <section class="app-panel" aria-label="Illustrative attendance trend">
+              <div class="app-panel-heading"><div><h4>Attendance overview</h4><small>Example daily register</small></div><strong>Review</strong></div>
+              <div class="chart-bars" role="img" aria-label="Illustrative attendance overview with a mostly steady trend">
+                <div class="chart-day"><span class="chart-bar" style="--bar-height:82%"></span><small>M</small></div><div class="chart-day"><span class="chart-bar" style="--bar-height:89%"></span><small>T</small></div><div class="chart-day"><span class="chart-bar" style="--bar-height:77%"></span><small>W</small></div><div class="chart-day"><span class="chart-bar" style="--bar-height:91%"></span><small>T</small></div><div class="chart-day"><span class="chart-bar" style="--bar-height:85%"></span><small>F</small></div><div class="chart-day"><span class="chart-bar" style="--bar-height:72%"></span><small>S</small></div><div class="chart-day"><span class="chart-bar is-current" style="--bar-height:87%"></span><small>Today</small></div>
+              </div>
+            </section>
+            <section class="app-panel">
+              <div class="app-panel-heading"><div><h4>Payroll checklist</h4><small>Example month-end steps</small></div><strong>3 steps</strong></div>
+              <div class="app-task-list"><div class="app-task"><span>Salary structures</span><strong>Configured</strong></div><div class="app-task"><span>Attendance review</span><strong>6 exceptions</strong></div><div class="app-task"><span>Leave / overtime</span><strong>3 to review</strong></div></div>
+            </section>
+          </div>
+          <section class="app-panel app-bottom-panel">
+            <div class="app-panel-heading"><div><h4>Payroll review queue</h4><small>No employee personal details shown</small></div><strong>Illustrative</strong></div>
+            <table class="app-table"><thead><tr><th>Review item</th><th>Area</th><th>Action</th><th>Status</th></tr></thead><tbody><tr><td>Attendance exceptions</td><td>Monthly register</td><td>Review entries</td><td><span class="table-status is-warning">In review</span></td></tr><tr><td>Payroll calculation</td><td>Current month</td><td>Preview payslips</td><td><span class="table-status">Draft</span></td></tr></tbody></table>
+          </section>
+        </div>
+      </div>
+    </template>
+
+    <template id="dashboard-medora">
+      <div class="app-shell">
+        <aside class="app-sidebar" aria-label="Medora AI sample navigation">
+          <div class="app-brand"><span class="app-brand-mark">M</span> Medora</div>
+          <div class="app-product-name"><strong>Medora AI</strong><small>Knowledge and workflow</small></div>
+          <div class="app-nav-label">Workspace</div>
+          <nav class="app-nav" aria-label="Medora AI sections">
+            <span class="is-active">Dashboard</span><span>Knowledge Q&amp;A</span><span>Appointments</span><span>Notifications</span><span>Event stream</span><span>Workflow graph</span>
+          </nav>
+          <div class="app-role">Sample workspace<br>AI operations</div>
+        </aside>
+        <div class="app-main">
+          <div class="app-topbar"><div class="app-topbar-title"><span></span> AI workflow overview</div><span class="sample-label">ILLUSTRATIVE DATA</span></div>
+          <div class="app-heading"><div><h3>Knowledge and assistants</h3><p>Source-grounded Q&amp;A, appointment workflows, and event notifications</p></div></div>
+          <div class="app-metrics">
+            <article class="app-metric"><small>Knowledge questions</small><strong>18</strong><span class="metric-note">Sample count</span></article>
+            <article class="app-metric"><small>Appointment tasks</small><strong>7</strong><span class="metric-note">Sample count</span></article>
+            <article class="app-metric"><small>Notifications</small><strong>12</strong><span class="metric-note">Example events</span></article>
+            <article class="app-metric"><small>Retry queue</small><strong>0</strong><span class="metric-note">Illustrative status</span></article>
+          </div>
+          <div class="app-content-grid">
+            <section class="app-panel" aria-label="Illustrative Medora workflow activity">
+              <div class="app-panel-heading"><div><h4>Workflow activity</h4><small>Example events · last 7 days</small></div><strong>Sample</strong></div>
+              <div class="chart-bars" role="img" aria-label="Illustrative AI workflow activity trend">
+                <div class="chart-day"><span class="chart-bar" style="--bar-height:34%"></span><small>M</small></div><div class="chart-day"><span class="chart-bar" style="--bar-height:46%"></span><small>T</small></div><div class="chart-day"><span class="chart-bar" style="--bar-height:61%"></span><small>W</small></div><div class="chart-day"><span class="chart-bar" style="--bar-height:54%"></span><small>T</small></div><div class="chart-day"><span class="chart-bar" style="--bar-height:72%"></span><small>F</small></div><div class="chart-day"><span class="chart-bar" style="--bar-height:67%"></span><small>S</small></div><div class="chart-day"><span class="chart-bar is-current" style="--bar-height:88%"></span><small>Today</small></div>
+              </div>
+            </section>
+            <section class="app-panel">
+              <div class="app-panel-heading"><div><h4>System components</h4><small>Configured workflow examples</small></div><strong>3 areas</strong></div>
+              <div class="app-task-list"><div class="app-task"><span>Knowledge retrieval</span><strong>Sources attached</strong></div><div class="app-task"><span>Appointment assistant</span><strong>Ollama option</strong></div><div class="app-task"><span>Event delivery</span><strong>Retry / DLQ</strong></div></div>
+            </section>
+          </div>
+          <section class="app-panel app-bottom-panel">
+            <div class="app-panel-heading"><div><h4>Example activity</h4><small>Sample labels only; no real questions or patient details</small></div><strong>Recent</strong></div>
+            <table class="app-table"><thead><tr><th>Workflow</th><th>Output</th><th>Reference</th><th>Status</th></tr></thead><tbody><tr><td>Knowledge Q&amp;A</td><td>Educational response</td><td>Source passages</td><td><span class="table-status">Complete</span></td></tr><tr><td>Appointment assistant</td><td>Intent / next step</td><td>Workflow state</td><td><span class="table-status">Ready</span></td></tr></tbody></table>
+          </section>
+        </div>
+      </div>
+    </template>
+
+    <section class="section section-dark" id="capabilities">
+      <div class="wrap">
+        <div class="section-heading reveal">
+          <span class="eyebrow"><span class="eyebrow-dot"></span> Built for real work</span>
+          <h2>Useful workflows, from the front desk to the back office.</h2>
+          <p>Give each conversation a grounded starting point: what the teams do, where handoffs happen, and which workflow is worth exploring next.</p>
+        </div>
+        <div class="feature-grid">
+          <article class="feature-card reveal">
+            <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3"/><path d="M3 20v-1a6 6 0 0 1 12 0v1M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5v1"/></svg></span>
+            <h3>Patient journeys</h3>
+            <p>Registration, appointments, consultations, patient portal records, and care follow-up.</p>
+          </article>
+          <article class="feature-card reveal">
+            <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V8l8-5 8 5v12M8 20v-6h8v6M9 10h.01M15 10h.01"/></svg></span>
+            <h3>Hospital coordination</h3>
+            <p>Wards, beds, nurse assignments, handovers, care records, emergency cases, and discharge workflows.</p>
+          </article>
+          <article class="feature-card reveal">
+            <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 3h10v18H7zM9 7h6m-6 4h6m-6 4h3"/></svg></span>
+            <h3>Finance & records</h3>
+            <p>Appointment invoices, payment flows, discharge payments, insurance claims, and reports.</p>
+          </article>
+          <article class="feature-card reveal">
+            <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16v13H4zM8 7V4h8v3m-8 5h8m-8 4h5"/></svg></span>
+            <h3>People operations</h3>
+            <p>Monthly attendance, paid leave review, overtime requests, salary structures, and payslip snapshots.</p>
+          </article>
+          <article class="feature-card reveal">
+            <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z"/><path d="m4.5 7.8 7.5 4.3 7.5-4.3M12 12v8.5"/></svg></span>
+            <h3>Pharmacy & stock</h3>
+            <p>Batch inventory, expiry-aware FEFO selling, purchasing, dispensing controls, and audit trails.</p>
+          </article>
+          <article class="feature-card reveal">
+            <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v3m0 12v3M4.6 4.6l2.1 2.1m10.6 10.6 2.1 2.1M3 12h3m12 0h3"/><circle cx="12" cy="12" r="4"/></svg></span>
+            <h3>Knowledge & assistance</h3>
+            <p>Medora combines document-grounded Q&A, conversational appointment assistance, and notifications.</p>
+          </article>
+        </div>
+        <p class="disclaimer">Illustrative product summary only. Confirm feature availability, integrations, access controls, and deployment requirements during technical discovery. AI-generated or retrieved information is not a substitute for clinical judgment.</p>
+      </div>
+    </section>
+
+    <section class="section" id="demo">
+      <div class="wrap">
+        <div class="section-heading reveal">
+          <span class="eyebrow"><span class="eyebrow-dot"></span> Guided product tour</span>
+          <h2>Tell a workflow story in a few clicks.</h2>
+          <p>Use this interactive, illustrative tour to guide a first conversation. It does not connect to production systems or use real patient information.</p>
+        </div>
+        <div class="demo-grid">
+          <div class="demo-copy reveal">
+            <span class="eyebrow">Choose a walkthrough</span>
+            <h3 id="tourHeading">Start with the patient journey.</h3>
+            <p id="tourDescription">Follow an appointment from availability to consultation, then connect it to billing and the next care step.</p>
+            <div class="tour-steps" role="group" aria-label="Choose a product tour">
+              <button class="tour-step" type="button" data-tour="0" aria-pressed="true">
+                <span class="tour-number">01</span><span><strong>Patient to care team</strong><small>Appointments · consultations · discharge</small></span>
+              </button>
+              <button class="tour-step" type="button" data-tour="1" aria-pressed="false">
+                <span class="tour-number">02</span><span><strong>Attendance to payroll</strong><small>Leave · overtime · monthly pay</small></span>
+              </button>
+              <button class="tour-step" type="button" data-tour="2" aria-pressed="false">
+                <span class="tour-number">03</span><span><strong>Purchase to dispense</strong><small>Stock · prescription · audit</small></span>
+              </button>
+              <button class="tour-step" type="button" data-tour="3" aria-pressed="false">
+                <span class="tour-number">04</span><span><strong>Ask Medora</strong><small>Sources · local model option · workflow</small></span>
+              </button>
+            </div>
+          </div>
+          <div class="demo-screen reveal" aria-live="polite">
+            <div class="demo-window">
+              <div class="window-bar">
+                <div class="window-title"><span></span><span id="previewBrand">Medcare CRM preview</span></div>
+                <div class="window-pills" aria-hidden="true"><i></i><i></i><i></i></div>
+              </div>
+              <div class="preview-content">
+                <span class="preview-eyebrow" id="previewEyebrow">CARE JOURNEY</span>
+                <h4 id="previewTitle">An appointment, with context.</h4>
+                <p id="previewText">Availability, patient profile, consultation, and next-step coordination—shown as one connected story.</p>
+                <div class="preview-stats" id="previewStats">
+                  <div class="preview-stat"><small>Patient journey</small><strong>Appointment</strong></div>
+                  <div class="preview-stat"><small>Care team</small><strong>Consultation</strong></div>
+                  <div class="preview-stat"><small>Next step</small><strong>Follow-up</strong></div>
+                </div>
+                <div class="preview-flow" id="previewFlow"><span>Availability</span><b>→</b><span>Consultation</span><b>→</b><span>Follow-up</span></div>
+              </div>
+            </div>
+            <div class="video-slot">
+              <p><strong id="videoHeading">Recorded demo video</strong><span id="videoMessage">No published video link is configured yet. Request a tailored live walkthrough below.</span></p>
+              <a class="button button-dark button-small" id="videoLink" href="#sales" hidden>Watch the video <span aria-hidden="true">↗</span></a>
+              <a class="button button-quiet button-small" href="#sales" id="videoRequest">Request a live demo</a>
+            </div>
+            <p class="tour-caption">Product tour uses illustrative examples only.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section sales-section" id="sales">
+      <div class="wrap sales-layout">
+        <div class="sales-copy reveal">
+          <span class="eyebrow"><span class="eyebrow-dot"></span> For sales & partnerships</span>
+          <h2>Make the first meeting feel relevant.</h2>
+          <p>Build a demo agenda around the prospect's day-to-day work. Start with one product, then show the handoffs that matter across teams.</p>
+          <ul class="sales-benefits">
+            <li><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m4 10 4 4 8-8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Pick the product or workflow to focus on.</span></li>
+            <li><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m4 10 4 4 8-8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Capture the audience, team size, and meeting goal.</span></li>
+            <li><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m4 10 4 4 8-8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Prepare a shareable inquiry without collecting patient data.</span></li>
+          </ul>
+          <div class="sales-contact-card" aria-label="Medora Sales contact details">
+            <div class="sales-contact-item">
+              <span class="sales-contact-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>
+              <span class="sales-contact-copy"><small>Sales contact</small><strong id="salesTeamName">Shyam Yadav</strong></span>
+            </div>
+            <a class="sales-contact-item" id="salesPhoneLink" href="tel:+918095042235">
+              <span class="sales-contact-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6.5 3.5h3l1.5 4-2 1.5a15 15 0 0 0 6 6l1.5-2 4 1.5v3c0 1.1-.9 2-2 2A16.5 16.5 0 0 1 4.5 5.5c0-1.1.9-2 2-2Z"/></svg></span>
+              <span class="sales-contact-copy"><small>Call sales</small><strong id="salesPhoneDisplay">+918095042235</strong><span>Tap to call</span></span>
+            </a>
+            <a class="sales-contact-item" id="salesWhatsAppLink" href="https://wa.me/918095042235" target="_blank" rel="noopener noreferrer">
+              <span class="sales-contact-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 11.5a8 8 0 0 1-11.8 7L4 20l1.5-4A8 8 0 1 1 20 11.5Z"/><path d="M9 9c.4 2 2 3.6 4 4l1-1 2 1c-.2 1-1 2-2 2-3.5-.5-6.5-3.5-7-7 0-1 1-1.8 2-2l1 2-1 1Z"/></svg></span>
+              <span class="sales-contact-copy"><small>WhatsApp</small><strong>Chat with Shyam Yadav</strong><span id="salesWhatsAppDisplay">+918095042235</span></span>
+            </a>
+            <div class="sales-contact-item">
+              <span class="sales-contact-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg></span>
+              <span class="sales-contact-copy"><small>Office</small><address id="salesAddress">SBR Kreethi, 404, Whitefield, Bangalore</address></span>
+            </div>
+          </div>
+          <div class="sales-contact"><strong>Recorded demo:</strong> no video URL was supplied yet. Add an approved link to <code>SITE_CONFIG.liveDemoVideoUrl</code>; visitors can call or WhatsApp the sales team for a live walkthrough.</div>
+        </div>
+        <div class="lead-card reveal">
+          <h3>Plan a tailored demo</h3>
+          <p>Tell us what you want to explore. Please do not include patient or other sensitive health information.</p>
+          <form id="leadForm">
+            <div class="form-grid">
+              <div class="field">
+                <label for="leadName">Your name</label>
+                <input id="leadName" name="name" autocomplete="name" required placeholder="Name">
+              </div>
+              <div class="field">
+                <label for="leadEmail">Work email</label>
+                <input id="leadEmail" name="email" type="email" autocomplete="email" required placeholder="you@organization.com">
+              </div>
+              <div class="field">
+                <label for="leadOrganization">Organization</label>
+                <input id="leadOrganization" name="organization" autocomplete="organization" required placeholder="Hospital, clinic, or pharmacy">
+              </div>
+              <div class="field">
+                <label for="leadRole">Your role</label>
+                <select id="leadRole" name="role" required>
+                  <option value="">Select a role</option>
+                  <option>Hospital / clinic leadership</option>
+                  <option>Clinical or operations team</option>
+                  <option>HR / payroll</option>
+                  <option>Pharmacy operations</option>
+                  <option>IT / technology</option>
+                  <option>Sales / partner</option>
+                  <option>Other</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="leadProduct">Product to explore</label>
+                <select id="leadProduct" name="product" required>
+                  <option value="">Choose a product</option>
+                  <option>Medcare CRM</option>
+                  <option>Payroll Desk</option>
+                  <option>Pharmacy Desk</option>
+                  <option>Medora AI</option>
+                  <option>Connected suite</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="leadTeam">Team size</label>
+                <select id="leadTeam" name="teamSize">
+                  <option value="Not specified">Select team size</option>
+                  <option>1–10</option>
+                  <option>11–50</option>
+                  <option>51–200</option>
+                  <option>201+</option>
+                </select>
+              </div>
+              <div class="field field-full">
+                <label for="leadGoal">What would you like to see?</label>
+                <textarea id="leadGoal" name="goal" placeholder="For example: appointment-to-consultation flow, monthly payroll close, or pharmacy stock controls"></textarea>
+              </div>
+            </div>
+            <div class="form-foot">
+              <p class="privacy-note">This standalone site does not store or transmit form data. Your email app opens only after you submit and a sales email is configured.</p>
+              <button class="button button-dark" type="submit">Prepare demo request <span aria-hidden="true">↗</span></button>
+            </div>
+            <p class="form-status" id="formStatus" role="status" aria-live="polite"></p>
+          </form>
+          <div class="lead-result" id="leadResult" hidden>
+            <p id="leadResultMessage">Your demo brief is ready to copy.</p>
+            <label class="sr-only" for="leadBrief">Demo request brief</label>
+            <textarea id="leadBrief" readonly></textarea>
+            <div class="result-actions">
+              <button class="button button-dark button-small" id="copyBrief" type="button">Copy demo request</button>
+              <button class="button button-quiet button-small" id="editBrief" type="button">Edit details</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="faq">
+      <div class="wrap">
+        <div class="section-heading reveal">
+          <span class="eyebrow"><span class="eyebrow-dot"></span> Before the conversation</span>
+          <h2>Good questions to bring to a demo.</h2>
+          <p>A clear product discussion should include workflows, integrations, and how the software will be operated in your environment.</p>
+        </div>
+        <div class="faq-list">
+          <div class="faq-item">
+            <button class="faq-question" type="button" aria-expanded="false" aria-controls="faqAnswer1"><span>Can we focus the demo on one product?</span><span aria-hidden="true">+</span></button>
+            <div class="faq-answer" id="faqAnswer1" hidden>Yes. Use the product selector in the demo form and share the workflow you want to see. The walkthrough can focus on Medcare CRM, Payroll Desk, Pharmacy Desk, Medora AI, or a connected-suite discussion.</div>
+          </div>
+          <div class="faq-item">
+            <button class="faq-question" type="button" aria-expanded="false" aria-controls="faqAnswer2"><span>Does the site include a live product connection?</span><span aria-hidden="true">+</span></button>
+            <div class="faq-answer" id="faqAnswer2">No. This is a standalone company overview and sales enablement page. The dashboard and product-tour examples are illustrative, not connected to production applications or real records.</div>
+          </div>
+          <div class="faq-item">
+            <button class="faq-question" type="button" aria-expanded="false" aria-controls="faqAnswer3"><span>How should we discuss Medora AI?</span><span aria-hidden="true">+</span></button>
+            <div class="faq-answer" id="faqAnswer3">Show its document-grounded Q&A with source references and its appointment-assistant workflow. Ollama provides a local-model option for the appointment assistant. Confirm model, hosting, privacy, and clinical governance requirements before deployment; AI output is not clinical advice.</div>
+          </div>
+          <div class="faq-item">
+            <button class="faq-question" type="button" aria-expanded="false" aria-controls="faqAnswer4"><span>Is there a recorded demo video?</span><span aria-hidden="true">+</span></button>
+            <div class="faq-answer" id="faqAnswer4">A video link has not been supplied for this project. Configure the published video URL in <code>SITE_CONFIG.liveDemoVideoUrl</code>; until then, visitors can request a tailored live walkthrough using the form.</div>
+          </div>
+          <div class="faq-item">
+            <button class="faq-question" type="button" aria-expanded="false" aria-controls="faqAnswer5"><span>What needs to be checked before go-live?</span><span aria-hidden="true">+</span></button>
+            <div class="faq-answer" id="faqAnswer5">Review authentication and role permissions, hosting and backup plans, integrations, local regulatory needs, and how sensitive health and employee information will be protected. Product-specific README files include current deployment notes and known limitations.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="final-cta">
+      <div class="wrap final-cta-inner">
+        <div>
+          <h2>Show the workflow that matters to your team.</h2>
+          <p>Start a conversation around the work—not another generic software tour.</p>
+        </div>
+        <a class="button" href="#sales">Build a demo agenda <span aria-hidden="true">↗</span></a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap footer-inner">
+      <div>
+        <a class="brand" href="#top" aria-label="Medcare home">
+          <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7V3Z" fill="currentColor"/></svg></span>
+          <span>medcare<small>HEALTHCARE OPERATIONS</small></span>
+        </a>
+        <p class="footer-note">© <span id="year"></span> Medcare · Product overview and sales enablement.</p>
+      </div>
+      <section class="footer-sales" aria-labelledby="footerSalesHeading">
+        <h2 id="footerSalesHeading">Sales contact</h2>
+        <p id="footerSalesName">Shyam Yadav</p>
+        <a id="footerPhoneLink" href="tel:+918095042235">Mobile: +918095042235</a>
+        <a id="footerWhatsAppLink" href="https://wa.me/918095042235" target="_blank" rel="noopener noreferrer">WhatsApp: +918095042235</a>
+        <a id="footerEmailLink" href="mailto:medoraaicrm@gmail.com" hidden></a>
+        <p id="footerEmailFallback">Email: not provided yet</p>
+        <p id="footerAddress">SBR Kreethi, 404, Whitefield, Bangalore</p>
+      </section>
+      <nav class="footer-links" aria-label="Footer navigation">
+        <a href="#products">Products</a>
+        <a href="#project-dashboards">Dashboards</a>
+        <a href="#demo">Product tour</a>
+        <a href="#sales">Contact</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script>
+    // Replace these with approved company destinations before publishing.
+    const SITE_CONFIG = Object.freeze({
+      salesEmail: "medoraaicrm@gmail.com",
+      liveDemoVideoUrl: "",
+      salesTeamName: "Shyam Yadav",
+      phoneDisplay: "+918095042235",
+      phoneNumber: "+918095042235",
+      whatsappNumber: "918095042235",
+      officeAddress: "SBR Kreethi, 404, Whitefield, Bangalore"
+    });
+
+    const productDetails = {
+      crm: {
+        tab: "tab-crm",
+        kicker: "Hospital CRM · MedcareApp-main",
+        title: "A calmer command centre for care.",
+        lede: "Bring patient journeys and hospital operations into a clearer workflow—from registration and appointments to clinical follow-up, billing, nursing, and discharge.",
+        status: "Core product",
+        capabilities: [
+          "Manage patient profiles, admissions, appointments, and availability.",
+          "Support doctor consultations, drafts, and patient portal workflows.",
+          "Coordinate wards, beds, assignments, nursing care, and handovers.",
+          "Track lab requests, samples, results, reports, and review steps.",
+          "Connect billing, discharge payments, insurance claims, and ambulance workflows."
+        ],
+        benefits: [
+          "Start with a patient journey, then show the staff workflow behind it.",
+          "Connect clinical operations with billing, discharge, and reporting.",
+          "Show emergency, ambulance, nursing, and pharmacy workflows as operational extensions.",
+          "Tailor the walkthrough to the prospect's existing hospital process."
+        ],
+        pitch: "Talk track: “Medcare connects patient-facing workflows with the operational teams supporting every visit.”"
+      },
+      payroll: {
+        tab: "tab-payroll",
+        kicker: "Payroll Desk · Attendance-driven payroll",
+        title: "Turn attendance into a clear payroll run.",
+        lede: "Give HR and hospital administrators a monthly process for employee records, salary structures, attendance, approved leave, overtime, and payslip snapshots.",
+        status: "Operations workflow",
+        capabilities: [
+          "Configure reusable salary structures with earnings and deductions.",
+          "Review attendance exceptions; weekdays default to present and weekends to weekly off.",
+          "Review doctor leave requests and doctor shift check-in/out summaries.",
+          "Manage role-based overtime allowances, approvals, and payout records.",
+          "Process monthly payroll, preserve payslip snapshots, and configure the scheduled run."
+        ],
+        benefits: [
+          "Walk through the month from attendance review to payroll processing.",
+          "Explain proration for present days, paid leave, weekly offs, half days, and absences.",
+          "Show how approved leave and overtime review fit into the close.",
+          "Discuss the current deployment checklist, including API authentication."
+        ],
+        pitch: "Talk track: “Payroll Desk connects attendance and approved exceptions to a traceable monthly payroll calculation.”"
+      },
+      pharmacy: {
+        tab: "tab-pharmacy",
+        kicker: "Pharmacy Desk · Stock, purchasing & POS",
+        title: "Keep dispensing and inventory in step.",
+        lede: "Support pharmacy teams with batch-aware stock, purchase receiving, prescription checks, counter sales, and an audit trail across key stock events.",
+        status: "Pharmacy operations",
+        capabilities: [
+          "Manage medicine details, batches, stock levels, suppliers, and purchase entries.",
+          "Use FEFO stock selection and block expired batches from sale.",
+          "Process counter billing with tax, invoice numbering, and stock deduction.",
+          "Enforce role-based prescription checks for controlled medicine schedules.",
+          "Track stock adjustments, prescription registers, user roles, and audit history."
+        ],
+        benefits: [
+          "Start with a purchase receipt, stock batch, and reorder or expiry workflow.",
+          "Show the cashier-to-pharmacist handoff for prescription-only medicines.",
+          "Explain the invoice and stock update as one operational transaction.",
+          "Discuss local licensing, tax setup, and state-specific register requirements."
+        ],
+        pitch: "Talk track: “Pharmacy Desk connects inventory accuracy with safer, role-aware dispensing workflows.”"
+      },
+      medora: {
+        tab: "tab-medora",
+        kicker: "Medora AI · Knowledge & workflow assistance",
+        title: "Ground useful AI in a healthcare workflow.",
+        lede: "Explore a document-grounded disease Q&A experience and an appointment assistant, alongside event-driven messaging and notification workflows.",
+        status: "AI-enabled workflows",
+        capabilities: [
+          "Retrieve relevant chunks from a medical knowledge-base document and show source references and confidence.",
+          "Support appointment booking, viewing, cancellation, and rescheduling in conversational flows.",
+          "Use Ollama as a local-model option for the appointment assistant.",
+          "Publish events through Kafka with retries and a dead-letter queue for exhausted failures.",
+          "Trigger email and SMS notification workflows, with mock SMS mode available."
+        ],
+        benefits: [
+          "Show how a source-backed answer differs from an open-ended chat response.",
+          "Walk through appointment intent, missing details, and a confirmed action.",
+          "Discuss local-model hosting and what data should be kept out of prompts.",
+          "Set clinical review and deployment governance before any real-world use."
+        ],
+        pitch: "Talk track: “Medora pairs knowledge retrieval and task-oriented assistance with an option to run the appointment model locally.”"
+      }
+    };
+
+    const tours = [
+      {
+        brand: "Medcare CRM preview",
+        eyebrow: "CARE JOURNEY",
+        title: "An appointment, with context.",
+        text: "Availability, patient profile, consultation, and next-step coordination—shown as one connected story.",
+        stats: [["Patient journey", "Appointment"], ["Care team", "Consultation"], ["Next step", "Follow-up"]],
+        flow: ["Availability", "Consultation", "Follow-up"],
+        heading: "Start with the patient journey.",
+        description: "Follow an appointment from availability to consultation, then connect it to billing and the next care step."
+      },
+      {
+        brand: "Payroll Desk preview",
+        eyebrow: "MONTH-END OPERATIONS",
+        title: "Attendance to payroll review.",
+        text: "Make the month's attendance, leave decisions, and overtime approvals part of a single review story.",
+        stats: [["Attendance", "Exceptions"], ["Review", "Leave + OT"], ["Outcome", "Payslip run"]],
+        flow: ["Attendance", "Approvals", "Payroll run"],
+        heading: "Make month-end easier to explain.",
+        description: "Show how attendance, approved leave, overtime decisions, and salary structures contribute to a monthly payroll run."
+      },
+      {
+        brand: "Pharmacy Desk preview",
+        eyebrow: "PHARMACY OPERATIONS",
+        title: "From received stock to a dispense.",
+        text: "Connect supplier receiving, batch and expiry controls, point-of-sale billing, and the audit trail.",
+        stats: [["Supplier", "GRN"], ["Stock", "Batch / FEFO"], ["Counter", "POS"]],
+        flow: ["Purchase receipt", "Batch stock", "Dispense"],
+        heading: "Connect the stockroom to the counter.",
+        description: "Trace a medicine from purchase receiving and batch stock through an eligible sale and its register or audit record."
+      },
+      {
+        brand: "Medora AI preview",
+        eyebrow: "ASSISTIVE INTELLIGENCE",
+        title: "Answer with useful context.",
+        text: "Retrieve relevant passages, return source references, or guide an appointment conversation with a local-model option.",
+        stats: [["Question", "Intent"], ["Knowledge", "Source chunks"], ["Assistant", "Next step"]],
+        flow: ["Ask", "Retrieve sources", "Respond"],
+        heading: "Keep AI connected to the workflow.",
+        description: "Show a source-grounded knowledge answer, then explain the local Ollama option for the appointment assistant."
+      }
+    ];
+
+    const productPanel = document.getElementById("productPanel");
+    const productTabs = [...document.querySelectorAll(".product-tab")];
+    const tourButtons = [...document.querySelectorAll(".tour-step")];
+    const leadForm = document.getElementById("leadForm");
+    const leadResult = document.getElementById("leadResult");
+    const leadBrief = document.getElementById("leadBrief");
+    const formStatus = document.getElementById("formStatus");
+
+    document.getElementById("salesTeamName").textContent = SITE_CONFIG.salesTeamName;
+    document.getElementById("salesPhoneDisplay").textContent = SITE_CONFIG.phoneDisplay;
+    document.getElementById("salesPhoneLink").href = `tel:${SITE_CONFIG.phoneNumber}`;
+    document.getElementById("salesWhatsAppDisplay").textContent = SITE_CONFIG.phoneDisplay;
+    document.getElementById("salesWhatsAppLink").href = `https://wa.me/${SITE_CONFIG.whatsappNumber}`;
+    document.getElementById("salesAddress").textContent = SITE_CONFIG.officeAddress;
+    document.getElementById("footerSalesName").textContent = SITE_CONFIG.salesTeamName;
+    document.getElementById("footerPhoneLink").href = `tel:${SITE_CONFIG.phoneNumber}`;
+    document.getElementById("footerPhoneLink").textContent = `Mobile: ${SITE_CONFIG.phoneDisplay}`;
+    document.getElementById("footerWhatsAppLink").href = `https://wa.me/${SITE_CONFIG.whatsappNumber}`;
+    document.getElementById("footerWhatsAppLink").textContent = `WhatsApp: ${SITE_CONFIG.phoneDisplay}`;
+    document.getElementById("footerAddress").textContent = SITE_CONFIG.officeAddress;
+    if (SITE_CONFIG.salesEmail.trim()) {
+      const emailLink = document.getElementById("footerEmailLink");
+      emailLink.href = `mailto:${encodeURIComponent(SITE_CONFIG.salesEmail.trim())}`;
+      emailLink.textContent = `Email: ${SITE_CONFIG.salesEmail.trim()}`;
+      emailLink.hidden = false;
+      document.getElementById("footerEmailFallback").hidden = true;
+    }
+
+    function renderList(id, entries) {
+      const list = document.getElementById(id);
+      list.replaceChildren(...entries.map((entry) => {
+        const item = document.createElement("li");
+        item.textContent = entry;
+        return item;
+      }));
+    }
+
+    function selectProduct(key, focusPanel = false) {
+      const product = productDetails[key];
+      if (!product) return;
+      productTabs.forEach((tab) => {
+        const selected = tab.dataset.product === key;
+        tab.setAttribute("aria-selected", String(selected));
+        tab.tabIndex = selected ? 0 : -1;
+      });
+      productPanel.setAttribute("aria-labelledby", product.tab);
+      document.getElementById("productKicker").textContent = product.kicker;
+      document.getElementById("productTitle").textContent = product.title;
+      document.getElementById("productLede").textContent = product.lede;
+      document.getElementById("productStatus").textContent = product.status;
+      document.getElementById("productPitch").textContent = product.pitch;
+      renderList("productCapabilities", product.capabilities);
+      renderList("productBenefits", product.benefits);
+      document.getElementById("leadProduct").value = ({
+        crm: "Medcare CRM",
+        payroll: "Payroll Desk",
+        pharmacy: "Pharmacy Desk",
+        medora: "Medora AI"
+      })[key];
+      if (focusPanel) productPanel.focus();
+    }
+
+    productTabs.forEach((tab, index) => {
+      tab.addEventListener("click", () => selectProduct(tab.dataset.product));
+      tab.addEventListener("keydown", (event) => {
+        if (!["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft", "Home", "End"].includes(event.key)) return;
+        event.preventDefault();
+        let nextIndex = index;
+        if (event.key === "ArrowDown" || event.key === "ArrowRight") nextIndex = (index + 1) % productTabs.length;
+        if (event.key === "ArrowUp" || event.key === "ArrowLeft") nextIndex = (index - 1 + productTabs.length) % productTabs.length;
+        if (event.key === "Home") nextIndex = 0;
+        if (event.key === "End") nextIndex = productTabs.length - 1;
+        productTabs[nextIndex].focus();
+        selectProduct(productTabs[nextIndex].dataset.product);
+      });
+    });
+
+    const dashboardTabs = [...document.querySelectorAll(".dashboard-tab")];
+    const dashboardPanel = document.getElementById("projectDashboardPanel");
+    const dashboardContent = document.getElementById("dashboardContent");
+
+    function selectDashboard(key) {
+      const selectedTab = dashboardTabs.find((tab) => tab.dataset.dashboard === key);
+      const template = document.getElementById(`dashboard-${key}`);
+      if (!selectedTab || !template) return;
+      dashboardTabs.forEach((tab) => {
+        const selected = tab === selectedTab;
+        tab.setAttribute("aria-selected", String(selected));
+        tab.tabIndex = selected ? 0 : -1;
+      });
+      dashboardPanel.setAttribute("aria-labelledby", selectedTab.id);
+      dashboardContent.replaceChildren(template.content.cloneNode(true));
+    }
+
+    dashboardTabs.forEach((tab, index) => {
+      tab.addEventListener("click", () => selectDashboard(tab.dataset.dashboard));
+      tab.addEventListener("keydown", (event) => {
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+        event.preventDefault();
+        let nextIndex = index;
+        if (event.key === "ArrowRight") nextIndex = (index + 1) % dashboardTabs.length;
+        if (event.key === "ArrowLeft") nextIndex = (index - 1 + dashboardTabs.length) % dashboardTabs.length;
+        if (event.key === "Home") nextIndex = 0;
+        if (event.key === "End") nextIndex = dashboardTabs.length - 1;
+        dashboardTabs[nextIndex].focus();
+        selectDashboard(dashboardTabs[nextIndex].dataset.dashboard);
+      });
+    });
+    selectDashboard("pharmacy");
+
+    function renderTour(index) {
+      const tour = tours[index];
+      if (!tour) return;
+      tourButtons.forEach((button, buttonIndex) => button.setAttribute("aria-pressed", String(buttonIndex === index)));
+      document.getElementById("tourHeading").textContent = tour.heading;
+      document.getElementById("tourDescription").textContent = tour.description;
+      document.getElementById("previewBrand").textContent = tour.brand;
+      document.getElementById("previewEyebrow").textContent = tour.eyebrow;
+      document.getElementById("previewTitle").textContent = tour.title;
+      document.getElementById("previewText").textContent = tour.text;
+      const stats = document.getElementById("previewStats");
+      stats.replaceChildren(...tour.stats.map(([label, value]) => {
+        const card = document.createElement("div");
+        card.className = "preview-stat";
+        const small = document.createElement("small");
+        small.textContent = label;
+        const strong = document.createElement("strong");
+        strong.textContent = value;
+        card.append(small, strong);
+        return card;
+      }));
+      const flow = document.getElementById("previewFlow");
+      flow.replaceChildren(...tour.flow.flatMap((step, stepIndex) => {
+        const label = document.createElement("span");
+        label.textContent = step;
+        if (stepIndex === tour.flow.length - 1) return [label];
+        const arrow = document.createElement("b");
+        arrow.textContent = "→";
+        arrow.setAttribute("aria-hidden", "true");
+        return [label, arrow];
+      }));
+    }
+
+    tourButtons.forEach((button) => button.addEventListener("click", () => renderTour(Number(button.dataset.tour))));
+
+    document.querySelectorAll(".faq-question").forEach((button) => {
+      button.addEventListener("click", () => {
+        const expanded = button.getAttribute("aria-expanded") === "true";
+        button.setAttribute("aria-expanded", String(!expanded));
+        document.getElementById(button.getAttribute("aria-controls")).hidden = expanded;
+      });
+    });
+
+    const menuToggle = document.getElementById("menuToggle");
+    const navLinks = document.getElementById("navLinks");
+    function closeMenu() {
+      menuToggle.setAttribute("aria-expanded", "false");
+      menuToggle.setAttribute("aria-label", "Open menu");
+      navLinks.classList.remove("is-open");
+      document.body.classList.remove("menu-open");
+    }
+    menuToggle.addEventListener("click", () => {
+      const open = menuToggle.getAttribute("aria-expanded") !== "true";
+      menuToggle.setAttribute("aria-expanded", String(open));
+      menuToggle.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+      navLinks.classList.toggle("is-open", open);
+      document.body.classList.toggle("menu-open", open);
+    });
+    navLinks.querySelectorAll("a").forEach((link) => link.addEventListener("click", closeMenu));
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") closeMenu();
+    });
+
+    function buildBrief(values) {
+      return [
+        "Medcare demo request",
+        "",
+        `Name: ${values.name}`,
+        `Work email: ${values.email}`,
+        `Organization: ${values.organization}`,
+        `Role: ${values.role}`,
+        `Product interest: ${values.product}`,
+        `Team size: ${values.teamSize}`,
+        `Demo goals: ${values.goal || "To be discussed"}`
+      ].join("\n");
+    }
+
+    leadForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (!leadForm.reportValidity()) return;
+      const values = Object.fromEntries(new FormData(leadForm).entries());
+      const brief = buildBrief(values);
+      leadBrief.value = brief;
+      leadResult.hidden = false;
+      if (SITE_CONFIG.salesEmail.trim()) {
+        const subject = encodeURIComponent(`Medcare demo request — ${values.product}`);
+        const body = encodeURIComponent(brief);
+        document.getElementById("leadResultMessage").textContent = "Your email app is opening with the demo request. Review it before sending.";
+        formStatus.textContent = "No information is sent until you review and send the email.";
+        window.location.href = `mailto:${encodeURIComponent(SITE_CONFIG.salesEmail.trim())}?subject=${subject}&body=${body}`;
+      } else {
+        document.getElementById("leadResultMessage").textContent = "Your demo brief is ready. Copy it and share it with your sales contact.";
+        formStatus.textContent = "Request prepared locally. No information has been sent.";
+      }
+      leadResult.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+
+    document.getElementById("copyBrief").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(leadBrief.value);
+        formStatus.textContent = "Demo request copied to clipboard.";
+      } catch {
+        leadBrief.focus();
+        leadBrief.select();
+        formStatus.textContent = "Clipboard access is unavailable. The request text is selected so you can copy it.";
+      }
+    });
+    document.getElementById("editBrief").addEventListener("click", () => {
+      leadResult.hidden = true;
+      document.getElementById("leadName").focus();
+    });
+
+    function configuredHttpUrl(value) {
+      try {
+        const url = new URL(value);
+        return url.protocol === "https:" || url.protocol === "http:" ? url.href : "";
+      } catch {
+        return "";
+      }
+    }
+    const videoUrl = configuredHttpUrl(SITE_CONFIG.liveDemoVideoUrl);
+    if (videoUrl) {
+      const videoLink = document.getElementById("videoLink");
+      videoLink.href = videoUrl;
+      videoLink.target = "_blank";
+      videoLink.rel = "noopener noreferrer";
+      videoLink.hidden = false;
+      document.getElementById("videoMessage").hidden = true;
+      document.getElementById("videoRequest").textContent = "Request a live demo";
+    }
+
+    document.getElementById("year").textContent = String(new Date().getFullYear());
+    const sections = [...document.querySelectorAll("main section[id]")];
+    if ("IntersectionObserver" in window) {
+      const revealObserver = new IntersectionObserver((entries, observer) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("is-visible");
+            observer.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.1 });
+      document.querySelectorAll(".reveal").forEach((element) => revealObserver.observe(element));
+
+      const navObserver = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          navLinks.querySelectorAll('a[href^="#"]').forEach((link) => {
+            if (link.getAttribute("href") === `#${entry.target.id}`) link.setAttribute("aria-current", "location");
+            else link.removeAttribute("aria-current");
+          });
+        });
+      }, { rootMargin: "-30% 0px -65% 0px" });
+      sections.forEach((section) => navObserver.observe(section));
+    } else {
+      document.querySelectorAll(".reveal").forEach((element) => element.classList.add("is-visible"));
+    }
+  </script>
+</body>
+</html>
