@@ -58,6 +58,7 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; colo
 .btn.ghost:hover { background: #e3f1f0; }
 .btn.danger { background: var(--red); }
 .btn.sm { padding: 4px 9px; font-size: 13px; }
+.btn.applied { background: var(--green); }
 .link { background: none; border: 0; color: var(--primary); cursor: pointer; padding: 0; font-weight: 500; }
 
 /* tables */
@@ -98,10 +99,12 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; colo
 /* POS */
 .pos { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
 .hits { border: 1px solid var(--line); border-radius: var(--radius); background: #fff; margin-top: 6px; max-height: 300px; overflow: auto; }
+.hits-label { padding: 7px 12px; color: var(--muted); font-size: 12px; font-weight: 600; background: #f7f9f8; border-bottom: 1px solid var(--line); }
 .hit { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; padding: 8px 12px; border-bottom: 1px solid #eaeeed; cursor: pointer; width: 100%; text-align: left; background: none; border-left: 0; border-right: 0; border-top: 0; }
 .hit:hover:not(:disabled) { background: #eef6f5; }
 .hit:disabled { opacity: .5; cursor: not-allowed; }
 .qty { width: 70px; text-align: right; }
+.discount-control { display: flex; align-items: center; gap: 6px; }
 .total { display: flex; justify-content: space-between; padding: 4px 0; }
 .total.big { font-size: 20px; font-weight: 700; border-top: 1px solid var(--line); margin-top: 6px; padding-top: 10px; }
 .stack { display: flex; flex-direction: column; gap: 10px; }
@@ -109,7 +112,10 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; colo
 /* invoice */
 .invoice { font-size: 13px; }
 .invoice h3 { margin: 0; font-size: 18px; }
+.invoice-header { display: flex; align-items: center; gap: 12px; }
+.invoice-logo { width: 82px; height: auto; }
 .invoice .meta { display: flex; justify-content: space-between; gap: 16px; margin: 10px 0; }
+.invoice-parties { display: flex; gap: 24px; }
 .invoice table { width: 100%; border-collapse: collapse; margin: 8px 0; }
 .invoice th, .invoice td { border-bottom: 1px solid #ccc; padding: 4px 5px; text-align: left; }
 .invoice .r { text-align: right; }
@@ -131,5 +137,6 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; colo
   body * { visibility: hidden; }
   .invoice-print, .invoice-print * { visibility: visible; }
   .invoice-print { position: absolute; left: 0; top: 0; width: 100%; }
+  .invoice-logo { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .no-print { display: none !important; }
 }

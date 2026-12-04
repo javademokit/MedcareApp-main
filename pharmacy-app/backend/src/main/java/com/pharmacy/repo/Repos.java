@@ -18,6 +18,9 @@ public final class Repos {
         Optional<Batch> findByMedicineIdAndBatchNo(String medicineId, String batchNo);
     }
     public interface SupplierRepository extends MongoRepository<Supplier, String> {}
+    public interface PatientRepository extends MongoRepository<Patient, String> {
+        Optional<Patient> findByPhone(String phone);
+    }
     public interface GrnRepository extends MongoRepository<Grn, String> {
         boolean existsBySupplierIdAndSupplierInvoiceNo(String supplierId, String invoiceNo);
         List<Grn> findAllByOrderByCreatedAtDesc(Pageable p);

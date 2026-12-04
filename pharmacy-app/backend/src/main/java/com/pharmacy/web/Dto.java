@@ -25,10 +25,12 @@ public final class Dto {
     public record GrnRequest(@NotBlank String supplierId, @NotBlank String supplierInvoiceNo,
                              @NotNull LocalDate invoiceDate, @NotEmpty @Valid List<GrnItemReq> items) {}
 
-    public record SaleItemReq(@NotBlank String medicineId, @Min(1) int qty, @DecimalMin("0.0") BigDecimal discountPercent) {}
+    public record SaleItemReq(@NotBlank String medicineId, @Min(1) int qty,
+                              @DecimalMin("0.0") BigDecimal discountAmountPerPack) {}
     public record SaleRequest(String customerName, String customerPhone, String doctorName, String doctorRegNo,
                               boolean interState, @NotBlank String paymentMode,
                               @NotEmpty @Valid List<SaleItemReq> items) {}
+    public record PatientLookupResponse(boolean registered, String patientRegNo, String name, String phone) {}
     public record CancelRequest(@NotBlank String reason) {}
 
     public record AdjustRequest(@NotBlank String batchId, int qtyDelta, @NotBlank String reason) {}

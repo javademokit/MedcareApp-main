@@ -31,6 +31,7 @@ public class SalesService {
 
     private final MedicineRepository medicines;
     private final SaleRepository sales;
+    private final PatientService patients;
     private final RegisterRepository registers;
     private final UserRepository users;
     private final MedicineService medicineService;
@@ -47,12 +48,16 @@ public class SalesService {
     /** POS search: medicine + sellable stock + MRP and expiry of the batch that FEFO will pick first. */
     public List<LookupRow> lookup(String q) {
         List<LookupRow> rows = new ArrayList<>();
-        for (Medicine m : medicineService.search(q, 15)) {
+        boolean quickPicks = q == null || q.isBlank();
+        int candidateLimit = quickPicks ? 30 : 15;
+        for (Medicine m : medicineService.search(q, candidateLimit)) {
             List<Batch> bs = sellableBatches(m.getId());
             int stock = bs.stream().mapToInt(Batch::getQtyAvailable).sum();
+            if (quickPicks && stock == 0) continue;
             Batch first = bs.isEmpty() ? null : bs.get(0);
             rows.add(new LookupRow(m.getId(), m.getBrandName(), m.getGenericName(), m.getSchedule(), m.getGstPercent(),
                     m.getUnitsPerPack(), stock, first == null ? null : first.getMrp(), first == null ? null : first.getExpiryDate()));
+            if (quickPicks && rows.size() == 6) break;
         }
         return rows;
     }
@@ -82,10 +87,9 @@ public class SalesService {
                 if (!pharmacist) throw ApiException.forbidden(m.getBrandName() + " (Schedule " + m.getSchedule()
                         + ") can only be sold by a registered pharmacist");
             }
-            BigDecimal disc = it.discountPercent() == null ? BigDecimal.ZERO : it.discountPercent();
+            BigDecimal discountAmountPerPack = it.discountAmountPerPack() == null
+                    ? BigDecimal.ZERO : it.discountAmountPerPack();
             int cap = manager ? managerMaxDiscount : maxDiscount;
-            if (disc.compareTo(BigDecimal.valueOf(cap)) > 0)
-                throw ApiException.bad("Discount above " + cap + "% needs manager approval");
 
             List<Batch> bs = sellableBatches(m.getId());
             int available = bs.stream().mapToInt(Batch::getQtyAvailable).sum();
@@ -95,6 +99,10 @@ public class SalesService {
             int remaining = it.qty();
             for (Batch b : bs) {
                 if (remaining == 0) break;
+                BigDecimal discountPercent = discountAmountPerPack.multiply(HUNDRED)
+                        .divide(b.getMrp(), 6, RoundingMode.HALF_UP);
+                if (discountPercent.compareTo(BigDecimal.valueOf(cap)) > 0)
+                    throw ApiException.bad("Discount above " + cap + "% needs manager approval");
                 int take = Math.min(remaining, b.getQtyAvailable());
                 // atomic guard against concurrent billing of the same batch
                 Batch upd = mongo.findAndModify(
@@ -102,20 +110,24 @@ public class SalesService {
                         new Update().inc("qtyAvailable", -take), FindAndModifyOptions.options().returnNew(true), Batch.class);
                 if (upd == null) throw ApiException.conflict("Stock changed while billing " + m.getBrandName() + ". Please retry.");
                 remaining -= take;
-                lines.add(buildLine(m, b, take, disc, req.interState()));
+                lines.add(buildLine(m, b, take, discountAmountPerPack, req.interState()));
                 movements.add(StockMovement.builder().batchId(b.getId()).medicineId(m.getId()).type("SALE").qty(-take)
                         .refType("SALE").at(LocalDateTime.now()).by(user).build());
             }
         }
-        if (needsRx && (isBlank(req.customerName()) || isBlank(req.doctorName())))
+        Patient patient = patients.resolveOrRegister(req.customerName(), req.customerPhone());
+        String patientName = patient == null ? req.customerName() : patient.getName();
+        String patientPhone = patient == null ? req.customerPhone() : patient.getPhone();
+        if (needsRx && (isBlank(patientName) || isBlank(req.doctorName())))
             throw ApiException.bad("Patient name and doctor name are required for prescription medicines");
 
         BigDecimal taxable = sum(lines, Sale.Line::getTaxable), cgst = sum(lines, Sale.Line::getCgst),
                 sgst = sum(lines, Sale.Line::getSgst), igst = sum(lines, Sale.Line::getIgst), gross = sum(lines, Sale.Line::getTotal);
-        BigDecimal grand = gross.setScale(0, RoundingMode.HALF_UP).setScale(2);
+        BigDecimal grand = roundGrandTotal(gross);
 
         Sale sale = sales.save(Sale.builder().invoiceNo(nextInvoiceNo()).invoiceDate(LocalDateTime.now(InventoryService.IST))
-                .customerName(req.customerName()).customerPhone(req.customerPhone()).doctorName(req.doctorName())
+                .patientRegNo(patient == null ? null : patient.getPatientRegNo()).customerName(patientName)
+                .customerPhone(patientPhone).doctorName(req.doctorName())
                 .doctorRegNo(req.doctorRegNo()).interState(req.interState()).items(lines).taxable(taxable).cgst(cgst)
                 .sgst(sgst).igst(igst).roundOff(grand.subtract(gross)).grandTotal(grand).paymentMode(req.paymentMode())
                 .status("COMPLETED").createdBy(user).pharmacistRegNo(pharmacist ? dispenser.getPharmacistRegNo() : null).build());
@@ -125,7 +137,7 @@ public class SalesService {
             String reg = "H1".equals(l.getSchedule()) ? "H1" : ("X".equals(l.getSchedule()) || "NDPS".equals(l.getSchedule())) ? "X" : null;
             if (reg != null) mongo.insert(RegisterEntry.builder().register(reg).saleId(sale.getId()).invoiceNo(sale.getInvoiceNo())
                     .medicineId(l.getMedicineId()).medicineName(l.getName()).batchNo(l.getBatchNo()).qty(l.getQty())
-                    .patientName(req.customerName()).doctorName(req.doctorName()).doctorRegNo(req.doctorRegNo())
+                    .patientName(patientName).doctorName(req.doctorName()).doctorRegNo(req.doctorRegNo())
                     .dispensedBy(user).pharmacistRegNo(dispenser.getPharmacistRegNo()).at(LocalDateTime.now()).build());
         }
         audit.log("SALE", "Sale", sale.getId(), sale.getInvoiceNo() + " Rs." + grand);
@@ -133,10 +145,13 @@ public class SalesService {
     }
 
     /** MRP is GST-inclusive in India: taxable = amount / (1 + rate). Selling price never exceeds MRP. */
-    private Sale.Line buildLine(Medicine m, Batch b, int qty, BigDecimal disc, boolean interState) {
+    Sale.Line buildLine(Medicine m, Batch b, int qty, BigDecimal discountAmountPerPack, boolean interState) {
         BigDecimal unitPrice = b.getMrp().divide(BigDecimal.valueOf(m.getUnitsPerPack()), 6, RoundingMode.HALF_UP);
         BigDecimal gross = unitPrice.multiply(BigDecimal.valueOf(qty));
-        BigDecimal total = gross.multiply(HUNDRED.subtract(disc)).divide(HUNDRED, 2, RoundingMode.HALF_UP);
+        BigDecimal discountAmount = discountAmountForUnits(discountAmountPerPack, qty, m.getUnitsPerPack());
+        BigDecimal discountPercent = discountAmountPerPack.multiply(HUNDRED)
+                .divide(b.getMrp(), 6, RoundingMode.HALF_UP);
+        BigDecimal total = discountedLineTotal(gross, discountAmount);
         BigDecimal taxable = total.multiply(HUNDRED).divide(HUNDRED.add(m.getGstPercent()), 2, RoundingMode.HALF_UP);
         BigDecimal tax = total.subtract(taxable);
         BigDecimal cgst = BigDecimal.ZERO.setScale(2), sgst = cgst, igst = cgst;
@@ -144,8 +159,22 @@ public class SalesService {
         else { cgst = tax.divide(BigDecimal.valueOf(2), 2, RoundingMode.HALF_UP); sgst = tax.subtract(cgst); }
         return Sale.Line.builder().medicineId(m.getId()).batchId(b.getId()).name(m.getBrandName()).schedule(m.getSchedule())
                 .batchNo(b.getBatchNo()).expiryDate(b.getExpiryDate()).hsn(m.getHsnCode()).gstPercent(m.getGstPercent())
-                .mrp(b.getMrp()).unitPrice(unitPrice).qty(qty).discountPercent(disc).taxable(taxable).cgst(cgst)
+                .mrp(b.getMrp()).unitPrice(unitPrice).qty(qty).discountPercent(discountPercent)
+                .discountAmount(discountAmount).taxable(taxable).cgst(cgst)
                 .sgst(sgst).igst(igst).total(total).build();
+    }
+
+    static BigDecimal discountedLineTotal(BigDecimal gross, BigDecimal discountAmount) {
+        return gross.subtract(discountAmount).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    static BigDecimal discountAmountForUnits(BigDecimal discountAmountPerPack, int qty, int unitsPerPack) {
+        return discountAmountPerPack.multiply(BigDecimal.valueOf(qty))
+                .divide(BigDecimal.valueOf(unitsPerPack), 2, RoundingMode.HALF_UP);
+    }
+
+    static BigDecimal roundGrandTotal(BigDecimal gross) {
+        return gross.setScale(2, RoundingMode.HALF_UP);
     }
 
     private static BigDecimal sum(List<Sale.Line> l, java.util.function.Function<Sale.Line, BigDecimal> f) {

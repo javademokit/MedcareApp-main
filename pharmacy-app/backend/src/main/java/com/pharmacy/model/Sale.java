@@ -17,6 +17,7 @@ public class Sale {
     @Id private String id;
     @Indexed(unique = true) private String invoiceNo;
     @Indexed private LocalDateTime invoiceDate;
+    private String patientRegNo;
     private String customerName;
     private String customerPhone;
     private String doctorName;
@@ -51,6 +52,7 @@ public class Sale {
         @Field(targetType = FieldType.DECIMAL128) private BigDecimal unitPrice;  // per loose unit
         private int qty;
         @Field(targetType = FieldType.DECIMAL128) private BigDecimal discountPercent;
+        @Field(targetType = FieldType.DECIMAL128) private BigDecimal discountAmount;
         @Field(targetType = FieldType.DECIMAL128) private BigDecimal taxable;
         @Field(targetType = FieldType.DECIMAL128) private BigDecimal cgst;
         @Field(targetType = FieldType.DECIMAL128) private BigDecimal sgst;

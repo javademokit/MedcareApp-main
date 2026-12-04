@@ -9,6 +9,9 @@ import Inventory from './pages/Inventory';
 import Purchases from './pages/Purchases';
 import Sales from './pages/Sales';
 import Registers from './pages/Registers';
+import SiteHeader from './components/SiteHeader';
+import SiteFooter from './components/SiteFooter';
+import './components/SiteChrome.css';
 
 function Protected({ children }) {
   const { user } = useAuth();
@@ -17,18 +20,24 @@ function Protected({ children }) {
 
 export default function App() {
   return (
-    <Routes>
-      <Route path="/login" element={<Login />} />
-      <Route element={<Protected><Layout /></Protected>}>
-        <Route index element={<Dashboard />} />
-        <Route path="pos" element={<Pos />} />
-        <Route path="sales" element={<Sales />} />
-        <Route path="medicines" element={<Medicines />} />
-        <Route path="inventory" element={<Inventory />} />
-        <Route path="purchases" element={<Purchases />} />
-        <Route path="registers" element={<Registers />} />
-      </Route>
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+    <div className="site-frame">
+      <SiteHeader />
+      <div className="site-route-content">
+        <Routes>
+          <Route path="/login" element={<Login />} />
+          <Route element={<Protected><Layout /></Protected>}>
+            <Route index element={<Dashboard />} />
+            <Route path="pos" element={<Pos />} />
+            <Route path="sales" element={<Sales />} />
+            <Route path="medicines" element={<Medicines />} />
+            <Route path="inventory" element={<Inventory />} />
+            <Route path="purchases" element={<Purchases />} />
+            <Route path="registers" element={<Registers />} />
+          </Route>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </div>
+      <SiteFooter />
+    </div>
   );
 }

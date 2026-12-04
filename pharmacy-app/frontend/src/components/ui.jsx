@@ -12,7 +12,7 @@ export const ScheduleBadge = ({ value }) => <span className={`badge ${value}`}>{
 
 export function Modal({ title, onClose, wide, children }) {
   return (
-    <div className="overlay no-print" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={`modal ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
         <div className="head">
           <h2 style={{ margin: 0 }}>{title}</h2>

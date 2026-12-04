@@ -77,13 +77,20 @@ public final class Controllers {
     @RestController @RequestMapping("/api/v1/sales") @RequiredArgsConstructor
     public static class SalesController {
         private final SalesService svc;
-        @GetMapping("/lookup") public List<LookupRow> lookup(@RequestParam String q) { return svc.lookup(q); }
+        @GetMapping("/lookup") public List<LookupRow> lookup(@RequestParam(defaultValue = "") String q) { return svc.lookup(q); }
         @PostMapping @ResponseStatus(HttpStatus.CREATED) @PreAuthorize("hasAnyRole('ADMIN','MANAGER','PHARMACIST','CASHIER')")
         public Sale create(@Valid @RequestBody SaleRequest r, Authentication a) { return svc.create(r, a); }
         @GetMapping public List<Sale> recent(@RequestParam(defaultValue = "50") int limit) { return svc.recent(Math.min(limit, 200)); }
         @GetMapping("/{id}") public Sale get(@PathVariable String id) { return svc.get(id); }
         @PostMapping("/{id}/cancel") @PreAuthorize("hasAnyRole('ADMIN','MANAGER','PHARMACIST')")
         public Sale cancel(@PathVariable String id, @Valid @RequestBody CancelRequest r) { return svc.cancel(id, r.reason()); }
+    }
+
+    @RestController @RequestMapping("/api/v1/patients") @RequiredArgsConstructor
+    public static class PatientController {
+        private final PatientService svc;
+        @GetMapping("/lookup")
+        public PatientLookupResponse lookup(@RequestParam String phone) { return svc.lookupByPhone(phone); }
     }
 
     @RestController @RequestMapping("/api/v1/registers") @RequiredArgsConstructor

@@ -7,9 +7,15 @@ export default function Invoice({ sale, onClose }) {
   return (
     <Modal title={`Invoice ${sale.invoiceNo}`} onClose={onClose} wide>
       <div className="invoice invoice-print">
-        <h3>{STORE.name}</h3>
-        <div>{STORE.address} | {STORE.phone}</div>
-        <div>GSTIN: {STORE.gstin} | Drug licence: {STORE.drugLicence}</div>
+        <div className="invoice-header">
+          <img className="invoice-logo" src="/medora_pharmacy_ai.svg" alt="Medora Pharmacy AI" />
+          <div>
+            <h3>{STORE.name}</h3>
+            <div>{STORE.address} | {STORE.phone}</div>
+            <div>GST registration no.: {STORE.gstin}</div>
+            <div>Pharmacy registration / drug licence no.: {STORE.drugLicence}</div>
+          </div>
+        </div>
         <div className="meta">
           <div>
             <b>Tax invoice</b> {sale.invoiceNo}
@@ -17,21 +23,31 @@ export default function Invoice({ sale, onClose }) {
             <br />
             {dateTime(sale.invoiceDate)}
           </div>
-          <div>
-            Patient: {sale.customerName || 'Walk-in'} {sale.customerPhone}
-            {sale.doctorName && (<><br />Doctor: {sale.doctorName} {sale.doctorRegNo && `(Reg. ${sale.doctorRegNo})`}</>)}
+          <div className="invoice-parties">
+            <div>
+              <b>Patient details</b>
+              <br />Registration no.: {sale.patientRegNo || '—'}
+              <br />Name: {sale.customerName || 'Walk-in'}
+              <br />Mobile: {sale.customerPhone || '—'}
+            </div>
+            <div>
+              <b>Doctor details</b>
+              <br />Name: {sale.doctorName || '—'}
+              <br />Registration no.: {sale.doctorRegNo || '—'}
+            </div>
           </div>
         </div>
         <table>
           <thead>
-            <tr><th>Item</th><th>Batch</th><th>Exp</th><th>HSN</th><th className="r">MRP/pack</th><th className="r">Qty</th><th className="r">Disc%</th><th className="r">GST%</th><th className="r">Amount</th></tr>
+            <tr><th>Item</th><th>Batch</th><th>Exp</th><th>HSN</th><th className="r">MRP/pack</th><th className="r">Qty (units)</th><th className="r">Discount</th><th className="r">GST%</th><th className="r">Amount</th></tr>
           </thead>
           <tbody>
             {sale.items.map((l, i) => (
               <tr key={i}>
                 <td>{l.name}</td><td>{l.batchNo}</td><td>{date(l.expiryDate)}</td><td>{l.hsn}</td>
                 <td className="r">{Number(l.mrp).toFixed(2)}</td><td className="r">{l.qty}</td>
-                <td className="r">{Number(l.discountPercent)}</td><td className="r">{Number(l.gstPercent)}</td>
+                <td className="r">{l.discountAmount == null ? `${Number(l.discountPercent) || 0}%` : money(l.discountAmount)}</td>
+                <td className="r">{Number(l.gstPercent)}</td>
                 <td className="r">{Number(l.total).toFixed(2)}</td>
               </tr>
             ))}
