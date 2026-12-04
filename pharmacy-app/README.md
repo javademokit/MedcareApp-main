@@ -16,11 +16,16 @@
 | pharmacist | Pharma@12345 | PHARMACIST |
 | cashier | Cashier@12345 | CASHIER |
 
+Default seed-account details are configured in the ignored `backend/application-local.properties`
+file. The backend creates configured users on startup only if their usernames are not already
+assigned, and does not overwrite existing account details or passwords.
+
 Try: sign in as **cashier**, bill "Dolo 650" (OTC). Then try "Azithral 500" (Schedule H) and
 see it refused, and complete it as **pharmacist**. "Alprax 0.25" (H1) fills the H1 register.
 
 ## What is built
 - JWT login with role-based access on every endpoint
+- Admin-only user management with a separate account-creation page for Admin and Pharmacist accounts; pharmacy staff cannot self-register
 - Medicine master (schedule, GST, HSN, units per pack, reorder level)
 - Batch-wise stock, FEFO selling, expiry blocking, quarantine, audited stock adjustments
 - Supplier + purchase entry (GRN) with duplicate supplier-invoice check

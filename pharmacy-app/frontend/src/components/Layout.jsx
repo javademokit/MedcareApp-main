@@ -23,6 +23,7 @@ export default function Layout() {
         {link('/inventory', 'Stock and expiry')}
         {link('/purchases', 'Purchases', hasRole('ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'))}
         {link('/registers', 'Registers', hasRole('ADMIN', 'MANAGER', 'PHARMACIST', 'AUDITOR'))}
+        {link('/users', 'User accounts', hasRole('ADMIN'))}
         <div className="who">
           {user.fullName}
           <br />

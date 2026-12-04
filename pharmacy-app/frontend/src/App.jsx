@@ -9,6 +9,8 @@ import Inventory from './pages/Inventory';
 import Purchases from './pages/Purchases';
 import Sales from './pages/Sales';
 import Registers from './pages/Registers';
+import UserManagement from './pages/UserManagement';
+import CreateUser from './pages/CreateUser';
 import SiteHeader from './components/SiteHeader';
 import SiteFooter from './components/SiteFooter';
 import './components/SiteChrome.css';
@@ -16,6 +18,11 @@ import './components/SiteChrome.css';
 function Protected({ children }) {
   const { user } = useAuth();
   return user ? children : <Navigate to="/login" replace />;
+}
+
+function AdminOnly({ children }) {
+  const { hasRole } = useAuth();
+  return hasRole('ADMIN') ? children : <Navigate to="/" replace />;
 }
 
 export default function App() {
@@ -33,6 +40,8 @@ export default function App() {
             <Route path="inventory" element={<Inventory />} />
             <Route path="purchases" element={<Purchases />} />
             <Route path="registers" element={<Registers />} />
+            <Route path="users" element={<AdminOnly><UserManagement /></AdminOnly>} />
+            <Route path="users/create" element={<AdminOnly><CreateUser /></AdminOnly>} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

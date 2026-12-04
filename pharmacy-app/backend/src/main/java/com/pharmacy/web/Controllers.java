@@ -28,6 +28,15 @@ public final class Controllers {
         @PostMapping("/login") public LoginResponse login(@Valid @RequestBody LoginRequest r) { return auth.login(r); }
     }
 
+    @RestController @RequestMapping("/api/v1/users") @RequiredArgsConstructor
+    public static class UserController {
+        private final UserService svc;
+        @GetMapping @PreAuthorize("hasRole('ADMIN')")
+        public List<UserResponse> list() { return svc.list(); }
+        @PostMapping @ResponseStatus(HttpStatus.CREATED) @PreAuthorize("hasRole('ADMIN')")
+        public UserResponse create(@Valid @RequestBody UserCreateRequest request) { return svc.create(request); }
+    }
+
     @RestController @RequestMapping("/api/v1/medicines") @RequiredArgsConstructor
     public static class MedicineController {
         private final MedicineService svc;

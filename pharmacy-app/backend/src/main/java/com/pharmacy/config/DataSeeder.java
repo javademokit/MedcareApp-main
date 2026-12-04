@@ -4,13 +4,16 @@ import com.pharmacy.model.*;
 import com.pharmacy.repo.Repos.*;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
-/** Creates demo users, medicines and stock on first start. Remove / change passwords before real use. */
+/** Seeds configured default users, medicines and stock without overwriting existing records. */
 @Component
 @RequiredArgsConstructor
 public class DataSeeder implements CommandLineRunner {
@@ -19,15 +22,20 @@ public class DataSeeder implements CommandLineRunner {
     private final BatchRepository batches;
     private final SupplierRepository suppliers;
     private final PasswordEncoder enc;
+    private final BootstrapUsersProperties bootstrapUsers;
 
     @Override
     public void run(String... args) {
-        if (users.count() == 0) {
+        List<BootstrapUsersProperties.SeedUser> configuredUsers = bootstrapUsers.defaultUsers();
+        if (users.count() == 0 && configuredUsers.isEmpty()) {
             user("admin", "Admin User", "Admin@12345", Set.of("ADMIN"), null);
             user("manager", "Store Manager", "Manager@12345", Set.of("MANAGER"), null);
             user("pharmacist", "Demo Pharmacist", "Pharma@12345", Set.of("PHARMACIST"), "KA-12345");
             user("cashier", "Counter Cashier", "Cashier@12345", Set.of("CASHIER"), null);
         }
+        Set<String> seededUsernames = new HashSet<>();
+        for (BootstrapUsersProperties.SeedUser configuredUser : configuredUsers)
+            seedConfiguredUser(configuredUser, seededUsernames);
         if (medicines.count() == 0) {
             Supplier s = suppliers.save(Supplier.builder().name("Demo Pharma Distributors").gstin("29ABCDE1234F1Z5")
                     .drugLicenceNo("KA-WS-0001").phone("9999999999").address("Bengaluru").build());
@@ -38,6 +46,28 @@ public class DataSeeder implements CommandLineRunner {
             seed(s, "Alprax 0.25", "Alprazolam 0.25mg", "Torrent", "Tablet", 10, "30049099", "12", "H1", 20, "ALP25Z", now.plusMonths(8), "42.00");
             seed(s, "Crocin Advance", "Paracetamol 500mg", "GSK", "Tablet", 15, "30049099", "12", "OTC", 40, "CRA500", now.plusDays(45), "20.00");
         }
+    }
+
+    private void seedConfiguredUser(BootstrapUsersProperties.SeedUser configured, Set<String> seededUsernames) {
+        String username = configured.username() == null ? "" : configured.username().trim().toLowerCase(Locale.ROOT);
+        String fullName = configured.fullName() == null ? "" : configured.fullName().trim();
+        String password = configured.password();
+        List<String> configuredRoles = configured.roles() == null ? List.of() : configured.roles();
+        Set<String> roles = configuredRoles.stream().map(role -> role.toUpperCase(Locale.ROOT))
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+        String pharmacistRegNo = configured.pharmacistRegNo() == null ? "" : configured.pharmacistRegNo().trim();
+        Set<String> allowedRoles = Set.of("ADMIN", "MANAGER", "PHARMACIST", "CASHIER", "STOREKEEPER", "AUDITOR");
+
+        if (!username.matches("[a-z0-9._-]{3,50}") || fullName.isBlank() || password == null
+                || password.length() < 8 || password.length() > 100 || roles.size() != 1
+                || !allowedRoles.containsAll(roles) || (roles.contains("PHARMACIST") && pharmacistRegNo.isBlank()))
+            throw new IllegalStateException("Configured default user is invalid");
+        if (!seededUsernames.add(username)) throw new IllegalStateException("Duplicate username in default user configuration");
+        if (users.existsByUsernameIgnoreCase(username)) return;
+
+        users.save(User.builder().username(username).fullName(fullName).passwordHash(enc.encode(password))
+                .roles(roles).pharmacistRegNo(roles.contains("PHARMACIST") ? pharmacistRegNo : null)
+                .active(configured.active()).build());
     }
 
     private void user(String u, String name, String pw, Set<String> roles, String reg) {

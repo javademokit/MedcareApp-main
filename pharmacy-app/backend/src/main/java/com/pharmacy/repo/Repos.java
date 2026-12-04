@@ -13,6 +13,8 @@ public final class Repos {
 
     public interface UserRepository extends MongoRepository<User, String> {
         Optional<User> findByUsername(String username);
+        Optional<User> findByUsernameIgnoreCase(String username);
+        boolean existsByUsernameIgnoreCase(String username);
     }
     public interface MedicineRepository extends MongoRepository<Medicine, String> {}
     public interface BatchRepository extends MongoRepository<Batch, String> {

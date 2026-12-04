@@ -13,6 +13,14 @@ public final class Dto {
 
     public record LoginRequest(@NotBlank String username, @NotBlank String password) {}
     public record LoginResponse(String token, String username, String fullName, List<String> roles) {}
+    public record UserCreateRequest(
+            @NotBlank @Size(min = 3, max = 50) @Pattern(regexp = "[A-Za-z0-9._-]+") String username,
+            @NotBlank @Size(min = 8, max = 100) String password,
+            @NotBlank @Size(max = 120) String fullName,
+            @NotBlank @Pattern(regexp = "ADMIN|PHARMACIST") String role,
+            @Size(max = 100) String pharmacistRegNo) {}
+    public record UserResponse(String id, String username, String fullName, List<String> roles,
+                               String pharmacistRegNo, boolean active) {}
 
     public record MedicineRequest(
             @NotBlank String brandName, String genericName, String manufacturer, String dosageForm,

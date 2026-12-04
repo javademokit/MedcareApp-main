@@ -1,0 +1,80 @@
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import api, { errMsg } from '../api';
+import { Field } from '../components/ui';
+
+const blank = { username: '', fullName: '', password: '', confirmPassword: '', role: 'PHARMACIST', pharmacistRegNo: '' };
+
+export default function CreateUser() {
+  const navigate = useNavigate();
+  const [form, setForm] = useState(blank);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const createUser = async (e) => {
+    e.preventDefault();
+    setError('');
+    if (form.password !== form.confirmPassword) {
+      setError('Passwords do not match.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const { confirmPassword, ...request } = form;
+      await api.post('/users', request);
+      navigate('/users', { replace: true });
+    } catch (x) {
+      setError(errMsg(x));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="head">
+        <div>
+          <h1>Create account</h1>
+          <p className="import-help">Create an Admin or Pharmacist account. Pharmacy staff cannot self-register.</p>
+        </div>
+      </div>
+      <section className="panel" style={{ maxWidth: 760 }}>
+        {error && <div className="alert err">{error}</div>}
+        <form className="form" onSubmit={createUser}>
+          <Field label="Full name">
+            <input required maxLength="120" value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} />
+          </Field>
+          <Field label="Username">
+            <input required minLength="3" maxLength="50" autoComplete="username"
+              value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} />
+            <small>Use letters, numbers, dots, underscores, or hyphens.</small>
+          </Field>
+          <Field label="Role">
+            <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value, pharmacistRegNo: '' })}>
+              <option value="PHARMACIST">Pharmacist</option>
+              <option value="ADMIN">Admin</option>
+            </select>
+          </Field>
+          {form.role === 'PHARMACIST' && (
+            <Field label="Pharmacist registration number">
+              <input required maxLength="100" value={form.pharmacistRegNo}
+                onChange={(e) => setForm({ ...form, pharmacistRegNo: e.target.value })} />
+            </Field>
+          )}
+          <Field label="Password">
+            <input required type="password" minLength="8" maxLength="100" autoComplete="new-password"
+              value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+          </Field>
+          <Field label="Confirm password">
+            <input required type="password" minLength="8" maxLength="100" autoComplete="new-password"
+              value={form.confirmPassword} onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })} />
+          </Field>
+          <div className="row full">
+            <button className="btn" disabled={busy}>{busy ? 'Creating...' : 'Create account'}</button>
+            <button className="btn ghost" type="button" disabled={busy} onClick={() => navigate('/users')}>Cancel</button>
+          </div>
+        </form>
+      </section>
+    </>
+  );
+}

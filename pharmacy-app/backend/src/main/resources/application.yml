@@ -3,6 +3,8 @@ server:
 spring:
   application:
     name: pharmacy-backend
+  config:
+    import: optional:file:./application-local.properties
   servlet:
     multipart:
       max-file-size: 10MB
