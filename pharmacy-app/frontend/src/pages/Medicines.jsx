@@ -4,7 +4,7 @@ import { useAuth } from '../auth';
 import { dateTime } from '../fmt';
 import { Empty, Field, Modal, ScheduleBadge } from '../components/ui';
 
-const blank = { brandName: '', genericName: '', manufacturer: '', dosageForm: 'Tablet', unitsPerPack: 10, hsnCode: '', gstPercent: 12, schedule: 'OTC', storage: 'ROOM', reorderLevel: 0, barcode: '', patientGroup: 'BOTH', dosingRules: [] };
+const blank = { brandName: '', genericName: '', manufacturer: '', dosageForm: 'Tablet', unitsPerPack: 10, hsnCode: '', gstPercent: 12, schedule: 'OTC', storage: 'ROOM', reorderLevel: 0, barcode: '', patientGroup: '', dosingRules: [] };
 
 export default function Medicines() {
   const { hasRole } = useAuth();
@@ -55,6 +55,7 @@ export default function Medicines() {
       unitsPerPack: +form.unitsPerPack,
       gstPercent: +form.gstPercent,
       reorderLevel: +form.reorderLevel,
+      patientGroup: form.patientGroup || null,
       dosingRules: (form.dosingRules || []).map((rule) => ({
         ...rule,
         minAgeMonths: asNumberOrNull(rule.minAgeMonths),
@@ -187,14 +188,16 @@ export default function Medicines() {
             {rows.map((m) => (
               <tr key={m.id}>
                 <td><b>{m.brandName}</b><br /><small style={{ color: 'var(--muted)' }}>{m.manufacturer}</small></td>
-                <td>{m.genericName}</td><td>{m.patientGroup || 'BOTH'}</td><td><ScheduleBadge value={m.schedule} /></td>
+                <td>{m.genericName}</td><td>{m.patientGroup || 'Not set'}</td><td><ScheduleBadge value={m.schedule} /></td>
                 <td className="num">{m.unitsPerPack}</td><td className="num">{Number(m.gstPercent)}</td><td>{m.hsnCode}</td><td className="num">{m.reorderLevel}</td>
                 <td>{canEdit && <button className="link" onClick={() => { setErr(''); setForm({ ...m }); }}>Edit</button>}</td>
               </tr>
             ))}
           </tbody>
         </table>
-        {!rows.length && <Empty>No medicines match. Add one to start tracking stock.</Empty>}
+        {!rows.length && <Empty>{patientGroup
+          ? 'No medicines match this patient group. Edit a medicine to classify it, or choose All patient groups.'
+          : 'No medicines match. Add one to start tracking stock.'}</Empty>}
       </div>
       {canRequest && (
         <section className="panel" style={{ marginTop: 16 }}>
@@ -227,9 +230,9 @@ export default function Medicines() {
             <Field label="Salt / generic name"><input value={form.genericName || ''} onChange={set('genericName')} /></Field>
             <Field label="Manufacturer"><input value={form.manufacturer || ''} onChange={set('manufacturer')} /></Field>
             <Field label="Dosage form"><input value={form.dosageForm || ''} onChange={set('dosageForm')} /></Field>
-            <Field label="Patient group">
-              <select value={form.patientGroup || 'BOTH'} onChange={set('patientGroup')}>
-                <option value="PEDIATRIC">Pediatric</option><option value="ADULT">Adult</option><option value="BOTH">Both</option>
+            <Field label="Patient group (optional)">
+              <select value={form.patientGroup || ''} onChange={set('patientGroup')}>
+                <option value="">Not specified</option><option value="PEDIATRIC">Pediatric</option><option value="ADULT">Adult</option><option value="BOTH">Both</option>
               </select>
             </Field>
             <Field label="Units per pack"><input type="number" min="1" required value={form.unitsPerPack} onChange={set('unitsPerPack')} /></Field>

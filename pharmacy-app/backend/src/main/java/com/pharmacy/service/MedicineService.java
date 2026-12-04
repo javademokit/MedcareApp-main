@@ -54,7 +54,7 @@ public class MedicineService {
             BigDecimal.ZERO, BigDecimal.valueOf(5), BigDecimal.valueOf(12), BigDecimal.valueOf(18), BigDecimal.valueOf(28));
     private static final List<String> IMPORT_HEADERS = List.of(
             "Brand Name", "Generic Name", "Manufacturer", "Dosage Form", "Units Per Pack",
-            "HSN Code", "GST Percent", "Schedule", "Storage", "Reorder Level", "Barcode");
+            "HSN Code", "GST Percent", "Schedule", "Storage", "Reorder Level", "Barcode", "Patient Group");
     private static final Set<String> REQUIRED_IMPORT_HEADERS = Set.of("brandname", "unitsperpack", "gstpercent", "schedule");
     private static final int MAX_IMPORT_ROWS = 500;
     private static final long MAX_IMPORT_BYTES = 10 * 1024 * 1024;
@@ -67,9 +67,7 @@ public class MedicineService {
         List<Criteria> filters = new ArrayList<>();
         filters.add(where("active").is(true));
         if (patientGroup == PatientGroup.PEDIATRIC || patientGroup == PatientGroup.ADULT) {
-            filters.add(new Criteria().orOperator(
-                    where("patientGroup").in(patientGroup, PatientGroup.BOTH),
-                    where("patientGroup").exists(false)));
+            filters.add(where("patientGroup").in(patientGroup, PatientGroup.BOTH));
         }
         if (q != null && !q.isBlank()) {
             Pattern p = Pattern.compile(Pattern.quote(q.trim()), Pattern.CASE_INSENSITIVE);
@@ -132,13 +130,18 @@ public class MedicineService {
                     GST_RATES.stream().map(BigDecimal::toPlainString).toArray(String[]::new));
             medicines.addValidationData(validationHelper.createValidation(gstRates,
                     new CellRangeAddressList(1, MAX_IMPORT_ROWS, IMPORT_HEADERS.indexOf("GST Percent"), IMPORT_HEADERS.indexOf("GST Percent"))));
+            DataValidationConstraint patientGroups = validationHelper.createExplicitListConstraint(
+                    java.util.Arrays.stream(PatientGroup.values()).map(PatientGroup::name).toArray(String[]::new));
+            medicines.addValidationData(validationHelper.createValidation(patientGroups,
+                    new CellRangeAddressList(1, MAX_IMPORT_ROWS, IMPORT_HEADERS.indexOf("Patient Group"), IMPORT_HEADERS.indexOf("Patient Group"))));
 
             Sheet instructions = workbook.createSheet("Instructions");
             String[] notes = {
                     "Enter one medicine per row on the Medicines sheet. Do not change the header row.",
                     "Required: Brand Name, Units Per Pack, GST Percent, and Schedule.",
-                    "Optional: Generic Name, Manufacturer, Dosage Form, HSN Code, Storage, Reorder Level, and Barcode.",
+                    "Optional: Generic Name, Manufacturer, Dosage Form, HSN Code, Storage, Reorder Level, Barcode, and Patient Group.",
                     "Allowed schedules: OTC, G, H, H1, X, NDPS.",
+                    "Allowed patient groups: PEDIATRIC, ADULT, BOTH. Leave Patient Group blank if it is not classified.",
                     "Allowed GST Percent: 0, 5, 12, 18, 28.",
                     "Allowed storage values: ROOM, COLD, PROTECT_LIGHT. Blank storage defaults to ROOM; blank reorder level defaults to 0.",
                     "Import creates medicine catalogue records only. Use Purchases to record supplier invoices, batch numbers, expiry, MRP, and stock.",
@@ -269,8 +272,17 @@ public class MedicineService {
         String reorderText = value(row, columns, "reorderlevel", formatter, evaluator);
         int reorderLevel = reorderText.isEmpty() ? 0 : parseWholeNumber(reorderText, "Reorder Level");
         String barcode = optional(value(row, columns, "barcode", formatter, evaluator));
+        String patientGroupText = value(row, columns, "patientgroup", formatter, evaluator);
+        PatientGroup patientGroup = null;
+        if (!patientGroupText.isBlank()) {
+            try {
+                patientGroup = PatientGroup.valueOf(patientGroupText.toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("Patient Group must be PEDIATRIC, ADULT, or BOTH.");
+            }
+        }
         return new MedicineRequest(brandName, genericName, manufacturer, dosageForm, unitsPerPack,
-                hsnCode, gstPercent, schedule, storage, reorderLevel, barcode, null, null);
+                hsnCode, gstPercent, schedule, storage, reorderLevel, barcode, patientGroup, null);
     }
 
     private static String value(Row row, Map<String, Integer> columns, String key,
@@ -349,8 +361,7 @@ public class MedicineService {
 
     private Medicine apply(Medicine m, MedicineRequest r) {
         if (!SCHEDULES.contains(r.schedule())) throw ApiException.bad("Schedule must be one of " + SCHEDULES);
-        if (r.patientGroup() != null) m.setPatientGroup(r.patientGroup());
-        if (m.getPatientGroup() == null) m.setPatientGroup(PatientGroup.BOTH);
+        m.setPatientGroup(r.patientGroup());
         if (r.dosingRules() != null) m.setDosingRules(mapDosingRules(r.dosingRules(), m.getId()));
         m.setBrandName(r.brandName().trim());
         m.setGenericName(r.genericName());

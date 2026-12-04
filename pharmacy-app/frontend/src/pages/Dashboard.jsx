@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import api, { errMsg } from '../api';
 import { useAuth } from '../auth';
 import { dateTime, money } from '../fmt';
@@ -15,11 +15,25 @@ export default function Dashboard() {
   const [stockRequests, setStockRequests] = useState([]);
   const [requestErr, setRequestErr] = useState('');
   const [requestBusy, setRequestBusy] = useState('');
+  const [refreshingRequests, setRefreshingRequests] = useState(false);
+  const loadStockRequests = useCallback(async () => {
+    try {
+      const { data } = await api.get('/stock-requests/admin');
+      setStockRequests(data);
+      setRequestErr('');
+    } catch (e) {
+      setRequestErr(errMsg(e));
+    }
+  }, []);
+
   useEffect(() => {
     api.get('/dashboard').then((r) => setD(r.data));
     api.get('/inventory/expiring', { params: { days: 90 } }).then((r) => setExp(r.data.slice(0, 8)));
-    if (isAdmin) api.get('/stock-requests/admin').then((r) => setStockRequests(r.data)).catch((e) => setRequestErr(errMsg(e)));
-  }, [isAdmin]);
+    if (!isAdmin) return undefined;
+    loadStockRequests();
+    const interval = window.setInterval(loadStockRequests, 15000);
+    return () => window.clearInterval(interval);
+  }, [isAdmin, loadStockRequests]);
   if (!d) return <div className="empty">Loading dashboard...</div>;
 
   const updateStockRequest = async (item, status) => {
@@ -136,7 +150,14 @@ export default function Dashboard() {
         <section className="panel admin-stock-requests">
           <div className="head">
             <h2>Staff stock requests</h2>
-            <span className="badge OPEN">{stockRequests.filter((item) => item.status === 'OPEN').length} awaiting order</span>
+            <div className="row">
+              <span className="badge OPEN">{stockRequests.filter((item) => item.status === 'OPEN').length} awaiting order</span>
+              <button className="btn ghost sm" disabled={refreshingRequests} onClick={async () => {
+                setRefreshingRequests(true);
+                await loadStockRequests();
+                setRefreshingRequests(false);
+              }}>{refreshingRequests ? 'Refreshing...' : 'Refresh'}</button>
+            </div>
           </div>
           <p className="import-help">Receive the supplier invoice under Purchases before marking an order as received.</p>
           {requestErr && <div className="alert err">{requestErr}</div>}

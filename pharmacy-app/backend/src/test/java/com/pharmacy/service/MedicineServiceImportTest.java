@@ -1,6 +1,7 @@
 package com.pharmacy.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -38,7 +39,7 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 class MedicineServiceImportTest {
     private static final String[] HEADERS = {
             "Brand Name", "Generic Name", "Manufacturer", "Dosage Form", "Units Per Pack",
-            "HSN Code", "GST Percent", "Schedule", "Storage", "Reorder Level", "Barcode"
+            "HSN Code", "GST Percent", "Schedule", "Storage", "Reorder Level", "Barcode", "Patient Group"
     };
 
     @Mock private MedicineRepository medicines;
@@ -78,6 +79,22 @@ class MedicineServiceImportTest {
         assertEquals("OTC", imported.getValue().getSchedule());
         assertEquals("ROOM", imported.getValue().getStorage());
         assertEquals("0012345", imported.getValue().getBarcode());
+        assertNull(imported.getValue().getPatientGroup());
+    }
+
+    @Test
+    void importsOptionalPatientGroupWhenProvided() throws IOException {
+        when(medicines.findAll()).thenReturn(List.of());
+        when(medicines.save(any(Medicine.class))).thenAnswer(call -> call.getArgument(0));
+
+        var result = service.importExcel(workbook(row(
+                "Pediatric Brand", "Example Salt", "Example Maker", "Syrup", "1",
+                "3004", "12", "otc", "", "", "", "pediatric")));
+
+        assertEquals(1, result.imported());
+        ArgumentCaptor<Medicine> imported = ArgumentCaptor.forClass(Medicine.class);
+        verify(medicines).save(imported.capture());
+        assertEquals(PatientGroup.PEDIATRIC, imported.getValue().getPatientGroup());
     }
 
     @Test
@@ -104,6 +121,7 @@ class MedicineServiceImportTest {
         try (var workbook = WorkbookFactory.create(new ByteArrayInputStream(template))) {
             assertEquals("Brand Name", workbook.getSheet("Medicines").getRow(0).getCell(0).getStringCellValue());
             assertEquals("Barcode", workbook.getSheet("Medicines").getRow(0).getCell(10).getStringCellValue());
+            assertEquals("Patient Group", workbook.getSheet("Medicines").getRow(0).getCell(11).getStringCellValue());
         }
     }
 

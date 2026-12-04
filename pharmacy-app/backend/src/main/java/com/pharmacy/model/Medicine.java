@@ -26,7 +26,7 @@ public class Medicine {
     private String storage;
     private int reorderLevel;
     private String barcode;
-    @Builder.Default private PatientGroup patientGroup = PatientGroup.BOTH;
+    private PatientGroup patientGroup;
     private List<DosingRule> dosingRules;
     private boolean active;
 }

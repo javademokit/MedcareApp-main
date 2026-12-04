@@ -158,13 +158,14 @@ export default function Pos() {
           <select aria-label="Filter medicines by patient group" value={patientGroup} onChange={(e) => setPatientGroup(e.target.value)}>
             <option value="">All patient groups</option><option value="PEDIATRIC">Pediatric</option><option value="ADULT">Adult</option>
           </select>
+          {patientGroup && <small style={{ color: 'var(--muted)' }}>Unclassified medicines are hidden. Set a patient group in Medicines to include them.</small>}
           <input ref={searchRef} autoFocus placeholder="Search by brand, salt or barcode" value={q} onChange={(e) => setQ(e.target.value)} />
           {hits.length > 0 && (
             <div className="hits">
               {!q.trim() && <div className="hits-label">Available medicines</div>}
               {hits.map((m) => (
                 <button key={m.medicineId} className="hit" disabled={m.stock <= 0} onClick={() => add(m)}>
-                  <span><b>{m.brandName}</b> <ScheduleBadge value={m.schedule} /> <small>{m.patientGroup || 'BOTH'}</small><br /><small style={{ color: 'var(--muted)' }}>{m.genericName}</small></span>
+                  <span><b>{m.brandName}</b> <ScheduleBadge value={m.schedule} /> <small>{m.patientGroup || 'Not set'}</small><br /><small style={{ color: 'var(--muted)' }}>{m.genericName}</small></span>
                   <span>{m.stock > 0 ? <>{m.stock} units | {money(m.mrp)}/pack</> : 'Out of stock'}</span>
                   <ExpiryChip value={m.nearestExpiry} />
                 </button>
