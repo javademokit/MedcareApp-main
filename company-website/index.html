@@ -941,9 +941,9 @@
           <h2>Make the first meeting feel relevant.</h2>
           <p>Build a demo agenda around the prospect's day-to-day work. Start with one product, then show the handoffs that matter across teams.</p>
           <ul class="sales-benefits">
-            <li><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m4 10 4 4 8-8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Pick the product or workflow to focus on.</span></li>
-            <li><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m4 10 4 4 8-8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Capture the audience, team size, and meeting goal.</span></li>
-            <li><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m4 10 4 4 8-8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Prepare a shareable inquiry without collecting patient data.</span></li>
+            <li><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m4 10 4 4 8-8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Tell sales which product or workflow you want to explore in your email.</span></li>
+            <li><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m4 10 4 4 8-8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Share only your email address in the form.</span></li>
+            <li><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m4 10 4 4 8-8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>No patient or sensitive health information is collected.</span></li>
           </ul>
           <div class="sales-contact-card" aria-label="Sales contact details">
             <div class="sales-contact-item">
@@ -967,74 +967,25 @@
         </div>
         <div class="lead-card reveal">
           <h3>Plan a tailored demo</h3>
-          <p>Tell us what you want to explore. Please do not include patient or other sensitive health information.</p>
-          <form id="leadForm">
+          <p>Leave your email address so sales can follow up. The form asks for no other personal details.</p>
+          <form id="leadForm" method="POST">
+            <input type="hidden" name="_subject" value="Medcare demo request">
+            <input type="hidden" name="_next" value="https://javademokit.github.io/MedcareApp-main/?contact=sent#sales">
+            <input type="hidden" name="_template" value="table">
             <div class="form-grid">
-              <div class="field">
-                <label for="leadName">Your name</label>
-                <input id="leadName" name="name" autocomplete="name" required placeholder="Name">
-              </div>
-              <div class="field">
-                <label for="leadEmail">Work email</label>
-                <input id="leadEmail" name="email" type="email" autocomplete="email" required placeholder="you@organization.com">
-              </div>
-              <div class="field">
-                <label for="leadOrganization">Organization</label>
-                <input id="leadOrganization" name="organization" autocomplete="organization" required placeholder="Hospital, clinic, or pharmacy">
-              </div>
-              <div class="field">
-                <label for="leadRole">Your role</label>
-                <select id="leadRole" name="role" required>
-                  <option value="">Select a role</option>
-                  <option>Hospital / clinic leadership</option>
-                  <option>Clinical or operations team</option>
-                  <option>HR / payroll</option>
-                  <option>Pharmacy operations</option>
-                  <option>IT / technology</option>
-                  <option>Sales / partner</option>
-                  <option>Other</option>
-                </select>
-              </div>
-              <div class="field">
-                <label for="leadProduct">Product to explore</label>
-                <select id="leadProduct" name="product" required>
-                  <option value="">Choose a product</option>
-                  <option>Medcare CRM</option>
-                  <option>Payroll Desk</option>
-                  <option>Pharmacy Desk</option>
-                  <option>Medora AI</option>
-                  <option>Connected suite</option>
-                </select>
-              </div>
-              <div class="field">
-                <label for="leadTeam">Team size</label>
-                <select id="leadTeam" name="teamSize">
-                  <option value="Not specified">Select team size</option>
-                  <option>1–10</option>
-                  <option>11–50</option>
-                  <option>51–200</option>
-                  <option>201+</option>
-                </select>
-              </div>
               <div class="field field-full">
-                <label for="leadGoal">What would you like to see?</label>
-                <textarea id="leadGoal" name="goal" placeholder="For example: appointment-to-consultation flow, monthly payroll close, or pharmacy stock controls"></textarea>
+                <label for="leadEmail">Your email address</label>
+                <input id="leadEmail" name="email" type="email" autocomplete="email" required placeholder="you@example.com">
               </div>
             </div>
             <div class="form-foot">
-              <p class="privacy-note">This standalone site does not store or transmit form data. Your email app opens only after you submit and a sales email is configured.</p>
-              <button class="button button-dark" type="submit">Prepare demo request <span aria-hidden="true">↗</span></button>
+              <p class="privacy-note">Only your email address is collected. FormSubmit delivers it to sales; do not enter patient or sensitive health information.</p>
+              <button class="button button-dark" type="submit">Send email request <span aria-hidden="true">↗</span></button>
             </div>
             <p class="form-status" id="formStatus" role="status" aria-live="polite"></p>
           </form>
           <div class="lead-result" id="leadResult" hidden>
-            <p id="leadResultMessage">Your demo brief is ready to copy.</p>
-            <label class="sr-only" for="leadBrief">Demo request brief</label>
-            <textarea id="leadBrief" readonly></textarea>
-            <div class="result-actions">
-              <button class="button button-dark button-small" id="copyBrief" type="button">Copy demo request</button>
-              <button class="button button-quiet button-small" id="editBrief" type="button">Edit details</button>
-            </div>
+            <p id="leadResultMessage">Thanks. Your email request has been sent to sales.</p>
           </div>
         </div>
       </div>
@@ -1050,7 +1001,7 @@
         <div class="faq-list">
           <div class="faq-item">
             <button class="faq-question" type="button" aria-expanded="false" aria-controls="faqAnswer1"><span>Can we focus the demo on one product?</span><span aria-hidden="true">+</span></button>
-            <div class="faq-answer" id="faqAnswer1" hidden>Yes. Use the product selector in the demo form and share the workflow you want to see. The walkthrough can focus on Medcare CRM, Payroll Desk, Pharmacy Desk, Medora AI, or a connected-suite discussion.</div>
+            <div class="faq-answer" id="faqAnswer1" hidden>Yes. The form collects only your email address; mention which product or workflow you would like to explore when you reply to sales.</div>
           </div>
           <div class="faq-item">
             <button class="faq-question" type="button" aria-expanded="false" aria-controls="faqAnswer2"><span>Does the site include a live product connection?</span><span aria-hidden="true">+</span></button>
@@ -1257,8 +1208,20 @@
     const tourButtons = [...document.querySelectorAll(".tour-step")];
     const leadForm = document.getElementById("leadForm");
     const leadResult = document.getElementById("leadResult");
-    const leadBrief = document.getElementById("leadBrief");
     const formStatus = document.getElementById("formStatus");
+
+    if (SITE_CONFIG.salesEmail.trim()) {
+      leadForm.action = `https://formsubmit.co/${SITE_CONFIG.salesEmail.trim()}`;
+    } else {
+      leadForm.querySelector('button[type="submit"]').disabled = true;
+      formStatus.textContent = "Sales email is not configured yet. Please use the contact details on this page.";
+    }
+
+    if (new URLSearchParams(window.location.search).get("contact") === "sent") {
+      leadForm.hidden = true;
+      leadResult.hidden = false;
+      document.getElementById("leadResultMessage").textContent = "Thanks. Your email request has been sent to sales.";
+    }
 
     document.getElementById("salesTeamName").textContent = SITE_CONFIG.salesTeamName;
     document.getElementById("salesPhoneDisplay").textContent = SITE_CONFIG.phoneDisplay;
@@ -1305,12 +1268,6 @@
       document.getElementById("productPitch").textContent = product.pitch;
       renderList("productCapabilities", product.capabilities);
       renderList("productBenefits", product.benefits);
-      document.getElementById("leadProduct").value = ({
-        crm: "Medcare CRM",
-        payroll: "Payroll Desk",
-        pharmacy: "Pharmacy Desk",
-        medora: "Medora AI"
-      })[key];
       if (focusPanel) productPanel.focus();
     }
 
@@ -1423,55 +1380,6 @@
     navLinks.querySelectorAll("a").forEach((link) => link.addEventListener("click", closeMenu));
     document.addEventListener("keydown", (event) => {
       if (event.key === "Escape") closeMenu();
-    });
-
-    function buildBrief(values) {
-      return [
-        "Medcare demo request",
-        "",
-        `Name: ${values.name}`,
-        `Work email: ${values.email}`,
-        `Organization: ${values.organization}`,
-        `Role: ${values.role}`,
-        `Product interest: ${values.product}`,
-        `Team size: ${values.teamSize}`,
-        `Demo goals: ${values.goal || "To be discussed"}`
-      ].join("\n");
-    }
-
-    leadForm.addEventListener("submit", (event) => {
-      event.preventDefault();
-      if (!leadForm.reportValidity()) return;
-      const values = Object.fromEntries(new FormData(leadForm).entries());
-      const brief = buildBrief(values);
-      leadBrief.value = brief;
-      leadResult.hidden = false;
-      if (SITE_CONFIG.salesEmail.trim()) {
-        const subject = encodeURIComponent(`Medcare demo request — ${values.product}`);
-        const body = encodeURIComponent(brief);
-        document.getElementById("leadResultMessage").textContent = "Your email app is opening with the demo request. Review it before sending.";
-        formStatus.textContent = "No information is sent until you review and send the email.";
-        window.location.href = `mailto:${encodeURIComponent(SITE_CONFIG.salesEmail.trim())}?subject=${subject}&body=${body}`;
-      } else {
-        document.getElementById("leadResultMessage").textContent = "Your demo brief is ready. Copy it and share it with your sales contact.";
-        formStatus.textContent = "Request prepared locally. No information has been sent.";
-      }
-      leadResult.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    });
-
-    document.getElementById("copyBrief").addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(leadBrief.value);
-        formStatus.textContent = "Demo request copied to clipboard.";
-      } catch {
-        leadBrief.focus();
-        leadBrief.select();
-        formStatus.textContent = "Clipboard access is unavailable. The request text is selected so you can copy it.";
-      }
-    });
-    document.getElementById("editBrief").addEventListener("click", () => {
-      leadResult.hidden = true;
-      document.getElementById("leadName").focus();
     });
 
     function configuredHttpUrl(value) {

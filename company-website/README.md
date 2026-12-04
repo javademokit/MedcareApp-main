@@ -37,12 +37,11 @@ const SITE_CONFIG = Object.freeze({
 });
 ```
 
-- `salesEmail` makes the demo request open a prefilled email draft. The visitor must review and send it.
+- `salesEmail` receives email-only demo inquiries through FormSubmit. Confirm the FormSubmit activation email before expecting the form to deliver messages.
 - `liveDemoVideoUrl` enables the recorded-video link. Only HTTP and HTTPS URLs are accepted.
 - The sales contact is Shyam Yadav. Phone and WhatsApp display `+918095042235`.
 - The footer shows the sales contact, mobile, WhatsApp, office address, and email link.
-- The form opens a prefilled email draft to the configured address. If the email is cleared, it prepares a copyable request locally; visitors can also call or WhatsApp Shyam Yadav.
-- The form does not submit to a server or store leads. Do not enter patient or sensitive health information.
+- The form collects only the visitor's email address and sends it through FormSubmit to the configured sales inbox. FormSubmit processes submissions; they are not saved to this public GitHub repository. The sales inbox must confirm FormSubmit's first activation email. Do not include patient or sensitive health information.
 
 ## Product scope represented
 
