@@ -11,6 +11,8 @@ import Sales from './pages/Sales';
 import Registers from './pages/Registers';
 import UserManagement from './pages/UserManagement';
 import CreateUser from './pages/CreateUser';
+import LocalAssistant from './pages/LocalAssistant';
+import DiscountSettings from './pages/DiscountSettings';
 import SiteHeader from './components/SiteHeader';
 import SiteFooter from './components/SiteFooter';
 import './components/SiteChrome.css';
@@ -40,6 +42,8 @@ export default function App() {
             <Route path="inventory" element={<Inventory />} />
             <Route path="purchases" element={<Purchases />} />
             <Route path="registers" element={<Registers />} />
+            <Route path="assistant" element={<LocalAssistant />} />
+            <Route path="discount-settings" element={<AdminOnly><DiscountSettings /></AdminOnly>} />
             <Route path="users" element={<AdminOnly><UserManagement /></AdminOnly>} />
             <Route path="users/create" element={<AdminOnly><CreateUser /></AdminOnly>} />
           </Route>

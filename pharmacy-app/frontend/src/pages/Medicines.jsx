@@ -1,32 +1,41 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import api, { errMsg } from '../api';
 import { useAuth } from '../auth';
-import { dateTime, stockRequestStatusLabel } from '../fmt';
+import { dateTime, stockRequestPatientRange, stockRequestStatusLabel } from '../fmt';
 import { Empty, Field, Modal, ScheduleBadge } from '../components/ui';
 
 const blank = { brandName: '', genericName: '', manufacturer: '', dosageForm: 'Tablet', unitsPerPack: 10, hsnCode: '', gstPercent: 12, schedule: 'OTC', storage: 'ROOM', reorderLevel: 0, barcode: '', patientGroup: '', dosingRules: [] };
 
 export default function Medicines() {
   const { hasRole } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
   const canEdit = hasRole('ADMIN', 'MANAGER', 'PHARMACIST');
   const [rows, setRows] = useState([]);
   const [q, setQ] = useState('');
   const [patientGroup, setPatientGroup] = useState('');
   const [form, setForm] = useState(null);
   const [err, setErr] = useState('');
-  const [importing, setImporting] = useState(false);
-  const [importResult, setImportResult] = useState(null);
   const [requestOpen, setRequestOpen] = useState(false);
-  const [request, setRequest] = useState({ medicineId: '', medicineName: '', requestedUnits: 1, notes: '' });
+  const [request, setRequest] = useState({
+    medicineId: '', medicineName: '', requestedUnits: 1, notes: '',
+    patientGroup: '', minAgeYears: '', maxAgeYears: '',
+  });
   const [requestErr, setRequestErr] = useState('');
   const [requestLoadErr, setRequestLoadErr] = useState('');
   const [myRequests, setMyRequests] = useState([]);
   const [refreshingRequests, setRefreshingRequests] = useState(false);
   const [requesting, setRequesting] = useState(false);
-  const importInput = useRef(null);
   const medicineListSeq = useRef(0);
-  const isAdmin = hasRole('ADMIN');
   const canRequest = hasRole('ADMIN', 'MANAGER', 'PHARMACIST', 'CASHIER', 'STOREKEEPER');
+
+  useEffect(() => {
+    if (!location.state?.openMedicineForm || !canEdit) return;
+    setErr('');
+    setForm({ ...blank, dosingRules: [] });
+    navigate(location.pathname, { replace: true, state: null });
+  }, [canEdit, location.pathname, location.state, navigate]);
 
   const load = () => {
     const sequence = ++medicineListSeq.current;
@@ -99,6 +108,9 @@ export default function Medicines() {
       medicineName: match?.brandName || q.trim(),
       requestedUnits: 1,
       notes: '',
+      patientGroup: '',
+      minAgeYears: '',
+      maxAgeYears: '',
     });
     setRequestErr('');
     setRequestOpen(true);
@@ -106,52 +118,44 @@ export default function Medicines() {
   const submitRequest = async (e) => {
     e.preventDefault();
     setRequestErr('');
+    const minAgeYears = request.minAgeYears === '' ? null : Number(request.minAgeYears);
+    const maxAgeYears = request.maxAgeYears === '' ? null : Number(request.maxAgeYears);
+    if ((minAgeYears != null || maxAgeYears != null) && !request.patientGroup) {
+      setRequestErr('Choose a patient group before entering an age range.');
+      return;
+    }
+    if ([minAgeYears, maxAgeYears].some((age) => age != null && !Number.isInteger(age))) {
+      setRequestErr('Age range must use whole years.');
+      return;
+    }
+    if (minAgeYears != null && maxAgeYears != null && minAgeYears > maxAgeYears) {
+      setRequestErr('Minimum age cannot be greater than maximum age.');
+      return;
+    }
+    if (request.patientGroup === 'PEDIATRIC' && (minAgeYears >= 18 || maxAgeYears >= 18)) {
+      setRequestErr('Pediatric age range must be under 18 years.');
+      return;
+    }
+    if (request.patientGroup === 'ADULT' && ((minAgeYears != null && minAgeYears < 18)
+      || (maxAgeYears != null && maxAgeYears < 18))) {
+      setRequestErr('Adult age range must be 18 years or older.');
+      return;
+    }
     setRequesting(true);
     try {
-      await api.post('/stock-requests', { ...request, requestedUnits: Number(request.requestedUnits) });
+      await api.post('/stock-requests', {
+        ...request,
+        requestedUnits: Number(request.requestedUnits),
+        patientGroup: request.patientGroup || null,
+        minAgeYears,
+        maxAgeYears,
+      });
       setRequestOpen(false);
       loadMyRequests().catch((e) => setRequestLoadErr(`Request sent, but the list could not refresh: ${errMsg(e)}`));
     } catch (e) {
       setRequestErr(errMsg(e));
     } finally {
       setRequesting(false);
-    }
-  };
-
-  const downloadTemplate = async () => {
-    setErr('');
-    try {
-      const { data } = await api.get('/medicines/import-template', { responseType: 'blob' });
-      const url = URL.createObjectURL(data);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'medicine-import-template.xlsx';
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch (e) {
-      setErr(errMsg(e));
-    }
-  };
-
-  const importExcel = async (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    setErr('');
-    setImportResult(null);
-    setImporting(true);
-    const data = new FormData();
-    data.append('file', file);
-    try {
-      const { data: result } = await api.post('/medicines/import', data);
-      setImportResult(result);
-      load().catch((x) => setErr(`Import finished, but the medicine list could not refresh: ${errMsg(x)}`));
-    } catch (x) {
-      setErr(errMsg(x));
-    } finally {
-      setImporting(false);
     }
   };
 
@@ -164,29 +168,11 @@ export default function Medicines() {
           <select aria-label="Filter by patient group" value={patientGroup} onChange={(e) => setPatientGroup(e.target.value)}>
             <option value="">All patient groups</option><option value="PEDIATRIC">Pediatric</option><option value="ADULT">Adult</option>
           </select>
-          {isAdmin && (
-            <>
-              <button className="btn ghost" onClick={downloadTemplate} disabled={importing}>Download Excel template</button>
-              <button className="btn" onClick={() => importInput.current?.click()} disabled={importing}>
-                {importing ? 'Importing...' : 'Import Excel'}
-              </button>
-              <input ref={importInput} type="file" accept=".xlsx,.xls" hidden onChange={importExcel} />
-            </>
-          )}
-          {canEdit && <button className="btn" onClick={() => { setErr(''); setForm(blank); }}>Add medicine</button>}
+          {canEdit && !hasRole('ADMIN', 'MANAGER') && <button className="btn" onClick={() => { setErr(''); setForm({ ...blank }); }}>Add medicine</button>}
           {canRequest && <button className="btn ghost" onClick={openRequest}>Request stock / medicine</button>}
         </div>
       </div>
       {err && !form && <div className="alert err">{err}</div>}
-      {isAdmin && <div className="import-help">Download the template and fill one medicine per row (up to 500). Brand name, units per pack, GST, and schedule are required. Use Purchases for supplier, batch, expiry, MRP, and stock.</div>}
-      {importResult && (
-        <div className={`alert ${importResult.rejected ? 'warn' : 'ok'}`}>
-          <b>Imported {importResult.imported}; rejected {importResult.rejected}.</b>
-          {!!importResult.errors?.length && (
-            <ul className="import-errors">{importResult.errors.map((message, index) => <li key={index}>{message}</li>)}</ul>
-          )}
-        </div>
-      )}
       <div className="scroll">
         <table className="tbl">
           <thead><tr><th>Brand</th><th>Salt / generic</th><th>Patient group</th><th>Schedule</th><th className="num">Units/pack</th><th className="num">GST %</th><th>HSN</th><th className="num">Reorder at</th><th /></tr></thead>
@@ -203,7 +189,9 @@ export default function Medicines() {
         </table>
         {!rows.length && <Empty>{patientGroup
           ? 'No medicines match this patient group. Edit a medicine to classify it, or choose All patient groups.'
-          : 'No medicines match. Add one to start tracking stock.'}</Empty>}
+          : hasRole('ADMIN', 'MANAGER')
+            ? 'No medicines match. Use Add medicine on Purchases to create one.'
+            : 'No medicines match. Add one to start tracking stock.'}</Empty>}
       </div>
       {canRequest && (
         <section className="panel" style={{ marginTop: 16 }}>
@@ -224,11 +212,12 @@ export default function Medicines() {
           {myRequests.length ? (
             <div className="scroll">
               <table className="tbl">
-                <thead><tr><th>Medicine</th><th className="num">Units</th><th>Requested by</th><th>Requested</th><th>Notes</th><th>Status</th><th>Action</th></tr></thead>
+                <thead><tr><th>Medicine</th><th className="num">Units</th><th>Patient group / age</th><th>Requested by</th><th>Requested</th><th>Notes</th><th>Status</th><th>Action</th></tr></thead>
                 <tbody>
                   {myRequests.map((item) => (
                     <tr key={item.id}>
                       <td><b>{item.medicineName}</b></td><td className="num">{item.requestedUnits}</td>
+                      <td>{stockRequestPatientRange(item)}</td>
                       <td>{item.requestedBy}</td><td>{dateTime(item.requestedAt)}</td>
                       <td>{item.notes || item.adminNote || '—'}</td>
                       <td><span className={`badge ${item.status}`}>{stockRequestStatusLabel(item.status)}</span></td>
@@ -321,11 +310,32 @@ export default function Medicines() {
               <input type="number" min="1" max="100000" required value={request.requestedUnits}
                 onChange={(e) => setRequest({ ...request, requestedUnits: e.target.value })} />
             </Field>
+            <Field label="Intended patient group (optional)">
+              <select value={request.patientGroup} onChange={(e) => setRequest({ ...request, patientGroup: e.target.value })}>
+                <option value="">Not specified</option>
+                <option value="PEDIATRIC">Pediatric</option>
+                <option value="ADULT">Adult</option>
+                <option value="BOTH">Both / any age group</option>
+              </select>
+            </Field>
+            <div className="full">
+              <Field label="Typical age range (years, optional)">
+                <div className="row stock-request-age-range">
+                  <input aria-label="Minimum age in years" type="number" min="0" max="120" step="1"
+                    placeholder="Min age" value={request.minAgeYears}
+                    onChange={(e) => setRequest({ ...request, minAgeYears: e.target.value })} />
+                  <span>to</span>
+                  <input aria-label="Maximum age in years" type="number" min="0" max="120" step="1"
+                    placeholder="Max age" value={request.maxAgeYears}
+                    onChange={(e) => setRequest({ ...request, maxAgeYears: e.target.value })} />
+                </div>
+              </Field>
+            </div>
             <Field label="Reason / notes">
               <input maxLength="500" value={request.notes} onChange={(e) => setRequest({ ...request, notes: e.target.value })} />
             </Field>
             <div className="full">
-              <small style={{ color: 'var(--muted)' }}>This sends a request to Admin; it does not add stock. Admin records the supplier invoice under Purchases when stock arrives.</small>
+              <small style={{ color: 'var(--muted)' }}>These optional details describe the intended stock range, not a specific patient. Do not enter patient names or other identifying details. This sends a request to Admin; it does not add stock. Admin records the supplier invoice under Purchases when stock arrives.</small>
             </div>
             <div className="full"><button className="btn" disabled={requesting}>{requesting ? 'Sending...' : 'Send request to Admin'}</button></div>
           </form>

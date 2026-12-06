@@ -178,7 +178,7 @@ Then open **http://localhost:5173** in your browser.
 
 ### CORS Configuration
 
-The backend includes `CorsConfig.java` that allows requests from `http://localhost:5173` (Vite dev server) and `http://localhost:3000` (production build).
+The backend allows requests from `http://localhost:5173` and `http://127.0.0.1:5173` (Vite dev server) and `http://localhost:3000` (production build).
 
 ### Configuration
 

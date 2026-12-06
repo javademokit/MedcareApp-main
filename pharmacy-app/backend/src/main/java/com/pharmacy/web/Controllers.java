@@ -28,6 +28,15 @@ public final class Controllers {
         @PostMapping("/login") public LoginResponse login(@Valid @RequestBody LoginRequest r) { return auth.login(r); }
     }
 
+    @RestController @RequestMapping("/api/v1/assistant") @RequiredArgsConstructor
+    public static class AssistantController {
+        private final LocalAssistantService assistant;
+        @PostMapping("/chat")
+        public AssistantResponse chat(@Valid @RequestBody AssistantRequest request) {
+            return new AssistantResponse(assistant.reply(request.prompt()));
+        }
+    }
+
     @RestController @RequestMapping("/api/v1/users") @RequiredArgsConstructor
     public static class UserController {
         private final UserService svc;
@@ -98,18 +107,48 @@ public final class Controllers {
         @GetMapping public List<Supplier> list() { return repo.findAll(); }
         @PostMapping @ResponseStatus(HttpStatus.CREATED) @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")
         public Supplier create(@Valid @RequestBody SupplierRequest r) {
-            Supplier s = repo.save(Supplier.builder().name(r.name()).gstin(r.gstin()).drugLicenceNo(r.drugLicenceNo())
-                    .phone(r.phone()).address(r.address()).build());
+            Supplier s = repo.save(Supplier.builder().name(r.name().trim()).gstin(r.gstin()).drugLicenceNo(r.drugLicenceNo())
+                    .email(optional(r.email())).phone(r.phone()).address(r.address()).build());
             audit.log("CREATE", "Supplier", s.getId(), s.getName());
             return s;
         }
+        @PutMapping("/{id}") @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")
+        public Supplier update(@PathVariable String id, @Valid @RequestBody SupplierRequest r) {
+            Supplier s = repo.findById(id).orElseThrow(() -> com.pharmacy.common.ApiException.notFound("Supplier not found"));
+            s.setName(r.name().trim());
+            s.setGstin(r.gstin());
+            s.setDrugLicenceNo(r.drugLicenceNo());
+            s.setEmail(optional(r.email()));
+            s.setPhone(r.phone());
+            s.setAddress(r.address());
+            s = repo.save(s);
+            audit.log("UPDATE", "Supplier", s.getId(), s.getName());
+            return s;
+        }
+
+        private static String optional(String value) { return value == null || value.isBlank() ? null : value.trim(); }
     }
 
     @RestController @RequestMapping("/api/v1/purchases") @RequiredArgsConstructor
     public static class PurchaseController {
-        private final PurchaseService svc; private final GrnRepository grns;
+        private final PurchaseService svc; private final PurchaseImportService imports; private final GrnRepository grns;
         @PostMapping("/grn") @ResponseStatus(HttpStatus.CREATED) @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")
         public Grn grn(@Valid @RequestBody GrnRequest r) { return svc.createGrn(r); }
+        @GetMapping("/import-template") @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")
+        public ResponseEntity<byte[]> importTemplate() {
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=stock-import-template.xlsx")
+                    .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                    .body(imports.stockImportTemplate());
+        }
+        @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+        @ResponseStatus(HttpStatus.CREATED) @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")
+        public Grn importStock(@RequestParam("supplierId") String supplierId,
+                              @RequestParam("supplierInvoiceNo") String supplierInvoiceNo,
+                              @RequestParam("invoiceDate") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate invoiceDate,
+                              @RequestParam("file") MultipartFile file) {
+            return imports.importStock(supplierId, supplierInvoiceNo, invoiceDate, file);
+        }
         @GetMapping @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER','AUDITOR')")
         public List<Grn> list() { return grns.findAllByOrderByCreatedAtDesc(PageRequest.of(0, 50)); }
     }
@@ -127,6 +166,20 @@ public final class Controllers {
         @GetMapping("/{id}") public Sale get(@PathVariable String id) { return svc.get(id); }
         @PostMapping("/{id}/cancel") @PreAuthorize("hasAnyRole('ADMIN','MANAGER','PHARMACIST')")
         public Sale cancel(@PathVariable String id, @Valid @RequestBody CancelRequest r) { return svc.cancel(id, r.reason()); }
+    }
+
+    @RestController @RequestMapping("/api/v1/settings/discount-limit") @RequiredArgsConstructor
+    public static class DiscountSettingsController {
+        private final DiscountSettingsService svc;
+
+        @GetMapping
+        public DiscountSettingsResponse get() { return svc.get(); }
+
+        @PutMapping @PreAuthorize("hasRole('ADMIN')")
+        public DiscountSettingsResponse update(@Valid @RequestBody DiscountSettingsUpdateRequest request,
+                                               Authentication auth) {
+            return svc.update(request.pharmacistDiscountPercent(), auth.getName());
+        }
     }
 
     @RestController @RequestMapping("/api/v1/patients") @RequiredArgsConstructor

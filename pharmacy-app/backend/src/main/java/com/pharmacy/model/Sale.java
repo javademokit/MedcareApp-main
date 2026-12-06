@@ -20,6 +20,8 @@ public class Sale {
     private String patientRegNo;
     private String customerName;
     private String customerPhone;
+    private PatientType patientType;
+    private Integer patientAge;
     private String doctorName;
     private String doctorRegNo;
     private boolean interState;

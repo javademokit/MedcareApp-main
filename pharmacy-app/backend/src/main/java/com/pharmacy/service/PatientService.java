@@ -6,11 +6,13 @@ import static org.springframework.data.mongodb.core.query.Query.query;
 import com.pharmacy.common.ApiException;
 import com.pharmacy.model.Counter;
 import com.pharmacy.model.Patient;
+import com.pharmacy.model.PatientType;
 import com.pharmacy.repo.Repos.PatientRepository;
 import com.pharmacy.web.Dto.PatientLookupResponse;
 import jakarta.annotation.PostConstruct;
 import java.time.LocalDateTime;
 import java.util.Locale;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.Sort;
@@ -35,20 +37,35 @@ public class PatientService {
 
     public PatientLookupResponse lookupByPhone(String phone) {
         return patients.findByPhone(normalizePhone(phone))
-                .map(p -> new PatientLookupResponse(true, p.getPatientRegNo(), p.getName(), p.getPhone()))
-                .orElseGet(() -> new PatientLookupResponse(false, null, null, null));
+                .map(p -> new PatientLookupResponse(true, p.getPatientRegNo(), p.getName(), p.getPhone(),
+                        p.getPatientType(), p.getPatientAge()))
+                .orElseGet(() -> new PatientLookupResponse(false, null, null, null, null, null));
     }
 
-    public Patient resolveOrRegister(String name, String phone) {
+    public Patient resolveOrRegister(String name, String phone, PatientType patientType, Integer patientAge) {
         if (phone == null || phone.isBlank()) return null;
         String normalizedPhone = normalizePhone(phone);
         Patient existing = patients.findByPhone(normalizedPhone).orElse(null);
-        if (existing != null || name == null || name.isBlank()) return existing;
+        if (existing != null) {
+            boolean changed = false;
+            if (patientType != null && existing.getPatientType() != patientType) {
+                existing.setPatientType(patientType);
+                changed = true;
+            }
+            if (patientAge != null && !Objects.equals(existing.getPatientAge(), patientAge)) {
+                existing.setPatientAge(patientAge);
+                changed = true;
+            }
+            return changed ? patients.save(existing) : existing;
+        }
+        if (name == null || name.isBlank()) return null;
 
         Patient patient = Patient.builder()
                 .patientRegNo(nextRegistrationNo())
                 .phone(normalizedPhone)
                 .name(name.trim())
+                .patientType(patientType)
+                .patientAge(patientAge)
                 .createdAt(LocalDateTime.now())
                 .createdBy(AuditService.currentUser())
                 .build();

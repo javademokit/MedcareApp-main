@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import com.pharmacy.common.ApiException;
 import com.pharmacy.model.Medicine;
+import com.pharmacy.model.PatientGroup;
 import com.pharmacy.model.StockRequest;
 import com.pharmacy.repo.Repos.MedicineRepository;
 import com.pharmacy.repo.Repos.StockRequestRepository;
@@ -41,13 +42,17 @@ class StockRequestServiceTest {
         when(requests.existsByMedicineNameIgnoreCaseAndStatusIn(eq("Crocin Advance"), anyCollection())).thenReturn(false);
         when(requests.save(any(StockRequest.class))).thenAnswer(call -> call.getArgument(0));
 
-        StockRequest result = service.create(new StockRequestCreate("m-1", "wrong label", 40, "Out of stock"), "cashier");
+        StockRequest result = service.create(new StockRequestCreate(
+                "m-1", "wrong label", 40, "Out of stock", PatientGroup.PEDIATRIC, 2, 12), "cashier");
 
         assertEquals("Crocin Advance", result.getMedicineName());
         assertEquals("m-1", result.getMedicineId());
         assertEquals(40, result.getRequestedUnits());
         assertEquals("OPEN", result.getStatus());
         assertEquals("cashier", result.getRequestedBy());
+        assertEquals(PatientGroup.PEDIATRIC, result.getPatientGroup());
+        assertEquals(2, result.getMinAgeYears());
+        assertEquals(12, result.getMaxAgeYears());
     }
 
     @Test
@@ -57,7 +62,23 @@ class StockRequestServiceTest {
         when(requests.existsByMedicineIdAndStatusIn(eq("m-1"), anyCollection())).thenReturn(true);
 
         assertThrows(ApiException.class,
-                () -> service.create(new StockRequestCreate("m-1", "Crocin Advance", 40, null), "cashier"));
+                () -> service.create(new StockRequestCreate("m-1", "Crocin Advance", 40, null, null, null, null), "cashier"));
+    }
+
+    @Test
+    void rejectsAgeRangeWithoutPatientGroup() {
+        assertThrows(ApiException.class,
+                () -> StockRequestService.validatePatientRange(null, 2, 12));
+    }
+
+    @Test
+    void rejectsInvalidAgeRangesForSelectedGroup() {
+        assertThrows(ApiException.class,
+                () -> StockRequestService.validatePatientRange(PatientGroup.PEDIATRIC, 2, 18));
+        assertThrows(ApiException.class,
+                () -> StockRequestService.validatePatientRange(PatientGroup.ADULT, 0, 40));
+        assertThrows(ApiException.class,
+                () -> StockRequestService.validatePatientRange(PatientGroup.ADULT, 50, 20));
     }
 
     @Test

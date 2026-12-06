@@ -67,10 +67,12 @@ export default function Inventory() {
         </div>
       )}
       {tab === 'low' && (
-        <table className="tbl">
-          <thead><tr><th>Medicine</th><th className="num">In stock (units)</th><th className="num">Reorder level</th></tr></thead>
-          <tbody>{low.map((r) => <tr key={r.medicineId}><td>{r.name}</td><td className="num">{r.stock}</td><td className="num">{r.reorderLevel}</td></tr>)}</tbody>
-        </table>
+        <div className="scroll">
+          <table className="tbl">
+            <thead><tr><th>Medicine</th><th className="num">In stock (units)</th><th className="num">Reorder level</th></tr></thead>
+            <tbody>{low.map((r) => <tr key={r.medicineId}><td>{r.name}</td><td className="num">{r.stock}</td><td className="num">{r.reorderLevel}</td></tr>)}</tbody>
+          </table>
+        </div>
       )}
       {tab === 'low' && !low.length && <Empty>Everything is above its reorder level.</Empty>}
     </>

@@ -1,9 +1,17 @@
 package com.pharmacy.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.pharmacy.common.ApiException;
+import com.pharmacy.model.Batch;
+import com.pharmacy.model.Medicine;
+import com.pharmacy.model.PatientType;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.authentication.TestingAuthenticationToken;
 
 class SalesServicePricingTest {
     @Test
@@ -23,5 +31,82 @@ class SalesServicePricingTest {
 
         assertEquals(new BigDecimal("2.00"), discount);
         assertEquals(new BigDecimal("21.60"), discounted);
+    }
+
+    @Test
+    void tabletPacksCanBeSplitIntoIndividualTablets() {
+        Medicine medicine = Medicine.builder().brandName("Test tablets").dosageForm("Tablet").unitsPerPack(10).build();
+
+        assertDoesNotThrow(() -> SalesService.validateSaleQuantity(medicine, 5));
+        assertEquals(15, SalesService.sellableUnitsForBatch(medicine, Batch.builder().qtyAvailable(15).build()));
+    }
+
+    @Test
+    void syrupMustBeSoldAsWholeBottlesAndPartialStockIsNotSellable() {
+        Medicine medicine = Medicine.builder().brandName("Test syrup").dosageForm("Syrup").unitsPerPack(100).build();
+        Medicine existingMisspelling = Medicine.builder().brandName("Legacy syrup")
+                .dosageForm("sysroup").unitsPerPack(100).build();
+
+        assertThrows(ApiException.class, () -> SalesService.validateSaleQuantity(medicine, 5));
+        assertThrows(ApiException.class, () -> SalesService.validateSaleQuantity(existingMisspelling, 5));
+        assertDoesNotThrow(() -> SalesService.validateSaleQuantity(medicine, 100));
+        assertEquals(100, SalesService.sellableUnitsForBatch(medicine, Batch.builder().qtyAvailable(150).build()));
+    }
+
+    @Test
+    void acceptsPatientAgeAtPediatricAndAdultBoundary() {
+        assertDoesNotThrow(() -> SalesService.validatePatientDetails(PatientType.PEDIATRIC, 17));
+        assertDoesNotThrow(() -> SalesService.validatePatientDetails(PatientType.ADULT, 18));
+    }
+
+    @Test
+    void requiresPatientTypeAndAgeTogether() {
+        assertThrows(ApiException.class, () -> SalesService.validatePatientDetails(PatientType.PEDIATRIC, null));
+        assertThrows(ApiException.class, () -> SalesService.validatePatientDetails(null, 8));
+    }
+
+    @Test
+    void rejectsAgeThatConflictsWithPatientType() {
+        assertThrows(ApiException.class, () -> SalesService.validatePatientDetails(PatientType.PEDIATRIC, 18));
+        assertThrows(ApiException.class, () -> SalesService.validatePatientDetails(PatientType.ADULT, 17));
+    }
+
+    @Test
+    void rejectsAgeOutsideSupportedRange() {
+        assertThrows(ApiException.class, () -> SalesService.validatePatientDetails(PatientType.PEDIATRIC, -1));
+        assertThrows(ApiException.class, () -> SalesService.validatePatientDetails(PatientType.ADULT, 121));
+    }
+
+    @Test
+    void appliesConfiguredDiscountCapsByRole() {
+        var cashier = new TestingAuthenticationToken("cashier", "", "ROLE_CASHIER");
+        var pharmacist = new TestingAuthenticationToken("pharmacist", "", "ROLE_PHARMACIST");
+        var manager = new TestingAuthenticationToken("manager", "", "ROLE_MANAGER");
+        var admin = new TestingAuthenticationToken("admin", "", "ROLE_ADMIN");
+
+        assertEquals(30, SalesService.discountCap(cashier, 30, 50, 50));
+        assertEquals(50, SalesService.discountCap(pharmacist, 30, 50, 50));
+        assertEquals(30, SalesService.discountCap(manager, 30, 50, 50));
+        assertEquals(50, SalesService.discountCap(admin, 30, 50, 50));
+    }
+
+    @Test
+    void interStateSaleUsesIgstWhileLocalSaleUsesCgstAndSgst() {
+        Medicine medicine = Medicine.builder().brandName("Test").unitsPerPack(1).gstPercent(new BigDecimal("18")).build();
+        Batch batch = Batch.builder().batchNo("TEST-1").expiryDate(LocalDate.of(2030, 1, 1))
+                .mrp(new BigDecimal("118.00")).build();
+
+        var local = SalesService.buildLine(medicine, batch, 1, BigDecimal.ZERO, false);
+        var interState = SalesService.buildLine(medicine, batch, 1, BigDecimal.ZERO, true);
+
+        assertEquals(new BigDecimal("9.00"), local.getCgst());
+        assertEquals(new BigDecimal("9.00"), local.getSgst());
+        assertEquals(new BigDecimal("0.00"), local.getIgst());
+        assertEquals(new BigDecimal("0.00"), interState.getCgst());
+        assertEquals(new BigDecimal("0.00"), interState.getSgst());
+        assertEquals(new BigDecimal("18.00"), interState.getIgst());
+        assertEquals(new BigDecimal("118.00"), local.getTotal());
+        assertEquals(new BigDecimal("118.00"), interState.getTotal());
+        assertEquals(local.getTotal(), interState.getTotal());
     }
 }

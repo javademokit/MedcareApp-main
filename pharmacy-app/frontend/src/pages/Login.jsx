@@ -28,8 +28,11 @@ export default function Login() {
   return (
     <div className="login">
       <form onSubmit={submit}>
+        <div className="login-brand">
+          <img src="/pharmaone-360.png" alt="" />
+          <h1>PharmaOne 360</h1>
+        </div>
         <div>
-          <h1>Pharmacy Desk</h1>
           <div style={{ color: 'var(--muted)' }}>Sign in to start billing and managing stock.</div>
         </div>
         {err && <div className="alert err">{err}</div>}

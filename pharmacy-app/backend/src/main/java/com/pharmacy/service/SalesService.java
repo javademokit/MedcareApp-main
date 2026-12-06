@@ -26,7 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class SalesService {
-    private static final Set<String> RESTRICTED = Set.of("H", "H1", "X", "NDPS");
+    static final Set<String> RESTRICTED = Set.of("H", "H1", "X", "NDPS");
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
     private final MedicineRepository medicines;
@@ -37,12 +37,47 @@ public class SalesService {
     private final MedicineService medicineService;
     private final MongoTemplate mongo;
     private final AuditService audit;
+    private final DiscountSettingsService discountSettings;
 
-    @Value("${pharmacy.max-discount-percent:10}") private int maxDiscount;
-    @Value("${pharmacy.manager-max-discount-percent:50}") private int managerMaxDiscount;
+    @Value("${pharmacy.max-discount-percent:30}") private int maxDiscount;
+    @Value("${pharmacy.admin-max-discount-percent:50}") private int adminMaxDiscount;
 
-    private static boolean has(Authentication a, String role) {
+    static boolean has(Authentication a, String role) {
         return a.getAuthorities().stream().anyMatch(g -> g.getAuthority().equals("ROLE_" + role));
+    }
+
+    static boolean supportsLooseUnitSale(String dosageForm) {
+        String form = dosageForm == null ? "" : dosageForm.toLowerCase(Locale.ROOT);
+        return form.contains("tablet") || form.contains("capsule");
+    }
+
+    static boolean isBottleForm(String dosageForm) {
+        String form = dosageForm == null ? "" : dosageForm.toLowerCase(Locale.ROOT);
+        return form.contains("syrup") || form.contains("sysroup") || form.contains("syroup")
+                || form.contains("suspension") || form.contains("solution") || form.contains("liquid")
+                || form.contains("drop") || form.contains("elixir") || form.contains("bottle");
+    }
+
+    static int sellableUnitsForBatch(Medicine medicine, Batch batch) {
+        int packSize = medicine.getUnitsPerPack();
+        int available = batch.getQtyAvailable();
+        if (supportsLooseUnitSale(medicine.getDosageForm())) return available;
+        return packSize < 1 ? 0 : available / packSize * packSize;
+    }
+
+    static void validateSaleQuantity(Medicine medicine, int quantity) {
+        int packSize = medicine.getUnitsPerPack();
+        if (packSize < 1) throw ApiException.bad(medicine.getBrandName() + ": pack size is not configured");
+        if (!supportsLooseUnitSale(medicine.getDosageForm()) && quantity % packSize != 0) {
+            String packageName = isBottleForm(medicine.getDosageForm()) ? "bottle" : "pack";
+            throw ApiException.bad(medicine.getBrandName() + " must be sold as a complete " + packageName);
+        }
+    }
+
+    static int discountCap(Authentication auth, int staffCap, int pharmacistCap, int adminCap) {
+        if (has(auth, "ADMIN")) return adminCap;
+        if (has(auth, "PHARMACIST")) return pharmacistCap;
+        return staffCap;
     }
 
     /** POS search: medicine + sellable stock + MRP and expiry of the batch that FEFO will pick first. */
@@ -52,10 +87,10 @@ public class SalesService {
         int candidateLimit = quickPicks ? 30 : 15;
         for (Medicine m : medicineService.search(q, candidateLimit, patientGroup)) {
             List<Batch> bs = sellableBatches(m.getId());
-            int stock = bs.stream().mapToInt(Batch::getQtyAvailable).sum();
+            int stock = bs.stream().mapToInt(b -> sellableUnitsForBatch(m, b)).sum();
             if (quickPicks && stock == 0) continue;
-            Batch first = bs.isEmpty() ? null : bs.get(0);
-            rows.add(new LookupRow(m.getId(), m.getBrandName(), m.getGenericName(), m.getSchedule(), m.getGstPercent(),
+            Batch first = bs.stream().filter(b -> sellableUnitsForBatch(m, b) > 0).findFirst().orElse(null);
+            rows.add(new LookupRow(m.getId(), m.getBrandName(), m.getGenericName(), m.getDosageForm(), m.getSchedule(), m.getGstPercent(),
                     m.getUnitsPerPack(), stock, first == null ? null : first.getMrp(),
                     first == null ? null : first.getExpiryDate(), m.getPatientGroup()));
             if (quickPicks && rows.size() == 6) break;
@@ -71,9 +106,12 @@ public class SalesService {
 
     @Transactional
     public Sale create(SaleRequest req, Authentication auth) {
+        validatePatientDetails(req.patientType(), req.patientAge());
         String user = auth.getName();
         boolean pharmacist = has(auth, "PHARMACIST");
-        boolean manager = has(auth, "ADMIN") || has(auth, "MANAGER");
+        int pharmacistCap = pharmacist && !has(auth, "ADMIN")
+                ? discountSettings.get().pharmacistDiscountPercent() : maxDiscount;
+        int cap = discountCap(auth, maxDiscount, pharmacistCap, adminMaxDiscount);
         User dispenser = users.findByUsername(user).orElseThrow();
         List<Sale.Line> lines = new ArrayList<>();
         List<StockMovement> movements = new ArrayList<>();
@@ -88,12 +126,11 @@ public class SalesService {
                 if (!pharmacist) throw ApiException.forbidden(m.getBrandName() + " (Schedule " + m.getSchedule()
                         + ") can only be sold by a registered pharmacist");
             }
+            validateSaleQuantity(m, it.qty());
             BigDecimal discountAmountPerPack = it.discountAmountPerPack() == null
                     ? BigDecimal.ZERO : it.discountAmountPerPack();
-            int cap = manager ? managerMaxDiscount : maxDiscount;
-
             List<Batch> bs = sellableBatches(m.getId());
-            int available = bs.stream().mapToInt(Batch::getQtyAvailable).sum();
+            int available = bs.stream().mapToInt(b -> sellableUnitsForBatch(m, b)).sum();
             if (available < it.qty())
                 throw ApiException.bad(m.getBrandName() + ": only " + available + " units in stock");
 
@@ -102,9 +139,11 @@ public class SalesService {
                 if (remaining == 0) break;
                 BigDecimal discountPercent = discountAmountPerPack.multiply(HUNDRED)
                         .divide(b.getMrp(), 6, RoundingMode.HALF_UP);
-                if (discountPercent.compareTo(BigDecimal.valueOf(cap)) > 0)
-                    throw ApiException.bad("Discount above " + cap + "% needs manager approval");
-                int take = Math.min(remaining, b.getQtyAvailable());
+                if (discountPercent.compareTo(BigDecimal.valueOf(cap)) > 0) {
+                    throw ApiException.bad("Discount cannot exceed your limit of " + cap + "%.");
+                }
+                int take = Math.min(remaining, sellableUnitsForBatch(m, b));
+                if (take == 0) continue;
                 // atomic guard against concurrent billing of the same batch
                 Batch upd = mongo.findAndModify(
                         query(where("id").is(b.getId()).and("qtyAvailable").gte(take).and("status").is("ACTIVE")),
@@ -116,9 +155,14 @@ public class SalesService {
                         .refType("SALE").at(LocalDateTime.now()).by(user).build());
             }
         }
-        Patient patient = patients.resolveOrRegister(req.customerName(), req.customerPhone());
+        Patient patient = patients.resolveOrRegister(req.customerName(), req.customerPhone(),
+                req.patientType(), req.patientAge());
         String patientName = patient == null ? req.customerName() : patient.getName();
         String patientPhone = patient == null ? req.customerPhone() : patient.getPhone();
+        PatientType patientType = patient != null && patient.getPatientType() != null
+                ? patient.getPatientType() : req.patientType();
+        Integer patientAge = patient != null && patient.getPatientAge() != null
+                ? patient.getPatientAge() : req.patientAge();
         if (needsRx && (isBlank(patientName) || isBlank(req.doctorName())))
             throw ApiException.bad("Patient name and doctor name are required for prescription medicines");
 
@@ -128,7 +172,7 @@ public class SalesService {
 
         Sale sale = sales.save(Sale.builder().invoiceNo(nextInvoiceNo()).invoiceDate(LocalDateTime.now(InventoryService.IST))
                 .patientRegNo(patient == null ? null : patient.getPatientRegNo()).customerName(patientName)
-                .customerPhone(patientPhone).doctorName(req.doctorName())
+                .customerPhone(patientPhone).patientType(patientType).patientAge(patientAge).doctorName(req.doctorName())
                 .doctorRegNo(req.doctorRegNo()).interState(req.interState()).items(lines).taxable(taxable).cgst(cgst)
                 .sgst(sgst).igst(igst).roundOff(grand.subtract(gross)).grandTotal(grand).paymentMode(req.paymentMode())
                 .status("COMPLETED").createdBy(user).pharmacistRegNo(pharmacist ? dispenser.getPharmacistRegNo() : null).build());
@@ -146,7 +190,7 @@ public class SalesService {
     }
 
     /** MRP is GST-inclusive in India: taxable = amount / (1 + rate). Selling price never exceeds MRP. */
-    Sale.Line buildLine(Medicine m, Batch b, int qty, BigDecimal discountAmountPerPack, boolean interState) {
+    static Sale.Line buildLine(Medicine m, Batch b, int qty, BigDecimal discountAmountPerPack, boolean interState) {
         BigDecimal unitPrice = b.getMrp().divide(BigDecimal.valueOf(m.getUnitsPerPack()), 6, RoundingMode.HALF_UP);
         BigDecimal gross = unitPrice.multiply(BigDecimal.valueOf(qty));
         BigDecimal discountAmount = discountAmountForUnits(discountAmountPerPack, qty, m.getUnitsPerPack());
@@ -182,6 +226,18 @@ public class SalesService {
         return l.stream().map(f).reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, RoundingMode.HALF_UP);
     }
     private static boolean isBlank(String s) { return s == null || s.isBlank(); }
+
+    static void validatePatientDetails(PatientType patientType, Integer patientAge) {
+        if ((patientType == null) != (patientAge == null))
+            throw ApiException.bad("Enter both patient type and age, or leave both blank");
+        if (patientAge == null) return;
+        if (patientAge < 0 || patientAge > 120)
+            throw ApiException.bad("Patient age must be between 0 and 120 years");
+        if (patientType == PatientType.PEDIATRIC && patientAge >= 18)
+            throw ApiException.bad("Pediatric patient age must be under 18 years");
+        if (patientType == PatientType.ADULT && patientAge < 18)
+            throw ApiException.bad("Adult patient age must be 18 years or older");
+    }
 
     private String nextInvoiceNo() {
         LocalDate d = LocalDate.now(InventoryService.IST);

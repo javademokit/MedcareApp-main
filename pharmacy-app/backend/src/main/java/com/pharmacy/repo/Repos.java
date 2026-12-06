@@ -37,6 +37,7 @@ public final class Repos {
         boolean existsByMedicineIdAndStatusIn(String medicineId, Collection<String> statuses);
         boolean existsByMedicineNameIgnoreCaseAndStatusIn(String medicineName, Collection<String> statuses);
     }
+    public interface PharmacySettingsRepository extends MongoRepository<PharmacySettings, String> {}
     public interface RegisterRepository extends MongoRepository<RegisterEntry, String> {
         List<RegisterEntry> findByRegisterAndAtBetweenOrderByAtAsc(String register, LocalDateTime from, LocalDateTime to);
     }

@@ -18,6 +18,9 @@ public class Grn {
     @Id private String id;
     private String supplierId;
     private String supplierName;
+    private String supplierGstin;
+    private String supplierDrugLicenceNo;
+    private String supplierEmail;
     private String supplierInvoiceNo;
     private LocalDate invoiceDate;
     private List<Item> items;

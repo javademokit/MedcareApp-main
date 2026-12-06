@@ -13,7 +13,7 @@ export default function Layout() {
     <div className="shell">
       <nav className="side no-print">
         <div className="brand">
-          Pharmacy Desk
+          PharmaOne 360
           <small>Dispensing and stock</small>
         </div>
         {link('/', 'Dashboard')}
@@ -23,6 +23,8 @@ export default function Layout() {
         {link('/inventory', 'Stock and expiry')}
         {link('/purchases', 'Purchases', hasRole('ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'))}
         {link('/registers', 'Registers', hasRole('ADMIN', 'MANAGER', 'PHARMACIST', 'AUDITOR'))}
+        {link('/assistant', 'Local AI assistant')}
+        {link('/discount-settings', 'Discount limits', hasRole('ADMIN'))}
         {link('/users', 'User accounts', hasRole('ADMIN'))}
         <div className="who">
           {user.fullName}

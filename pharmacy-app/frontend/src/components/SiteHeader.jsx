@@ -25,8 +25,9 @@ export default function SiteHeader() {
   return (
     <header className="site-header">
       <div className="site-header-inner">
-        <Link className="site-brand" to="/" aria-label="Medora Pharmacy AI home">
-          <img src="/medora_pharmacy_ai.svg" alt="Medora Pharmacy AI" />
+        <Link className="site-brand" to="/" aria-label="PharmaOne 360 home">
+          <img src="/pharmaone-360.png" alt="" />
+          <span>PharmaOne 360</span>
         </Link>
         <div className="site-header-status">
           <span className="site-care-status">

@@ -13,6 +13,8 @@ public class Patient {
     @Indexed(unique = true) private String patientRegNo;
     @Indexed(unique = true) private String phone;
     private String name;
+    private PatientType patientType;
+    private Integer patientAge;
     private LocalDateTime createdAt;
     private String createdBy;
 }

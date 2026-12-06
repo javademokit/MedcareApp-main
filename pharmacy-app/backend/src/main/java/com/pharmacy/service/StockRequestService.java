@@ -2,6 +2,7 @@ package com.pharmacy.service;
 
 import com.pharmacy.common.ApiException;
 import com.pharmacy.model.Medicine;
+import com.pharmacy.model.PatientGroup;
 import com.pharmacy.model.StockRequest;
 import com.pharmacy.repo.Repos.MedicineRepository;
 import com.pharmacy.repo.Repos.StockRequestRepository;
@@ -22,6 +23,7 @@ public class StockRequestService {
     private final AuditService audit;
 
     public StockRequest create(StockRequestCreate body, String username) {
+        validatePatientRange(body.patientGroup(), body.minAgeYears(), body.maxAgeYears());
         String medicineName = body.medicineName().trim();
         String medicineId = body.medicineId();
         if (medicineId != null && !medicineId.isBlank()) {
@@ -38,11 +40,26 @@ public class StockRequestService {
 
         LocalDateTime now = LocalDateTime.now(InventoryService.IST);
         StockRequest request = requests.save(StockRequest.builder().medicineId(medicineId).medicineName(medicineName)
-                .requestedUnits(body.requestedUnits()).notes(body.notes()).status("OPEN").requestedBy(username)
+                .requestedUnits(body.requestedUnits()).patientGroup(body.patientGroup())
+                .minAgeYears(body.minAgeYears()).maxAgeYears(body.maxAgeYears())
+                .notes(body.notes()).status("OPEN").requestedBy(username)
                 .requestedAt(now).updatedBy(username).updatedAt(now).build());
         audit.log("STOCK_REQUEST", "StockRequest", request.getId(),
                 medicineName + ": " + body.requestedUnits() + " units");
         return request;
+    }
+
+    static void validatePatientRange(PatientGroup patientGroup, Integer minAgeYears, Integer maxAgeYears) {
+        if ((minAgeYears != null || maxAgeYears != null) && patientGroup == null)
+            throw ApiException.bad("Choose a patient group when specifying an age range");
+        if (minAgeYears != null && maxAgeYears != null && minAgeYears > maxAgeYears)
+            throw ApiException.bad("Minimum age cannot be greater than maximum age");
+        if (patientGroup == PatientGroup.PEDIATRIC && (minAgeYears != null && minAgeYears >= 18
+                || maxAgeYears != null && maxAgeYears >= 18))
+            throw ApiException.bad("Pediatric age range must be under 18 years");
+        if (patientGroup == PatientGroup.ADULT && (minAgeYears != null && minAgeYears < 18
+                || maxAgeYears != null && maxAgeYears < 18))
+            throw ApiException.bad("Adult age range must be 18 years or older");
     }
 
     public List<StockRequest> mine(String username) {

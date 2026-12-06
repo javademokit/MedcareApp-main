@@ -4,8 +4,9 @@ export default function SiteFooter() {
       <div className="site-footer-content">
         <div className="site-footer-main">
           <div className="site-footer-brand">
-            <img src="/medora_pharmacy_ai.svg" alt="Medora Pharmacy AI" />
-            <p>&copy; {new Date().getFullYear()} Medora AI Health Care. All rights reserved.</p>
+            <img src="/pharmaone-360.png" alt="" />
+            <strong className="site-footer-brand-name">PharmaOne 360</strong>
+            <p>&copy; {new Date().getFullYear()} PharmaOne 360. All rights reserved.</p>
           </div>
           <address className="site-footer-contact" aria-label="Hospital contact details">
             <div className="site-footer-contact-item">

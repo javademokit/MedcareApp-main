@@ -2,10 +2,12 @@ package com.pharmacy.web;
 
 import com.pharmacy.model.DoseType;
 import com.pharmacy.model.PatientGroup;
+import com.pharmacy.model.PatientType;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 public final class Dto {
@@ -13,6 +15,8 @@ public final class Dto {
 
     public record LoginRequest(@NotBlank String username, @NotBlank String password) {}
     public record LoginResponse(String token, String username, String fullName, List<String> roles) {}
+    public record AssistantRequest(@NotBlank @Size(max = 2000) String prompt) {}
+    public record AssistantResponse(String reply) {}
     public record UserCreateRequest(
             @NotBlank @Size(min = 3, max = 50) @Pattern(regexp = "[A-Za-z0-9._-]+") String username,
             @NotBlank @Size(min = 8, max = 100) String password,
@@ -33,7 +37,8 @@ public final class Dto {
                                     Integer timesPerDay) {}
     public record MedicineImportResponse(int imported, int rejected, List<String> errors) {}
 
-    public record SupplierRequest(@NotBlank String name, String gstin, String drugLicenceNo, String phone, String address) {}
+    public record SupplierRequest(@NotBlank String name, String gstin, String drugLicenceNo,
+                                 @Email @Size(max = 254) String email, String phone, String address) {}
 
     public record GrnItemReq(@NotBlank String medicineId, @NotBlank String batchNo, LocalDate mfgDate,
                              @NotNull LocalDate expiryDate, @Min(1) int packs, @Min(0) int freePacks,
@@ -43,21 +48,29 @@ public final class Dto {
 
     public record SaleItemReq(@NotBlank String medicineId, @Min(1) int qty,
                               @DecimalMin("0.0") BigDecimal discountAmountPerPack) {}
-    public record SaleRequest(String customerName, String customerPhone, String doctorName, String doctorRegNo,
+    public record SaleRequest(String customerName, String customerPhone, PatientType patientType,
+                              @Min(0) @Max(120) Integer patientAge, String doctorName, String doctorRegNo,
                               boolean interState, @NotBlank String paymentMode,
                               @NotEmpty @Valid List<SaleItemReq> items) {}
-    public record PatientLookupResponse(boolean registered, String patientRegNo, String name, String phone) {}
+    public record DiscountSettingsUpdateRequest(@Min(0) @Max(100) int pharmacistDiscountPercent) {}
+    public record DiscountSettingsResponse(int pharmacistDiscountPercent, int staffDiscountPercent,
+                                           int adminDiscountPercent, String updatedBy,
+                                           LocalDateTime updatedAt) {}
+    public record PatientLookupResponse(boolean registered, String patientRegNo, String name, String phone,
+                                        PatientType patientType, Integer patientAge) {}
     public record CancelRequest(@NotBlank String reason) {}
 
     public record AdjustRequest(@NotBlank String batchId, int qtyDelta, @NotBlank String reason) {}
     public record StatusRequest(@NotBlank String status) {}
     public record StockRequestCreate(String medicineId, @NotBlank @Size(max = 150) String medicineName,
-                                     @Min(1) @Max(100000) int requestedUnits, @Size(max = 500) String notes) {}
+                                     @Min(1) @Max(100000) int requestedUnits, @Size(max = 500) String notes,
+                                     PatientGroup patientGroup, @Min(0) @Max(120) Integer minAgeYears,
+                                     @Min(0) @Max(120) Integer maxAgeYears) {}
     public record StockRequestUpdate(@NotBlank @Pattern(regexp = "ORDERED|FULFILLED|REJECTED") String status,
                                      @Size(max = 500) String adminNote) {}
 
     // ---- responses ----
-    public record LookupRow(String medicineId, String brandName, String genericName, String schedule,
+    public record LookupRow(String medicineId, String brandName, String genericName, String dosageForm, String schedule,
                             BigDecimal gstPercent, int unitsPerPack, int stock, BigDecimal mrp,
                             LocalDate nearestExpiry, PatientGroup patientGroup) {}
     public record BatchView(String id, String medicineId, String medicineName, String batchNo, LocalDate mfgDate,

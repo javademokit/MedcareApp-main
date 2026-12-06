@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import api, { errMsg } from '../api';
 import { useAuth } from '../auth';
-import { dateTime, money, stockRequestStatusLabel } from '../fmt';
+import { dateTime, money, stockRequestPatientRange, stockRequestStatusLabel } from '../fmt';
 import { Empty, ExpiryChip } from '../components/ui';
 
 const PAYMENT_LABELS = { CASH: 'Cash', UPI: 'UPI', CARD: 'Card', CREDIT: 'Customer credit', OTHER: 'Other' };
 const billLabel = (count) => `${count} ${count === 1 ? 'bill' : 'bills'}`;
-
 export default function Dashboard() {
   const { hasRole } = useAuth();
   const isAdmin = hasRole('ADMIN', 'MANAGER');
@@ -16,6 +15,7 @@ export default function Dashboard() {
   const [requestErr, setRequestErr] = useState('');
   const [requestBusy, setRequestBusy] = useState('');
   const [refreshingRequests, setRefreshingRequests] = useState(false);
+
   const loadStockRequests = useCallback(async () => {
     try {
       const { data } = await api.get('/stock-requests/admin');
@@ -164,11 +164,12 @@ export default function Dashboard() {
           {stockRequests.length ? (
             <div className="scroll">
               <table className="tbl">
-                <thead><tr><th>Medicine</th><th className="num">Units</th><th>Requested by</th><th>Requested</th><th>Notes</th><th>Status</th><th>Action</th></tr></thead>
+                <thead><tr><th>Medicine</th><th className="num">Units</th><th>Patient group / age</th><th>Requested by</th><th>Requested</th><th>Notes</th><th>Status</th><th>Action</th></tr></thead>
                 <tbody>
                   {stockRequests.map((item) => (
                     <tr key={item.id}>
                       <td><b>{item.medicineName}</b></td><td className="num">{item.requestedUnits}</td>
+                      <td>{stockRequestPatientRange(item)}</td>
                       <td>{item.requestedBy}</td><td>{dateTime(item.requestedAt)}</td>
                       <td>{item.notes || item.adminNote || '—'}</td>
                       <td><span className={`badge ${item.status}`}>{stockRequestStatusLabel(item.status)}</span></td>

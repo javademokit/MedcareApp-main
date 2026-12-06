@@ -69,6 +69,7 @@ public class PurchaseService {
                     .rate(it.rate()).mrp(it.mrp()).build());
         }
         Grn g = grns.save(Grn.builder().supplierId(s.getId()).supplierName(s.getName())
+                .supplierGstin(s.getGstin()).supplierDrugLicenceNo(s.getDrugLicenceNo()).supplierEmail(s.getEmail())
                 .supplierInvoiceNo(r.supplierInvoiceNo().trim()).invoiceDate(r.invoiceDate()).items(items)
                 .total(total.setScale(2, java.math.RoundingMode.HALF_UP)).createdAt(LocalDateTime.now()).createdBy(user).build());
         audit.log("GRN", "Grn", g.getId(), s.getName() + " / " + g.getSupplierInvoiceNo());

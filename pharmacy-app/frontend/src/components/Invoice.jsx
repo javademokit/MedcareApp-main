@@ -4,11 +4,13 @@ import { Modal } from './ui';
 
 export default function Invoice({ sale, onClose }) {
   const words = (s) => s; // keep simple; add number-to-words if needed for your invoice format
+  const discountLabel = (line) =>
+    `${money(line.discountAmount ?? 0)} (${(Number(line.discountPercent) || 0).toFixed(2)}%)`;
   return (
     <Modal title={`Invoice ${sale.invoiceNo}`} onClose={onClose} wide>
       <div className="invoice invoice-print">
         <div className="invoice-header">
-          <img className="invoice-logo" src="/medora_pharmacy_ai.svg" alt="Medora Pharmacy AI" />
+          <img className="invoice-logo" src="/pharmaone-360.png" alt="PharmaOne 360" />
           <div>
             <h3>{STORE.name}</h3>
             <div>{STORE.address} | {STORE.phone}</div>
@@ -29,6 +31,8 @@ export default function Invoice({ sale, onClose }) {
               <br />Registration no.: {sale.patientRegNo || '—'}
               <br />Name: {sale.customerName || 'Walk-in'}
               <br />Mobile: {sale.customerPhone || '—'}
+              <br />Patient type: {sale.patientType === 'PEDIATRIC' ? 'Pediatric' : sale.patientType === 'ADULT' ? 'Adult' : '—'}
+              <br />Age: {sale.patientAge == null ? '—' : `${sale.patientAge} years`}
             </div>
             <div>
               <b>Doctor details</b>
@@ -40,14 +44,14 @@ export default function Invoice({ sale, onClose }) {
         <div className="scroll invoice-table-scroll">
           <table>
             <thead>
-              <tr><th>Item</th><th>Batch</th><th>Exp</th><th>HSN</th><th className="r">MRP/pack</th><th className="r">Qty (units)</th><th className="r">Discount</th><th className="r">GST%</th><th className="r">Amount</th></tr>
+              <tr><th>Item</th><th>Batch</th><th>Exp</th><th>HSN</th><th className="r">MRP/pack</th><th className="r">Qty (units)</th><th className="r">Discount amount (%)</th><th className="r">GST%</th><th className="r">Total amount</th></tr>
             </thead>
             <tbody>
               {sale.items.map((l, i) => (
                 <tr key={i}>
                   <td>{l.name}</td><td>{l.batchNo}</td><td>{date(l.expiryDate)}</td><td>{l.hsn}</td>
                   <td className="r">{Number(l.mrp).toFixed(2)}</td><td className="r">{l.qty}</td>
-                  <td className="r">{l.discountAmount == null ? `${Number(l.discountPercent) || 0}%` : money(l.discountAmount)}</td>
+                  <td className="r">{discountLabel(l)}</td>
                   <td className="r">{Number(l.gstPercent)}</td>
                   <td className="r">{Number(l.total).toFixed(2)}</td>
                 </tr>
@@ -60,7 +64,7 @@ export default function Invoice({ sale, onClose }) {
           {sale.interState ? <> | IGST {money(sale.igst)}</> : <> | CGST {money(sale.cgst)} | SGST {money(sale.sgst)}</>}
           {' '}| Round off {money(sale.roundOff)}
           <br />
-          <b style={{ fontSize: 16 }}>Total {money(sale.grandTotal)}</b> ({words(sale.paymentMode)})
+          <b style={{ fontSize: 16 }}>Total amount {money(sale.grandTotal)}</b> ({words(sale.paymentMode)})
         </div>
         <div className="sig">
           <div>

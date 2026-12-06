@@ -15,6 +15,9 @@ public class StockRequest {
     private String medicineId;
     private String medicineName;
     private int requestedUnits;
+    private PatientGroup patientGroup;
+    private Integer minAgeYears;
+    private Integer maxAgeYears;
     private String notes;
     private String status;
     private String requestedBy;

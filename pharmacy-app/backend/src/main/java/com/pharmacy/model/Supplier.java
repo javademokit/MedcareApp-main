@@ -11,6 +11,7 @@ public class Supplier {
     private String name;
     private String gstin;
     private String drugLicenceNo;
+    private String email;
     private String phone;
     private String address;
 }
