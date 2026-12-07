@@ -13,6 +13,9 @@ export default function Medicines() {
   const navigate = useNavigate();
   const canEdit = hasRole('ADMIN', 'MANAGER', 'PHARMACIST');
   const [rows, setRows] = useState([]);
+  const [catalogImporting, setCatalogImporting] = useState(false);
+  const [catalogError, setCatalogError] = useState('');
+  const [catalogResult, setCatalogResult] = useState(null);
   const [q, setQ] = useState('');
   const [patientGroup, setPatientGroup] = useState('');
   const [form, setForm] = useState(null);
@@ -28,6 +31,7 @@ export default function Medicines() {
   const [refreshingRequests, setRefreshingRequests] = useState(false);
   const [requesting, setRequesting] = useState(false);
   const medicineListSeq = useRef(0);
+  const catalogImportInput = useRef(null);
   const canRequest = hasRole('ADMIN', 'MANAGER', 'PHARMACIST', 'CASHIER', 'STOREKEEPER');
 
   useEffect(() => {
@@ -41,6 +45,41 @@ export default function Medicines() {
     const sequence = ++medicineListSeq.current;
     return api.get('/medicines', { params: { q, patientGroup: patientGroup || undefined } })
       .then((r) => { if (sequence === medicineListSeq.current) setRows(r.data); });
+  };
+  const downloadMedicineTemplate = async () => {
+    setCatalogError('');
+    try {
+      const { data } = await api.get('/medicines/import-template', { responseType: 'blob' });
+      const url = URL.createObjectURL(data);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'medicine-import-template.xlsx';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      setCatalogError(errMsg(error));
+    }
+  };
+  const importMedicineExcel = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setCatalogError('');
+    setCatalogResult(null);
+    setCatalogImporting(true);
+    const formData = new FormData();
+    formData.append('file', file);
+    try {
+      const { data } = await api.post('/medicines/import', formData);
+      setCatalogResult(data);
+      await load();
+    } catch (error) {
+      setCatalogError(errMsg(error));
+    } finally {
+      setCatalogImporting(false);
+    }
   };
   useEffect(() => {
     const t = setTimeout(load, 250);
@@ -168,10 +207,20 @@ export default function Medicines() {
           <select aria-label="Filter by patient group" value={patientGroup} onChange={(e) => setPatientGroup(e.target.value)}>
             <option value="">All patient groups</option><option value="PEDIATRIC">Pediatric</option><option value="ADULT">Adult</option>
           </select>
-          {canEdit && !hasRole('ADMIN', 'MANAGER') && <button className="btn" onClick={() => { setErr(''); setForm({ ...blank }); }}>Add medicine</button>}
+          {canEdit && <button className="btn" onClick={() => { setErr(''); setForm({ ...blank }); }}>Add medicine</button>}
+          {hasRole('ADMIN') && <>
+            <button className="btn ghost" onClick={downloadMedicineTemplate}>Download medicine template</button>
+            <button className="btn ghost" disabled={catalogImporting} onClick={() => catalogImportInput.current?.click()}>{catalogImporting ? 'Importing...' : 'Import medicines'}</button>
+            <input ref={catalogImportInput} type="file" accept=".xlsx" hidden onChange={importMedicineExcel} />
+          </>}
           {canRequest && <button className="btn ghost" onClick={openRequest}>Request stock / medicine</button>}
         </div>
       </div>
+      {catalogError && <div className="alert err" role="alert">{catalogError}</div>}
+      {catalogResult && <div className={`alert ${catalogResult.rejected ? 'warn' : 'ok'}`} role="status">
+        <b>Imported {catalogResult.imported}; rejected {catalogResult.rejected}.</b>
+        {!!catalogResult.errors?.length && <ul className="import-errors">{catalogResult.errors.map((message, index) => <li key={index}>{message}</li>)}</ul>}
+      </div>}
       {err && !form && <div className="alert err">{err}</div>}
       <div className="scroll">
         <table className="tbl">
@@ -190,7 +239,7 @@ export default function Medicines() {
         {!rows.length && <Empty>{patientGroup
           ? 'No medicines match this patient group. Edit a medicine to classify it, or choose All patient groups.'
           : hasRole('ADMIN', 'MANAGER')
-            ? 'No medicines match. Use Add medicine on Purchases to create one.'
+            ? 'No medicines match. Add a medicine or import the catalogue using the actions above.'
             : 'No medicines match. Add one to start tracking stock.'}</Empty>}
       </div>
       {canRequest && (

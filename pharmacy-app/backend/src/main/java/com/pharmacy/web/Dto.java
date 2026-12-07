@@ -1,8 +1,10 @@
 package com.pharmacy.web;
 
 import com.pharmacy.model.DoseType;
+import com.pharmacy.model.Grn;
 import com.pharmacy.model.PatientGroup;
 import com.pharmacy.model.PatientType;
+import com.pharmacy.model.SupplierPayment;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
@@ -31,6 +33,12 @@ public final class Dto {
             @Min(1) int unitsPerPack, String hsnCode, @NotNull BigDecimal gstPercent,
             @NotBlank String schedule, String storage, @Min(0) int reorderLevel, String barcode,
             PatientGroup patientGroup, @Valid List<DosingRuleRequest> dosingRules) {}
+    public record StockImportPreview(int totalRows, String quantityUnit,
+                                     List<UnmatchedStockMedicine> unmatchedMedicines) {}
+    public record UnmatchedStockMedicine(String name, List<Integer> rowNumbers,
+                                         BigDecimal suggestedGstPercent, Integer suggestedUnitsPerPack) {}
+    public record StockImportMedicineResolution(String sourceName, String medicineId,
+                                                MedicineRequest createMedicine) {}
     public record DosingRuleRequest(PatientGroup group, Integer minAgeMonths, Integer maxAgeMonths,
                                     Double minWeightKg, Double maxWeightKg, DoseType doseType,
                                     Double doseMgPerKg, Double fixedDoseMg, Double maxDailyDoseMg,
@@ -38,13 +46,53 @@ public final class Dto {
     public record MedicineImportResponse(int imported, int rejected, List<String> errors) {}
 
     public record SupplierRequest(@NotBlank String name, String gstin, String drugLicenceNo,
-                                 @Email @Size(max = 254) String email, String phone, String address) {}
+                                 @Email @Size(max = 254) String email, String phone, String address,
+                                 boolean allowDuplicate) {}
 
     public record GrnItemReq(@NotBlank String medicineId, @NotBlank String batchNo, LocalDate mfgDate,
-                             @NotNull LocalDate expiryDate, @Min(1) int packs, @Min(0) int freePacks,
-                             @NotNull @DecimalMin("0.0") BigDecimal rate, @NotNull @DecimalMin("0.0") BigDecimal mrp) {}
+                             @NotNull LocalDate expiryDate, @Min(1) Integer packs, @Min(0) Integer freePacks,
+                             @NotNull @DecimalMin("0.0") BigDecimal rate, @NotNull @DecimalMin("0.0") BigDecimal mrp,
+                             @DecimalMin("0.0") @DecimalMax("100.0") BigDecimal discountPercent,
+                             @Min(1) Integer qty, @Min(0) Integer freeQty,
+                             @DecimalMin("0.0") @DecimalMax("100.0") BigDecimal gstPercent) {
+        public GrnItemReq(String medicineId, String batchNo, LocalDate mfgDate, LocalDate expiryDate,
+                          int packs, int freePacks, BigDecimal rate, BigDecimal mrp) {
+            this(medicineId, batchNo, mfgDate, expiryDate, packs, freePacks, rate, mrp, null, null, null, null);
+        }
+        public GrnItemReq(String medicineId, String batchNo, LocalDate mfgDate, LocalDate expiryDate,
+                          int packs, int freePacks, BigDecimal rate, BigDecimal mrp, BigDecimal discountPercent) {
+            this(medicineId, batchNo, mfgDate, expiryDate, packs, freePacks, rate, mrp, discountPercent, null, null, null);
+        }
+    }
     public record GrnRequest(@NotBlank String supplierId, @NotBlank String supplierInvoiceNo,
-                             @NotNull LocalDate invoiceDate, @NotEmpty @Valid List<GrnItemReq> items) {}
+                             @NotNull LocalDate invoiceDate, @NotEmpty @Valid List<GrnItemReq> items,
+                             LocalDate dueDate) {
+        public GrnRequest(String supplierId, String supplierInvoiceNo, LocalDate invoiceDate, List<GrnItemReq> items) {
+            this(supplierId, supplierInvoiceNo, invoiceDate, items, null);
+        }
+    }
+    public record PurchaseDetail(Grn purchase, List<SupplierPayment> payments) {}
+    public record PurchaseFilters(LocalDate from, LocalDate to, String supplierId, String paymentStatus,
+                                  String source, String q, int page, int pageSize, String sort, String direction) {}
+    public record PurchasePage(List<Grn> purchases, int page, int pageSize, long total,
+                               BigDecimal netTotal, BigDecimal paidTotal, BigDecimal balanceTotal) {}
+    public record SupplierPaymentRequest(@NotNull @DecimalMin(value = "0.01") BigDecimal amount,
+                                         @NotNull LocalDate paymentDate,
+                                         @NotBlank @Pattern(regexp = "CASH|UPI|BANK_TRANSFER|CHEQUE|OTHER") String mode,
+                                         @Size(max = 100) String referenceNo, @Size(max = 500) String notes) {}
+    public record PurchaseVoidRequest(@NotBlank @Size(min = 3, max = 500) String reason) {}
+    public record PurchaseDailyReport(LocalDate date, long invoices, long items, BigDecimal taxable,
+                                      BigDecimal gst, BigDecimal net) {}
+    public record PurchaseMonthlyReport(String month, long invoices, BigDecimal net) {}
+    public record PurchaseVendorReport(String supplierId, String supplierName, String gstin, long invoices,
+                                       BigDecimal purchased, BigDecimal paid, BigDecimal outstanding,
+                                       BigDecimal overdue, LocalDate lastPurchaseDate, BigDecimal sharePercent) {}
+    public record SupplierRevenueReport(String period, String supplierId, String supplierName,
+                                       long purchaseInvoices, BigDecimal purchased, BigDecimal paid,
+                                       BigDecimal purchaseOutstanding, long salesBills, long unitsSold,
+                                       BigDecimal salesRevenue, BigDecimal salesLessPurchases) {}
+    public record PurchaseReportTotals(BigDecimal today, BigDecimal month, BigDecimal outstanding,
+                                       long overdueInvoices) {}
 
     public record SaleItemReq(@NotBlank String medicineId, @Min(1) int qty,
                               @DecimalMin("0.0") BigDecimal discountAmountPerPack) {}
@@ -81,5 +129,6 @@ public final class Dto {
     public record PaymentModeReport(String paymentMode, BigDecimal sales, int bills) {}
     public record DashboardResponse(BigDecimal todaySales, int todayBills, long expiringSoon, long expired,
                                     List<LowStockRow> lowStock, List<DailySalesReport> salesTrend,
-                                    List<PaymentModeReport> paymentBreakdown) {}
+                                    List<PaymentModeReport> paymentBreakdown,
+                                    PurchaseReportTotals purchaseTotals) {}
 }

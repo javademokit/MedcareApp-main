@@ -6,6 +6,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import lombok.*;
 import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.index.CompoundIndex;
 import org.springframework.data.mongodb.core.mapping.Document;
 import org.springframework.data.mongodb.core.mapping.Field;
@@ -22,9 +23,25 @@ public class Grn {
     private String supplierDrugLicenceNo;
     private String supplierEmail;
     private String supplierInvoiceNo;
+    @Indexed
     private LocalDate invoiceDate;
+    private LocalDate receivedDate;
+    private LocalDate dueDate;
     private List<Item> items;
+    @Field(targetType = FieldType.DECIMAL128) private BigDecimal subtotal;
+    @Field(targetType = FieldType.DECIMAL128) private BigDecimal discountAmount;
+    @Field(targetType = FieldType.DECIMAL128) private BigDecimal cgstAmount;
+    @Field(targetType = FieldType.DECIMAL128) private BigDecimal sgstAmount;
+    @Field(targetType = FieldType.DECIMAL128) private BigDecimal igstAmount;
+    @Field(targetType = FieldType.DECIMAL128) private BigDecimal roundOff;
     @Field(targetType = FieldType.DECIMAL128) private BigDecimal total;
+    @Field(targetType = FieldType.DECIMAL128) private BigDecimal amountPaid;
+    private String paymentStatus;
+    private String source;
+    private String status;
+    private String voidReason;
+    private String voidedBy;
+    private LocalDateTime voidedAt;
     private LocalDateTime createdAt;
     private String createdBy;
 
@@ -39,5 +56,13 @@ public class Grn {
         private int freePacks;
         @Field(targetType = FieldType.DECIMAL128) private BigDecimal rate;
         @Field(targetType = FieldType.DECIMAL128) private BigDecimal mrp;
+        private int qty;
+        private int freeQty;
+        @Field(targetType = FieldType.DECIMAL128) private BigDecimal purchaseRate;
+        @Field(targetType = FieldType.DECIMAL128) private BigDecimal gstPercent;
+        @Field(targetType = FieldType.DECIMAL128) private BigDecimal discountPercent;
+        @Field(targetType = FieldType.DECIMAL128) private BigDecimal lineTaxableAmount;
+        @Field(targetType = FieldType.DECIMAL128) private BigDecimal lineTaxAmount;
+        @Field(targetType = FieldType.DECIMAL128) private BigDecimal lineTotal;
     }
 }

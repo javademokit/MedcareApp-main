@@ -102,7 +102,33 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; colo
 .supplier-info > div { display: grid; min-width: 0; gap: 3px; }
 .supplier-info small { color: var(--muted); font-size: 11px; }
 .supplier-info span { overflow-wrap: anywhere; font-size: 13px; }
+.supplier-filter { margin: 8px 0 12px; }
+.supplier-filter .f { max-width: 360px; }
+.badge.invalid { color: var(--red); background: var(--red-bg); }
 .purchase-invoice-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.import-resolution-panel { display: grid; gap: 12px; }
+.import-resolution-panel > .alert { margin-bottom: 0; }
+.import-medicine-resolution { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, .7fr); gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius); }
+.import-medicine-title { display: grid; align-content: center; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.import-medicine-title small { color: var(--muted); }
+.import-medicine-resolution > .f:last-child, .import-new-medicine { grid-column: 1 / -1; }
+.import-new-medicine { width: 100%; }
+.purchase-filters { align-items: end; margin: 14px 0; }
+.purchase-filters .f { min-width: 130px; flex: 1; }
+.pagination { justify-content: flex-end; padding-top: 12px; }
+.pagination > span { margin-right: auto; color: var(--muted); }
+.pagination .f { width: 82px; }
+.purchase-detail-summary { margin: 12px 0; }
+.purchase-detail-summary p { margin: 6px 0; }
+.report-footnote { margin: 10px 0 0; color: var(--muted); font-size: 12px; }
+.purchase-total-preview { justify-content: flex-end; gap: 16px; padding: 8px 0; color: var(--muted); }
+.purchase-total-preview b { color: var(--text); }
+.purchase-reports { margin-top: 24px; }
+.more-actions { position: relative; }
+.more-actions summary { list-style: none; }
+.more-actions summary::-webkit-details-marker { display: none; }
+.more-actions-menu { position: absolute; z-index: 5; right: 0; top: calc(100% + 4px); display: grid; min-width: 190px; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: 0 8px 22px rgba(20, 59, 42, .12); }
+.more-actions-menu .link { text-align: left; white-space: nowrap; }
 .stock-request-age-range { flex-wrap: nowrap; }
 .stock-request-age-range input { min-width: 0; flex: 1; }
 .local-assistant { display: grid; gap: 16px; max-width: 900px; }
@@ -210,6 +236,8 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; colo
   .pos, .grid2 { grid-template-columns: minmax(0, 1fr); }
   .ledger { grid-template-columns: 1fr 1fr; }
   .form { grid-template-columns: 1fr; }
+  .import-medicine-resolution { grid-template-columns: 1fr; }
+  .import-medicine-resolution > .f:last-child, .import-new-medicine { grid-column: auto; }
   .purchase-invoice-fields { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 600px) {

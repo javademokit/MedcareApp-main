@@ -1,0 +1,32 @@
+package com.pharmacy.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
+import com.pharmacy.web.Dto.SupplierRequest;
+import org.junit.jupiter.api.Test;
+
+class SupplierValidationTest {
+    @Test
+    void normalizesIndianPhoneAndSupplierIdentifiers() {
+        assertEquals("8095042235", SupplierValidation.normalizePhone("080950 42235"));
+        assertEquals("8095042235", SupplierValidation.normalizePhone("+91 80950-42235"));
+        assertEquals("8095042235", SupplierValidation.normalizePhone("8095042235"));
+        assertEquals("29ABCDE1234F1Z5", SupplierValidation.normalizeGstin(" 29abcde1234f1z5 "));
+    }
+
+    @Test
+    void acceptsValidSupplierAndRejectsMalformedGstinAndPhone() {
+        SupplierRequest valid = new SupplierRequest("Example Distributor", "29ABCDE1234F1Z5",
+                "KA-WS-0001", null, "+91 80950 42235", "Bengaluru", false);
+        assertNull(SupplierValidation.validate(valid));
+
+        SupplierRequest badGstin = new SupplierRequest("Example Distributor", "234566",
+                "KA-WS-0001", null, "8095042235", "Bengaluru", false);
+        assertEquals("GSTIN must be 15 characters, e.g. 29ABCDE1234F1Z5.", SupplierValidation.validate(badGstin));
+
+        SupplierRequest badPhone = new SupplierRequest("Example Distributor", "29ABCDE1234F1Z5",
+                "KA-WS-0001", null, "1234", "Bengaluru", false);
+        assertEquals("Phone must be a 10-digit Indian mobile number, e.g. 8095042235.", SupplierValidation.validate(badPhone));
+    }
+}

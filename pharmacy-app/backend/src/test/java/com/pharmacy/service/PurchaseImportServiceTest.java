@@ -1,7 +1,9 @@
 package com.pharmacy.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -16,6 +18,7 @@ import com.pharmacy.repo.Repos.MedicineRepository;
 import com.pharmacy.repo.Repos.SupplierRepository;
 import com.pharmacy.web.Dto.GrnItemReq;
 import com.pharmacy.web.Dto.GrnRequest;
+import com.pharmacy.web.Dto.MedicineRequest;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -43,6 +46,7 @@ class PurchaseImportServiceTest {
     @Mock private MedicineRepository medicines;
     @Mock private GrnRepository grns;
     @Mock private PurchaseService purchases;
+    @Mock private MedicineService medicineService;
 
     @Test
     void parsesStockRowsIntoPurchaseItems() throws IOException {
@@ -77,13 +81,47 @@ class PurchaseImportServiceTest {
     }
 
     @Test
-    void stockTemplateIncludesBatchAndInvoiceInstructions() throws IOException {
-        var service = new PurchaseImportService(suppliers, medicines, grns, purchases);
-        try (var workbook = WorkbookFactory.create(new ByteArrayInputStream(service.stockImportTemplate()))) {
-            assertEquals("Medicine Name", workbook.getSheet("Stock").getRow(0).getCell(0).getStringCellValue());
-            assertEquals("MRP/Pack", workbook.getSheet("Stock").getRow(0).getCell(7).getStringCellValue());
-            assertEquals("Instructions", workbook.getSheetName(1));
-        }
+    void parsesCustomerTemplateBaseUnitsAndMonthExpiry() throws IOException {
+        Medicine medicine = Medicine.builder().id("medicine-1").brandName("Example Brand")
+                .genericName("Example Salt").barcode("MED-001").unitsPerPack(10).active(true).build();
+        var file = customerTemplateWorkbook("Example Brand", "MED-001", "B-204", "12/2027",
+                "15", "2", "1.25", "2.00", "12", "5");
+
+        GrnItemReq item = PurchaseImportService.parseStockWorkbook(file, List.of(medicine)).get(0);
+
+        assertEquals("medicine-1", item.medicineId());
+        assertEquals(LocalDate.of(2027, 12, 31), item.expiryDate());
+        assertEquals(15, item.qty());
+        assertEquals(2, item.freeQty());
+        assertEquals(new BigDecimal("1.25"), item.rate());
+        assertEquals(new BigDecimal("2.00"), item.mrp());
+        assertEquals(new BigDecimal("12"), item.gstPercent());
+        assertEquals(new BigDecimal("5"), item.discountPercent());
+    }
+
+    @Test
+    void parsesCustomerTemplatePackQuantitiesWhenSelected() throws IOException {
+        Medicine medicine = Medicine.builder().id("medicine-1").brandName("Example Brand")
+                .unitsPerPack(10).active(true).build();
+        var file = customerTemplateWorkbook("Example Brand", "", "B-205", "12/2027",
+                "15", "2", "12.50", "20.00", "12", "5");
+
+        GrnItemReq item = PurchaseImportService.parseStockWorkbook(file, List.of(medicine), "PACK", java.util.Map.of())
+                .get(0);
+
+        assertEquals(15, item.packs());
+        assertEquals(2, item.freePacks());
+        assertNull(item.qty());
+        assertEquals(new BigDecimal("12.50"), item.rate());
+    }
+
+    @Test
+    void rejectsLegacyXlsFileExtension() throws IOException {
+        var file = workbook(row("Example Brand", "b-101", "", LocalDate.now().plusYears(2).toString(),
+                "5", "0", "12", "20"));
+        var renamed = new MockMultipartFile("file", "stock.xls", file.getContentType(), file.getBytes());
+
+        assertThrows(ApiException.class, () -> PurchaseImportService.parseStockWorkbook(renamed, List.of()));
     }
 
     @Test
@@ -96,8 +134,8 @@ class PurchaseImportServiceTest {
         when(suppliers.findById("supplier-1")).thenReturn(Optional.of(supplier));
         when(grns.existsBySupplierIdAndSupplierInvoiceNo("supplier-1", "INV-100")).thenReturn(false);
         when(medicines.findAll()).thenReturn(List.of(medicine));
-        when(purchases.createGrn(any(GrnRequest.class))).thenReturn(expected);
-        var service = new PurchaseImportService(suppliers, medicines, grns, purchases);
+        when(purchases.createGrn(any(GrnRequest.class), any(String.class))).thenReturn(expected);
+        var service = new PurchaseImportService(suppliers, medicines, grns, purchases, medicineService);
         var file = workbook(row("Example Brand", "b-101", "", expiry.toString(), "5", "0", "12", "20"));
         LocalDate invoiceDate = LocalDate.now();
 
@@ -105,11 +143,35 @@ class PurchaseImportServiceTest {
 
         assertEquals(expected, result);
         ArgumentCaptor<GrnRequest> request = ArgumentCaptor.forClass(GrnRequest.class);
-        verify(purchases).createGrn(request.capture());
+        verify(purchases).createGrn(request.capture(), org.mockito.ArgumentMatchers.eq("EXCEL_IMPORT"));
         assertEquals("supplier-1", request.getValue().supplierId());
         assertEquals("INV-100", request.getValue().supplierInvoiceNo());
         assertEquals(invoiceDate, request.getValue().invoiceDate());
         assertEquals("medicine-1", request.getValue().items().get(0).medicineId());
+    }
+
+    @Test
+    void previewsUnmatchedMedicinesWithoutCreatingCatalogueOrStockRecords() throws IOException {
+        Supplier supplier = Supplier.builder().id("supplier-1").name("Example Supplier").build();
+        Medicine medicine = Medicine.builder().id("medicine-1").brandName("Example Brand")
+                .unitsPerPack(10).active(true).build();
+        when(suppliers.findById("supplier-1")).thenReturn(Optional.of(supplier));
+        when(grns.existsBySupplierIdAndSupplierInvoiceNo("supplier-1", "INV-101")).thenReturn(false);
+        when(medicines.findAll()).thenReturn(List.of(medicine));
+        var service = new PurchaseImportService(suppliers, medicines, grns, purchases, medicineService);
+        var file = workbook(row("Unknown Tablet 15s", "b-101", "", LocalDate.now().plusYears(2).toString(),
+                "5", "0", "12", "20"));
+
+        var preview = service.previewStock("supplier-1", "INV-101", LocalDate.now(), file);
+
+        assertEquals(1, preview.totalRows());
+        assertEquals("BASE_UNIT", preview.quantityUnit());
+        assertEquals(1, preview.unmatchedMedicines().size());
+        assertEquals("Unknown Tablet 15s", preview.unmatchedMedicines().get(0).name());
+        assertEquals(List.of(2), preview.unmatchedMedicines().get(0).rowNumbers());
+        assertEquals(15, preview.unmatchedMedicines().get(0).suggestedUnitsPerPack());
+        verify(medicineService, never()).create(any(MedicineRequest.class));
+        verify(purchases, never()).createGrn(any(GrnRequest.class), any(String.class));
     }
 
     @Test
@@ -120,12 +182,46 @@ class PurchaseImportServiceTest {
         when(suppliers.findById("supplier-1")).thenReturn(Optional.of(supplier));
         when(grns.existsBySupplierIdAndSupplierInvoiceNo("supplier-1", "INV-100")).thenReturn(false);
         when(medicines.findAll()).thenReturn(List.of(medicine));
-        var service = new PurchaseImportService(suppliers, medicines, grns, purchases);
+        var service = new PurchaseImportService(suppliers, medicines, grns, purchases, medicineService);
         var file = workbook(row("Unknown Brand", "b-101", "", LocalDate.now().plusYears(2).toString(),
                 "5", "0", "12", "20"));
 
         assertThrows(ApiException.class, () -> service.importStock("supplier-1", "INV-100", LocalDate.now(), file));
-        verify(purchases, never()).createGrn(any(GrnRequest.class));
+        verify(purchases, never()).createGrn(any(GrnRequest.class), any(String.class));
+    }
+
+    @Test
+    void rejectsWorkbookSupplierMetadataThatDoesNotMatchImportDialog() throws IOException {
+        Supplier supplier = Supplier.builder().id("supplier-1").name("Example Supplier")
+                .gstin("27ABCDE1234F1Z5").build();
+        Medicine medicine = Medicine.builder().id("medicine-1").brandName("Example Brand")
+                .unitsPerPack(10).active(true).build();
+        when(suppliers.findById("supplier-1")).thenReturn(Optional.of(supplier));
+        when(grns.existsBySupplierIdAndSupplierInvoiceNo("supplier-1", "INV-200")).thenReturn(false);
+        when(medicines.findAll()).thenReturn(List.of(medicine));
+        var service = new PurchaseImportService(suppliers, medicines, grns, purchases, medicineService);
+        var file = customerTemplateWorkbook("Example Brand", "", "B-101", "12/2027",
+                "10", "0", "1.20", "2.00", "12", "0");
+
+        assertThrows(ApiException.class, () -> service.importStock(
+                "supplier-1", "INV-200", LocalDate.now(), file));
+        verify(purchases, never()).createGrn(any(GrnRequest.class), any(String.class));
+    }
+
+    @Test
+    void explainsWorkbookInvoiceNumberWhenItDoesNotMatchDialog() throws IOException {
+        Supplier supplier = Supplier.builder().id("supplier-1").name("Example Distributor")
+                .gstin("29ABCDE1234F1Z5").build();
+        when(suppliers.findById("supplier-1")).thenReturn(Optional.of(supplier));
+        when(grns.existsBySupplierIdAndSupplierInvoiceNo("supplier-1", "INV-201")).thenReturn(false);
+        var service = new PurchaseImportService(suppliers, medicines, grns, purchases, medicineService);
+        var file = customerTemplateWorkbook("Example Brand", "", "B-101", LocalDate.now().toString(),
+                "10", "0", "1.20", "2.00", "12", "0");
+
+        ApiException error = assertThrows(ApiException.class, () -> service.previewStock(
+                "supplier-1", "INV-201", LocalDate.now(), file));
+
+        assertTrue(error.getMessage().contains("Enter 'INV-200' in the dialog."));
     }
 
     private static MockMultipartFile workbook(String[]... rows) throws IOException {
@@ -136,6 +232,29 @@ class PurchaseImportServiceTest {
             for (int i = 0; i < rows.length; i++) {
                 var row = sheet.createRow(i + 1);
                 for (int j = 0; j < rows[i].length; j++) row.createCell(j).setCellValue(rows[i][j]);
+            }
+            workbook.write(output);
+            return new MockMultipartFile("file", "stock.xlsx",
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", output.toByteArray());
+        }
+    }
+
+    private static MockMultipartFile customerTemplateWorkbook(String medicine, String code, String batch,
+                                                               String expiry, String qty, String freeQty,
+                                                               String rate, String mrp, String gst,
+                                                               String discount) throws IOException {
+        String[] headers = {"Supplier GSTIN", "Supplier Name", "Invoice No", "Invoice Date",
+                "Medicine Name", "Medicine Code / Barcode", "Batch No", "Expiry (MM/YYYY)", "Qty",
+                "Free Qty", "Purchase Rate (PTR)", "MRP", "GST %", "Discount %"};
+        String[] values = {"29ABCDE1234F1Z5", "Example Distributor", "INV-200", LocalDate.now().toString(),
+                medicine, code, batch, expiry, qty, freeQty, rate, mrp, gst, discount};
+        try (XSSFWorkbook workbook = new XSSFWorkbook(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            var sheet = workbook.createSheet("Stock");
+            var header = sheet.createRow(0);
+            var row = sheet.createRow(1);
+            for (int i = 0; i < headers.length; i++) {
+                header.createCell(i).setCellValue(headers[i]);
+                row.createCell(i).setCellValue(values[i]);
             }
             workbook.write(output);
             return new MockMultipartFile("file", "stock.xlsx",

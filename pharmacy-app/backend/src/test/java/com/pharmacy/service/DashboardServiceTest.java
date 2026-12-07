@@ -23,11 +23,12 @@ import org.springframework.data.mongodb.core.query.Query;
 class DashboardServiceTest {
     @Mock private MongoTemplate mongo;
     @Mock private InventoryService inventory;
+    @Mock private PurchaseService purchases;
     private DashboardService service;
 
     @BeforeEach
     void setUp() {
-        service = new DashboardService(mongo, inventory);
+        service = new DashboardService(mongo, inventory, purchases);
     }
 
     @Test

@@ -44,6 +44,7 @@ public class Sale {
     public static class Line {
         private String medicineId;
         private String batchId;
+        private String supplierId;
         private String name;
         private String schedule;
         private String batchNo;

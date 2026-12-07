@@ -26,6 +26,7 @@ import org.springframework.stereotype.Service;
 public class DashboardService {
     private final MongoTemplate mongo;
     private final InventoryService inventory;
+    private final PurchaseService purchases;
 
     public DashboardResponse summary() {
         LocalDate today = LocalDate.now(InventoryService.IST);
@@ -66,6 +67,6 @@ public class DashboardService {
         long expired = mongo.count(query(where("qtyAvailable").gt(0).and("expiryDate").lte(today)), Batch.class);
         long soon = mongo.count(query(where("qtyAvailable").gt(0).and("expiryDate").gt(today).lte(today.plusDays(90))), Batch.class);
         return new DashboardResponse(salesByDay.get(today), billsByDay.get(today), soon, expired,
-                inventory.lowStock(), salesTrend, paymentBreakdown);
+                inventory.lowStock(), salesTrend, paymentBreakdown, purchases.reportTotals());
     }
 }

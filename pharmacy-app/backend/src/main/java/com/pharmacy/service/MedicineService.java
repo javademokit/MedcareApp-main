@@ -55,6 +55,9 @@ public class MedicineService {
     private static final List<String> IMPORT_HEADERS = List.of(
             "Brand Name", "Generic Name", "Manufacturer", "Dosage Form", "Units Per Pack",
             "HSN Code", "GST Percent", "Schedule", "Storage", "Reorder Level", "Barcode", "Patient Group");
+    private static final List<String> STOCK_IMPORT_HEADERS = List.of(
+            "Medicine Name", "Batch No", "Mfg Date", "Expiry Date", "Packs", "Free Packs",
+            "Purchase Rate/Pack", "MRP/Pack");
     private static final Set<String> REQUIRED_IMPORT_HEADERS = Set.of("brandname", "unitsperpack", "gstpercent", "schedule");
     private static final int MAX_IMPORT_ROWS = 500;
     private static final long MAX_IMPORT_BYTES = 10 * 1024 * 1024;
@@ -135,6 +138,22 @@ public class MedicineService {
             medicines.addValidationData(validationHelper.createValidation(patientGroups,
                     new CellRangeAddressList(1, MAX_IMPORT_ROWS, IMPORT_HEADERS.indexOf("Patient Group"), IMPORT_HEADERS.indexOf("Patient Group"))));
 
+            Sheet stock = workbook.createSheet("Stock");
+            Row stockHeader = stock.createRow(0);
+            var stockHeaderStyle = workbook.createCellStyle();
+            stockHeaderStyle.setFont(headerFont);
+            for (int i = 0; i < STOCK_IMPORT_HEADERS.size(); i++) {
+                Cell cell = stockHeader.createCell(i);
+                cell.setCellValue(STOCK_IMPORT_HEADERS.get(i));
+                cell.setCellStyle(stockHeaderStyle);
+                stock.setColumnWidth(i, 22 * 256);
+            }
+            var dateStyle = workbook.createCellStyle();
+            dateStyle.setDataFormat(workbook.createDataFormat().getFormat("dd mmm yyyy"));
+            stock.setDefaultColumnStyle(2, dateStyle);
+            stock.setDefaultColumnStyle(3, dateStyle);
+            stock.createFreezePane(0, 1);
+
             Sheet instructions = workbook.createSheet("Instructions");
             String[] notes = {
                     "Enter one medicine per row on the Medicines sheet. Do not change the header row.",
@@ -144,8 +163,11 @@ public class MedicineService {
                     "Allowed patient groups: PEDIATRIC, ADULT, BOTH. Leave Patient Group blank if it is not classified.",
                     "Allowed GST Percent: 0, 5, 12, 18, 28.",
                     "Allowed storage values: ROOM, COLD, PROTECT_LIGHT. Blank storage defaults to ROOM; blank reorder level defaults to 0.",
-                    "Import creates medicine catalogue records only. Use Purchases to record supplier invoices, batch numbers, expiry, MRP, and stock.",
-                    "Up to 500 medicines per workbook. Duplicate barcode or matching medicine details are rejected."
+                    "The Stock sheet is for bulk supplier invoice imports. Use Purchases > Import stock Excel, select one supplier and enter the supplier invoice details.",
+                    "Stock sheet columns: Medicine Name, Batch No, Mfg Date, Expiry Date, Packs, Free Packs, Purchase Rate/Pack, MRP/Pack. Medicine Name must match an active catalogue brand or generic name.",
+                    "For stock imports, add new medicines to the Medicines sheet and import them first, then use the Stock sheet in the same workbook with Import stock Excel.",
+                    "Import medicines reads the Medicines sheet only; Import stock Excel reads the Stock sheet only. Each import updates its own records.",
+                    "Up to 500 rows per sheet. Medicine imports reject duplicate barcode or matching medicine details; stock imports reject the entire invoice if any row is invalid."
             };
             for (int i = 0; i < notes.length; i++) {
                 instructions.createRow(i).createCell(0).setCellValue(notes[i]);

@@ -1,12 +1,18 @@
 package com.pharmacy.web;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.pharmacy.common.ApiException;
 import com.pharmacy.model.*;
 import com.pharmacy.repo.Repos.*;
 import com.pharmacy.service.*;
 import com.pharmacy.web.Dto.*;
 import jakarta.validation.Valid;
 import java.time.LocalDate;
+import java.time.Year;
+import java.time.YearMonth;
 import java.util.List;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -15,6 +21,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -103,39 +110,44 @@ public final class Controllers {
 
     @RestController @RequestMapping("/api/v1/suppliers") @RequiredArgsConstructor
     public static class SupplierController {
-        private final SupplierRepository repo; private final AuditService audit;
-        @GetMapping public List<Supplier> list() { return repo.findAll(); }
+        private final SupplierService svc;
+        @GetMapping public List<Supplier> list(@RequestParam(required = false) String search,
+                                               @RequestParam(required = false) Boolean active) {
+            return svc.list().stream()
+                    .filter(supplier -> active == null || Boolean.TRUE.equals(supplier.getActive()) == active)
+                    .filter(supplier -> search == null || search.isBlank()
+                            || supplier.getName().toLowerCase(java.util.Locale.ROOT).contains(search.trim().toLowerCase(java.util.Locale.ROOT))
+                            || (supplier.getGstin() != null && supplier.getGstin().toLowerCase(java.util.Locale.ROOT)
+                            .contains(search.trim().toLowerCase(java.util.Locale.ROOT))))
+                    .toList();
+        }
+        @GetMapping("/validation-report") @PreAuthorize("hasRole('ADMIN')")
+        public List<Supplier> validationReport() { return svc.validationReport(); }
         @PostMapping @ResponseStatus(HttpStatus.CREATED) @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")
-        public Supplier create(@Valid @RequestBody SupplierRequest r) {
-            Supplier s = repo.save(Supplier.builder().name(r.name().trim()).gstin(r.gstin()).drugLicenceNo(r.drugLicenceNo())
-                    .email(optional(r.email())).phone(r.phone()).address(r.address()).build());
-            audit.log("CREATE", "Supplier", s.getId(), s.getName());
-            return s;
+        public Supplier create(@Valid @RequestBody SupplierRequest r, Authentication auth) {
+            return svc.create(r, isAdmin(auth));
         }
         @PutMapping("/{id}") @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")
-        public Supplier update(@PathVariable String id, @Valid @RequestBody SupplierRequest r) {
-            Supplier s = repo.findById(id).orElseThrow(() -> com.pharmacy.common.ApiException.notFound("Supplier not found"));
-            s.setName(r.name().trim());
-            s.setGstin(r.gstin());
-            s.setDrugLicenceNo(r.drugLicenceNo());
-            s.setEmail(optional(r.email()));
-            s.setPhone(r.phone());
-            s.setAddress(r.address());
-            s = repo.save(s);
-            audit.log("UPDATE", "Supplier", s.getId(), s.getName());
-            return s;
+        public Supplier update(@PathVariable String id, @Valid @RequestBody SupplierRequest r, Authentication auth) {
+            return svc.update(id, r, isAdmin(auth));
         }
+        @PatchMapping("/{id}/deactivate") @PreAuthorize("hasAnyRole('ADMIN','MANAGER')")
+        public Supplier deactivate(@PathVariable String id) { return svc.deactivate(id); }
 
-        private static String optional(String value) { return value == null || value.isBlank() ? null : value.trim(); }
+        private static boolean isAdmin(Authentication auth) {
+            return auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+        }
     }
 
     @RestController @RequestMapping("/api/v1/purchases") @RequiredArgsConstructor
     public static class PurchaseController {
-        private final PurchaseService svc; private final PurchaseImportService imports; private final GrnRepository grns;
+        private final PurchaseService svc; private final PurchaseImportService imports;
+        private final ObjectMapper objectMapper;
         @PostMapping("/grn") @ResponseStatus(HttpStatus.CREATED) @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")
         public Grn grn(@Valid @RequestBody GrnRequest r) { return svc.createGrn(r); }
-        @GetMapping("/import-template") @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")
-        public ResponseEntity<byte[]> importTemplate() {
+        @GetMapping("/import-template")
+        @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")
+        public ResponseEntity<byte[]> stockImportTemplate() {
             return ResponseEntity.ok()
                     .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=stock-import-template.xlsx")
                     .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
@@ -146,11 +158,115 @@ public final class Controllers {
         public Grn importStock(@RequestParam("supplierId") String supplierId,
                               @RequestParam("supplierInvoiceNo") String supplierInvoiceNo,
                               @RequestParam("invoiceDate") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate invoiceDate,
-                              @RequestParam("file") MultipartFile file) {
-            return imports.importStock(supplierId, supplierInvoiceNo, invoiceDate, file);
+                              @RequestParam("file") MultipartFile file,
+                              @RequestParam(defaultValue = "BASE_UNIT") String quantityUnit,
+                              @RequestParam(required = false) String medicineResolutions,
+                              Authentication authentication) {
+            List<StockImportMedicineResolution> resolutions = readMedicineResolutions(medicineResolutions);
+            boolean creatingMedicine = resolutions.stream().anyMatch(item -> item.createMedicine() != null);
+            if (creatingMedicine && !hasAnyRole(authentication, "ADMIN", "MANAGER"))
+                throw new AccessDeniedException("Only an administrator or manager can create medicines during stock import.");
+            return imports.importStock(supplierId, supplierInvoiceNo, invoiceDate, file, quantityUnit, resolutions);
+        }
+        @PostMapping(value = "/import/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+        @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")
+        public StockImportPreview previewStock(@RequestParam("supplierId") String supplierId,
+                                               @RequestParam("supplierInvoiceNo") String supplierInvoiceNo,
+                                               @RequestParam("invoiceDate") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate invoiceDate,
+                                               @RequestParam("file") MultipartFile file) {
+            return imports.previewStock(supplierId, supplierInvoiceNo, invoiceDate, file);
         }
         @GetMapping @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER','AUDITOR')")
-        public List<Grn> list() { return grns.findAllByOrderByCreatedAtDesc(PageRequest.of(0, 50)); }
+        public PurchasePage list(@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                 @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+                                 @RequestParam(required = false) String supplierId,
+                                 @RequestParam(required = false) String status,
+                                 @RequestParam(required = false) String source,
+                                 @RequestParam(required = false) String q,
+                                 @RequestParam(defaultValue = "0") int page,
+                                 @RequestParam(defaultValue = "25") int pageSize,
+                                 @RequestParam(defaultValue = "invoiceDate") String sort,
+                                 @RequestParam(defaultValue = "desc") String direction) {
+            return svc.page(new PurchaseFilters(from, to, supplierId, status, source, q, page, pageSize, sort, direction));
+        }
+        @GetMapping("/{id}") @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER','AUDITOR')")
+        public PurchaseDetail get(@PathVariable String id) {
+            return new PurchaseDetail(svc.get(id), svc.payments(id));
+        }
+        @PostMapping("/{id}/payments") @ResponseStatus(HttpStatus.CREATED)
+        @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")
+        public SupplierPayment payment(@PathVariable String id, @Valid @RequestBody SupplierPaymentRequest request) {
+            return svc.recordPayment(id, request);
+        }
+        @DeleteMapping("/{id}/payments/{paymentId}") @PreAuthorize("hasRole('ADMIN')")
+        public void deletePayment(@PathVariable String id, @PathVariable String paymentId) {
+            svc.deletePayment(id, paymentId);
+        }
+        @PostMapping("/{id}/void") @PreAuthorize("hasRole('ADMIN')")
+        public Grn voidPurchase(@PathVariable String id, @Valid @RequestBody PurchaseVoidRequest request) {
+            return svc.voidPurchase(id, request.reason());
+        }
+
+        private List<StockImportMedicineResolution> readMedicineResolutions(String json) {
+            if (json == null || json.isBlank()) return List.of();
+            try {
+                return objectMapper.readValue(json, new TypeReference<>() {});
+            } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+                throw ApiException.bad("Medicine resolution data is invalid.");
+            }
+        }
+
+        private static boolean hasAnyRole(Authentication authentication, String... roles) {
+            Set<String> allowed = Set.of(roles).stream().map(role -> "ROLE_" + role).collect(java.util.stream.Collectors.toSet());
+            return authentication.getAuthorities().stream().anyMatch(authority -> allowed.contains(authority.getAuthority()));
+        }
+    }
+
+    @RestController @RequestMapping("/api/v1/reports/purchases") @RequiredArgsConstructor
+    @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER','AUDITOR')")
+    public static class PurchaseReportsController {
+        private final PurchaseService svc;
+        @GetMapping("/daily")
+        public List<PurchaseDailyReport> daily(
+                @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+            return svc.dailyReport(from, to);
+        }
+        @GetMapping("/monthly")
+        public List<PurchaseMonthlyReport> monthly(
+                @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+            return svc.monthlyReport(from, to);
+        }
+        @GetMapping("/vendor-wise")
+        public List<PurchaseVendorReport> vendorWise(
+                @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+            return svc.vendorReport(from, to);
+        }
+        @GetMapping("/summary")
+        public PurchaseReportTotals summary() { return svc.reportTotals(); }
+        @GetMapping("/vendors")
+        public List<PurchaseVendorReport> allTimeVendors() { return svc.vendorReport(null, null); }
+        @GetMapping("/supplier-revenue")
+        public List<SupplierRevenueReport> supplierRevenue(@RequestParam int year,
+                                                           @RequestParam(required = false) Integer month) {
+            if (year < 2000 || year > Year.now(InventoryService.IST).getValue() + 1)
+                throw com.pharmacy.common.ApiException.bad("Report year is outside the supported range.");
+            LocalDate from;
+            LocalDate to;
+            if (month == null) {
+                from = LocalDate.of(year, 1, 1);
+                to = LocalDate.of(year, 12, 31);
+            } else {
+                if (month < 1 || month > 12)
+                    throw com.pharmacy.common.ApiException.bad("Report month must be between 1 and 12.");
+                YearMonth period = YearMonth.of(year, month);
+                from = period.atDay(1);
+                to = period.atEndOfMonth();
+            }
+            return svc.supplierRevenue(from, to);
+        }
     }
 
     @RestController @RequestMapping("/api/v1/sales") @RequiredArgsConstructor
@@ -203,7 +319,15 @@ public final class Controllers {
     @RestController @RequestMapping("/api/v1/dashboard") @RequiredArgsConstructor
     public static class DashboardController {
         private final DashboardService svc;
-        @GetMapping public DashboardResponse get() { return svc.summary(); }
+        @GetMapping public DashboardResponse get(Authentication auth) {
+            DashboardResponse summary = svc.summary();
+            boolean canViewPurchases = auth.getAuthorities().stream().anyMatch(authority -> Set.of(
+                    "ROLE_ADMIN", "ROLE_MANAGER", "ROLE_STOREKEEPER", "ROLE_AUDITOR")
+                    .contains(authority.getAuthority()));
+            if (canViewPurchases) return summary;
+            return new DashboardResponse(summary.todaySales(), summary.todayBills(), summary.expiringSoon(),
+                    summary.expired(), summary.lowStock(), summary.salesTrend(), summary.paymentBreakdown(), null);
+        }
     }
 
     @RestController @RequestMapping("/api/v1/audit") @RequiredArgsConstructor

@@ -28,6 +28,10 @@ public final class Repos {
         boolean existsBySupplierIdAndSupplierInvoiceNo(String supplierId, String invoiceNo);
         List<Grn> findAllByOrderByCreatedAtDesc(Pageable p);
     }
+    public interface SupplierPaymentRepository extends MongoRepository<SupplierPayment, String> {
+        List<SupplierPayment> findAllByPurchaseIdOrderByPaymentDateAscCreatedAtAsc(String purchaseId);
+        List<SupplierPayment> findAllBySupplierIdOrderByPaymentDateAscCreatedAtAsc(String supplierId);
+    }
     public interface SaleRepository extends MongoRepository<Sale, String> {
         List<Sale> findAllByOrderByInvoiceDateDesc(Pageable p);
     }

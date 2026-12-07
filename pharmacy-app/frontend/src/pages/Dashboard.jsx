@@ -71,6 +71,12 @@ export default function Dashboard() {
         <div><span>Batches expiring in 90 days</span><b style={{ color: d.expiringSoon ? 'var(--amber)' : undefined }}>{d.expiringSoon}</b></div>
         <div><span>Expired batches still in stock</span><b style={{ color: d.expired ? 'var(--red)' : undefined }}>{d.expired}</b></div>
       </div>
+      {d.purchaseTotals && <div className="ledger">
+        <div><span>Purchases today</span><b>{money(d.purchaseTotals.today)}</b></div>
+        <div><span>Purchases this month</span><b>{money(d.purchaseTotals.month)}</b></div>
+        <div><span>Supplier outstanding</span><b>{money(d.purchaseTotals.outstanding)}</b></div>
+        <div><span>Overdue supplier invoices</span><b>{d.purchaseTotals.overdueInvoices}</b></div>
+      </div>}
       <div className="grid2 report-grid">
         <section className="report-card">
           <div className="report-heading">

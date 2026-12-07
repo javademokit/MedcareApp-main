@@ -202,7 +202,8 @@ public class SalesService {
         BigDecimal cgst = BigDecimal.ZERO.setScale(2), sgst = cgst, igst = cgst;
         if (interState) igst = tax;
         else { cgst = tax.divide(BigDecimal.valueOf(2), 2, RoundingMode.HALF_UP); sgst = tax.subtract(cgst); }
-        return Sale.Line.builder().medicineId(m.getId()).batchId(b.getId()).name(m.getBrandName()).schedule(m.getSchedule())
+        return Sale.Line.builder().medicineId(m.getId()).batchId(b.getId()).supplierId(b.getSupplierId())
+                .name(m.getBrandName()).schedule(m.getSchedule())
                 .batchNo(b.getBatchNo()).expiryDate(b.getExpiryDate()).hsn(m.getHsnCode()).gstPercent(m.getGstPercent())
                 .mrp(b.getMrp()).unitPrice(unitPrice).qty(qty).discountPercent(discountPercent)
                 .discountAmount(discountAmount).taxable(taxable).cgst(cgst)

@@ -40,14 +40,20 @@ see it refused, and complete it as **pharmacist**. "Alprax 0.25" (H1) fills the 
 - Invoice print, cancel with stock restored (nothing is deleted), audit log, dashboard
 - Authenticated local Ollama assistant for non-clinical PharmaOne 360 workflow questions; prompts are sent to `localhost:11434` and never include pharmacy records
 
-## Bulk supplier stock import
-From **Purchases**, download the stock template and import one workbook per supplier invoice. Select the saved supplier and enter the supplier invoice number and date; the supplier ID, GSTIN, drug licence number, and email are loaded from its profile. Supplier profiles can be edited to fill in missing contact details.
+## Purchases, stock import and reports
+The **Purchases** page supports manual stock entry, supplier invoice imports, payment recording, purchase details, filters, voiding with stock reversal, supplier balances and daily/monthly/vendor reports. Its supplier-wise sales and purchases report compares invoice totals, paid/outstanding amounts, sales bills, units sold and billed sales for a selected month or year. Catalogue actions (add/import medicines and download the medicine template) are on **Medicines**.
 
-Medicine names in the workbook must match exactly one active Brand Name or Generic Name in the catalogue. Add new medicines through the medicine import or medicine form first, then import their batches. The importer validates the full workbook before receiving stock; an invalid, ambiguous, or expired row rejects the complete invoice. Successful imports use the normal GRN flow, so invoice totals, batches, stock movements, inventory, and POS availability stay in sync.
+Supplier sales are attributed to the supplier recorded on each sold batch (new sales also snapshot the supplier on the sale line). Historical sales use the batch's current supplier. When stock from multiple suppliers is combined into one batch, supplier-level sales attribution cannot distinguish those stock layers. Billed sales include GST, and sales less purchases is a period comparison—not accounting profit.
 
-## Not built yet (see the requirements MD)
+Use **Download stock template** from Purchases and upload an `.xlsx` file from **Import stock Excel**. This implementation accepts one supplier invoice per workbook; select the supplier and enter the invoice number/date in the import dialog. Stock `Qty`, `Free Qty`, PTR and MRP are per base unit. Medicine matching uses barcode/code and normalized brand or generic name. The whole workbook is validated before any stock is posted; invalid rows reject the invoice. Imported quantities create normal purchase, batch and stock-movement records, so the inventory and POS share the same stock.
+
+Current import limitations: preview/resolve and missing-medicine creation, multi-invoice grouping, persisted import audit batches, and downloadable row-level error reports are not implemented yet. Unmatched medicines must be added to Medicines before import. Report exports, supplier ledger, and on-account payments are also not implemented yet.
+
+Before deploying schema changes or testing with real pharmacy data, take a verified MongoDB backup. Existing supplier and purchase documents are not auto-corrected or deleted; invalid supplier details are reported for manual review.
+
+## Not built yet
 Refresh tokens, 2FA, sales returns/credit notes against specific batches, purchase returns, customer ledger,
-GSTR reports, report exports, file upload for prescriptions, clinical AI features, offline mode.
+GSTR reports, prescription uploads, clinical AI features, offline mode.
 
 The local assistant uses `llama3.2:latest` by default. Start Ollama locally and install that model before
 using the **Local AI assistant** page. Set `OLLAMA_MODEL` to use a different local model.

@@ -122,6 +122,8 @@ class MedicineServiceImportTest {
             assertEquals("Brand Name", workbook.getSheet("Medicines").getRow(0).getCell(0).getStringCellValue());
             assertEquals("Barcode", workbook.getSheet("Medicines").getRow(0).getCell(10).getStringCellValue());
             assertEquals("Patient Group", workbook.getSheet("Medicines").getRow(0).getCell(11).getStringCellValue());
+            assertEquals("Medicine Name", workbook.getSheet("Stock").getRow(0).getCell(0).getStringCellValue());
+            assertEquals("MRP/Pack", workbook.getSheet("Stock").getRow(0).getCell(7).getStringCellValue());
         }
     }
 
