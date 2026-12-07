@@ -115,14 +115,21 @@
     .section-dark .eyebrow { color: var(--green); }
 
     .platform-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
-    .platform-card { position: relative; min-height: 205px; padding: 23px; overflow: hidden; border: 1px solid var(--line); border-radius: 19px; background: #fff; }
+    .platform-card { position: relative; min-height: 250px; display: flex; flex-direction: column; padding: 23px; overflow: hidden; border: 1px solid var(--line); border-radius: 19px; background: #fff; transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease; }
+    .platform-card:hover, .platform-card:focus-within { transform: translateY(-4px); border-color: #c9d8ca; box-shadow: 0 14px 32px rgba(16,42,42,.08); }
     .platform-card::after { content: ""; position: absolute; right: -25px; bottom: -47px; width: 120px; height: 120px; border-radius: 50%; background: var(--card-tint); opacity: .75; }
-    .platform-icon { width: 42px; height: 42px; display: grid; place-items: center; margin-bottom: 25px; border-radius: 14px; background: var(--card-tint); color: var(--ink); }
+    .platform-icon { width: 42px; height: 42px; display: grid; place-items: center; margin-bottom: 21px; border-radius: 14px; background: var(--card-tint); color: var(--ink); }
     .platform-icon svg { width: 22px; height: 22px; }
     .platform-card h3 { position: relative; z-index: 1; margin: 0 0 7px; font-size: 1rem; letter-spacing: -.025em; }
     .platform-card p { position: relative; z-index: 1; max-width: 230px; margin: 0; color: var(--muted); font-size: .82rem; }
-    .platform-step { position: absolute; top: 24px; right: 23px; color: #9baa9d; font-size: .68rem; font-weight: 750; }
-    .platform-note { margin: 24px 0 0; color: var(--muted); text-align: center; font-size: .77rem; }
+    .platform-step { position: absolute; top: 24px; right: 23px; color: var(--muted); font-size: .62rem; font-weight: 800; letter-spacing: .08em; }
+    .platform-card-action { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 8px; margin-top: auto; padding-top: 17px; color: var(--green-deep); text-decoration: none; font-size: .75rem; font-weight: 800; }
+    .platform-card-action span { transition: transform .18s ease; }
+    .platform-card-action:hover span { transform: translate(2px, -2px); }
+    .platform-cta { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-top: 24px; padding: 22px 26px; border-radius: 19px; background: var(--ink); color: #fff; }
+    .platform-cta strong { display: block; margin-bottom: 3px; font-size: .98rem; }
+    .platform-cta p { margin: 0; color: #c4d2cb; font-size: .79rem; }
+    .platform-note { margin: 18px 0 0; color: var(--muted); text-align: center; font-size: .72rem; }
 
     .product-layout { display: grid; grid-template-columns: 280px minmax(0, 1fr); align-items: start; gap: 45px; }
     .product-intro { position: sticky; top: 110px; }
@@ -225,6 +232,9 @@
     .product-screen-caption h3 { margin: 0 0 5px; font-size: .91rem; letter-spacing: -.025em; }
     .product-screen-caption p { margin: 0; color: var(--muted); font-size: .72rem; }
     .screen-data-note { margin: 14px 0 0; color: var(--muted); text-align: center; font-size: .68rem; }
+    .pharmacy-screens .product-screen-image { aspect-ratio: 1.9 / 1; background: #f0f4f2; }
+    .pharmacy-screens .product-screen-image img { object-fit: contain; }
+    .pharmacy-cta { display: flex; justify-content: center; margin-top: 24px; }
 
     .feature-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
     .feature-card { min-height: 183px; padding: 23px; border: 1px solid rgba(255,255,255,.13); border-radius: 18px; background: rgba(255,255,255,.055); }
@@ -339,6 +349,9 @@
     .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 
     @media (max-width: 980px) {
+      .nav { gap: 12px; }
+      .nav-links { gap: 14px; }
+      .nav-links a { font-size: .82rem; }
       .hero-grid { grid-template-columns: 1fr 1fr; gap: 25px; }
       .hero-visual { min-height: 390px; }
       .dashboard { padding: 14px; }
@@ -349,6 +362,13 @@
       .app-main { padding: 17px; }
       .app-topbar { margin: -17px -17px 16px; padding-inline: 17px; }
       .app-metrics { grid-template-columns: repeat(2, minmax(0,1fr)); }
+    }
+    @media (max-width: 900px) {
+      .menu-toggle { display: grid; place-items: center; }
+      .nav-links { position: fixed; top: 76px; right: 0; left: 0; display: none; align-items: stretch; gap: 0; padding: 12px 18px 20px; border-bottom: 1px solid var(--line); background: var(--paper); box-shadow: 0 18px 25px rgba(16,42,42,.08); }
+      .nav-links.is-open { display: grid; }
+      .nav-links a { padding: 13px 5px; font-size: .88rem; }
+      .nav-cta { margin: 9px 0 0; }
     }
     @media (max-width: 760px) {
       .wrap { width: min(var(--content), calc(100% - 36px)); }
@@ -413,9 +433,12 @@
       .tag-one { top: 11px; }
       .tag-two { bottom: 14px; }
       .platform-strip { gap: 9px; }
-      .platform-card { min-height: 177px; padding: 15px; }
+      .platform-card { min-height: 225px; padding: 15px; }
       .platform-icon { margin-bottom: 17px; }
       .platform-card p { font-size: .75rem; }
+      .platform-step { top: 16px; right: 15px; font-size: .54rem; }
+      .platform-card-action { padding-top: 13px; font-size: .69rem; }
+      .platform-cta { align-items: flex-start; flex-direction: column; gap: 14px; padding: 20px; }
       .product-tabs { grid-template-columns: 1fr 1fr; }
       .tab-icon { width: 31px; height: 31px; border-radius: 10px; }
       .tab-label strong { font-size: .73rem; }
@@ -470,6 +493,7 @@
         <a href="#platform">Platform</a>
         <a href="#products">Products</a>
         <a href="#project-dashboards">Dashboards</a>
+        <a href="#pharmacy">Pharmacy</a>
         <a href="#demo">Product tour</a>
         <a href="#sales">For sales teams</a>
         <a class="button button-dark button-small nav-cta" href="#sales">Book a live demo <span aria-hidden="true">↗</span></a>
@@ -539,37 +563,48 @@
     <section class="section" id="platform">
       <div class="wrap">
         <div class="section-heading reveal">
-          <span class="eyebrow"><span class="eyebrow-dot"></span> The connected platform</span>
-          <h2>One healthcare journey.<br>Four useful product layers.</h2>
-          <p>Use the products independently or explore how the wider Medcare suite connects care delivery with the people and processes behind it.</p>
+          <span class="eyebrow"><span class="eyebrow-dot"></span> Built around your team's work</span>
+          <h2>Start with the workflow you want to improve.</h2>
+          <p>Choose the team or challenge that matters most. Explore a focused product first, then see where the wider Medcare suite can connect.</p>
         </div>
         <div class="platform-strip">
           <article class="platform-card reveal" style="--card-tint: var(--mint)">
-            <span class="platform-step">01 / CARE</span>
+            <span class="platform-step">PATIENT CARE</span>
             <span class="platform-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h16v14H4zM8 3v4m8-4v4M7 11h4m2 0h4m-10 4h4"/></svg></span>
             <h3>Hospital CRM</h3>
-            <p>Patient, appointment, clinical, ward, billing, and care coordination workflows.</p>
+            <p>Coordinate appointments, clinical follow-up, wards, billing, and discharge around each patient's journey.</p>
+            <a class="platform-card-action" href="#products" data-product="crm">Explore Hospital CRM <span aria-hidden="true">↗</span></a>
           </article>
           <article class="platform-card reveal" style="--card-tint: var(--blue)">
-            <span class="platform-step">02 / PEOPLE</span>
+            <span class="platform-step">PEOPLE OPERATIONS</span>
             <span class="platform-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19V5m0 14h16M7 15l4-4 3 2 5-6"/><path d="M16 7h3v3"/></svg></span>
             <h3>Payroll Desk</h3>
-            <p>Attendance-driven payroll, leave, overtime, pay structures, and payslip runs.</p>
+            <p>Bring attendance, approved leave, overtime, and monthly payslips into a clearer HR workflow.</p>
+            <a class="platform-card-action" href="#products" data-product="payroll">Explore Payroll Desk <span aria-hidden="true">↗</span></a>
           </article>
           <article class="platform-card reveal" style="--card-tint: var(--peach)">
-            <span class="platform-step">03 / SUPPLY</span>
+            <span class="platform-step">PHARMACY TEAMS</span>
             <span class="platform-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z"/><path d="m4.5 7.8 7.5 4.3 7.5-4.3M12 12v8.5M8 5.2l8 4.6"/></svg></span>
             <h3>Pharmacy Desk</h3>
-            <p>Stock, purchasing, point of sale, prescription controls, and audit history.</p>
+            <p>Connect supplier receiving, batch-aware stock, counter sales, and purchase reporting.</p>
+            <a class="platform-card-action" href="#pharmacy">View Pharmacy screens <span aria-hidden="true">↗</span></a>
           </article>
           <article class="platform-card reveal" style="--card-tint: var(--purple)">
-            <span class="platform-step">04 / INTELLIGENCE</span>
+            <span class="platform-step">DIGITAL ASSISTANCE</span>
             <span class="platform-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v3m0 12v3M4.6 4.6l2.1 2.1m10.6 10.6 2.1 2.1M3 12h3m12 0h3M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1"/><circle cx="12" cy="12" r="4"/></svg></span>
             <h3>Medora AI</h3>
-            <p>Knowledge-grounded answers, appointment assistance, and event-driven notifications.</p>
+            <p>Answer from trusted knowledge sources and guide appointment tasks with a local-model option.</p>
+            <a class="platform-card-action" href="#products" data-product="medora">Explore Medora AI <span aria-hidden="true">↗</span></a>
           </article>
         </div>
-        <p class="platform-note">Each product has its own workflows and deployment needs. Ask the team to map integrations to your environment.</p>
+        <div class="platform-cta">
+          <div>
+            <strong>See a product in your team's context.</strong>
+            <p>Tell us which workflow you want to improve and we'll tailor a practical walkthrough.</p>
+          </div>
+          <a class="button button-small" href="#sales">Book a tailored demo <span aria-hidden="true">↗</span></a>
+        </div>
+        <p class="platform-note">Start with one product. Confirm integrations, deployment, and security requirements with the team.</p>
       </div>
     </section>
 
@@ -669,6 +704,40 @@
           </figure>
         </div>
         <p class="screen-data-note">Screenshots were supplied from local builds. Verify that visible account labels and operational values are approved before publishing them publicly.</p>
+      </div>
+    </section>
+
+    <section class="section section-soft" id="pharmacy">
+      <div class="wrap">
+        <div class="section-heading reveal">
+          <span class="eyebrow"><span class="eyebrow-dot"></span> Pharmacy Desk</span>
+          <h2>From supplier purchase to safe dispensing.</h2>
+          <p>Explore the pharmacy workflow across purchasing, batch and expiry tracking, point-of-sale billing, and daily operations reporting.</p>
+        </div>
+        <div class="product-screens pharmacy-screens" aria-label="Pharmacy Desk product screenshots">
+          <figure class="product-screen">
+            <div class="product-screen-image"><img src="assets/pharmacy/dashboard.png" alt="PharmaOne 360 dashboard showing sample sales, purchases, supplier outstanding, and stock alerts" loading="lazy" decoding="async"></div>
+            <figcaption class="product-screen-caption"><small>Daily overview</small><h3>Sales, purchases & supplier totals</h3><p>Review operational summaries and stock alerts together.</p></figcaption>
+          </figure>
+          <figure class="product-screen">
+            <div class="product-screen-image"><img src="assets/pharmacy/purchases.png" alt="Pharmacy purchases screen with supplier invoices, payment status, and stock import actions" loading="lazy" decoding="async"></div>
+            <figcaption class="product-screen-caption"><small>Purchasing</small><h3>Supplier invoices & receiving</h3><p>Track invoice balances and receive stock through imports or manual entry.</p></figcaption>
+          </figure>
+          <figure class="product-screen">
+            <div class="product-screen-image"><img src="assets/pharmacy/inventory.png" alt="Pharmacy stock and expiry screen with batch expiry dates and stock actions" loading="lazy" decoding="async"></div>
+            <figcaption class="product-screen-caption"><small>Inventory</small><h3>Batch stock & expiry watch</h3><p>Review batches, low stock, and upcoming expiries.</p></figcaption>
+          </figure>
+          <figure class="product-screen">
+            <div class="product-screen-image"><img src="assets/pharmacy/pos.png" alt="Pharmacy new bill screen with medicine search, patient details, and prescription fields" loading="lazy" decoding="async"></div>
+            <figcaption class="product-screen-caption"><small>Point of sale</small><h3>Counter billing</h3><p>Search medicines and capture patient and prescription details during checkout.</p></figcaption>
+          </figure>
+          <figure class="product-screen">
+            <div class="product-screen-image"><img src="assets/pharmacy/login.png" alt="PharmaOne 360 staff sign-in screen with empty username and password fields" loading="lazy" decoding="async"></div>
+            <figcaption class="product-screen-caption"><small>Staff access</small><h3>Pharmacy sign-in</h3><p>A dedicated entry point for authorized pharmacy team members.</p></figcaption>
+          </figure>
+        </div>
+        <p class="screen-data-note">Screens are from a local build and do not connect to a live pharmacy system. Review visible account labels, supplier and invoice details, dates, and sample totals before public deployment.</p>
+        <div class="pharmacy-cta"><a class="button button-dark" href="#sales">Discuss Pharmacy Desk <span aria-hidden="true">↗</span></a></div>
       </div>
     </section>
 
@@ -1284,6 +1353,10 @@
         productTabs[nextIndex].focus();
         selectProduct(productTabs[nextIndex].dataset.product);
       });
+    });
+
+    document.querySelectorAll(".platform-card-action[data-product]").forEach((link) => {
+      link.addEventListener("click", () => selectProduct(link.dataset.product));
     });
 
     const dashboardTabs = [...document.querySelectorAll(".dashboard-tab")];
