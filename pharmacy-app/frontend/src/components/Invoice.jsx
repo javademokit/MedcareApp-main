@@ -1,4 +1,4 @@
-import { STORE } from '../config';
+import { INVOICE_TERMS } from '../config';
 import { dateTime, date, money } from '../fmt';
 import { Modal } from './ui';
 
@@ -10,12 +10,15 @@ export default function Invoice({ sale, onClose }) {
     <Modal title={`Invoice ${sale.invoiceNo}`} onClose={onClose} wide>
       <div className="invoice invoice-print">
         <div className="invoice-header">
-          <img className="invoice-logo" src="/pharmaone-360.png" alt="PharmaOne 360" />
+          <svg className="invoice-logo" viewBox="0 0 64 64" role="img" aria-label="Pharmacy logo">
+            <rect x="3" y="3" width="58" height="58" rx="16" fill="#167a45" />
+            <path d="M27 14h10v13h13v10H37v13H27V37H14V27h13z" fill="#fff" />
+          </svg>
           <div>
-            <h3>{STORE.name}</h3>
-            <div>{STORE.address} | {STORE.phone}</div>
-            <div>GST registration no.: {STORE.gstin}</div>
-            <div>Pharmacy registration / drug licence no.: {STORE.drugLicence}</div>
+            <h3>{sale.pharmacyName || 'Pharmacy profile not set'}</h3>
+            {sale.pharmacyAddress && <div>{sale.pharmacyAddress}</div>}
+            {sale.pharmacyGstin && <div>GST registration no.: {sale.pharmacyGstin}</div>}
+            {sale.pharmacyDrugLicenceNo && <div>Drug licence no.: {sale.pharmacyDrugLicenceNo}</div>}
           </div>
         </div>
         <div className="meta">
@@ -73,7 +76,11 @@ export default function Invoice({ sale, onClose }) {
           </div>
           <div>Authorised signatory</div>
         </div>
-        <p style={{ fontSize: 11 }}>MRP is inclusive of GST. Goods once sold are not returnable except as per store policy.</p>
+        <p className="invoice-gst-note">MRP is inclusive of GST.</p>
+        <div className="invoice-terms">
+          <strong>Terms and conditions</strong>
+          <ol>{INVOICE_TERMS.map((term) => <li key={term}>{term}</li>)}</ol>
+        </div>
       </div>
       <div className="row no-print" style={{ marginTop: 12 }}>
         <button className="btn" onClick={() => window.print()}>Print invoice</button>

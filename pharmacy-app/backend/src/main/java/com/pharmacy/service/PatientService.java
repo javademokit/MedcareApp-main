@@ -10,15 +10,16 @@ import com.pharmacy.model.PatientType;
 import com.pharmacy.repo.Repos.PatientRepository;
 import com.pharmacy.web.Dto.PatientLookupResponse;
 import jakarta.annotation.PostConstruct;
+import org.bson.Document;
 import java.time.LocalDateTime;
 import java.util.Locale;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.index.Index;
+import org.springframework.data.mongodb.core.index.CompoundIndexDefinition;
 import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Service;
 
@@ -31,12 +32,19 @@ public class PatientService {
 
     @PostConstruct
     void ensureIndexes() {
-        mongo.indexOps(Patient.class).ensureIndex(new Index().on("phone", Sort.Direction.ASC).unique().named("patient_phone_unique"));
-        mongo.indexOps(Patient.class).ensureIndex(new Index().on("patientRegNo", Sort.Direction.ASC).unique().named("patient_reg_no_unique"));
+        mongo.indexOps(Patient.class).getIndexInfo().stream()
+                .filter(index -> "patient_phone_unique".equals(index.getName())
+                        || "patient_reg_no_unique".equals(index.getName()))
+                .map(org.springframework.data.mongodb.core.index.IndexInfo::getName)
+                .forEach(name -> mongo.indexOps(Patient.class).dropIndex(name));
+        mongo.indexOps(Patient.class).ensureIndex(new CompoundIndexDefinition(
+                new Document("branchId", 1).append("phone", 1)).unique().named("branch_patient_phone"));
+        mongo.indexOps(Patient.class).ensureIndex(new CompoundIndexDefinition(
+                new Document("branchId", 1).append("patientRegNo", 1)).unique().named("branch_patient_reg_no"));
     }
 
     public PatientLookupResponse lookupByPhone(String phone) {
-        return patients.findByPhone(normalizePhone(phone))
+        return patients.findByBranchIdAndPhone(BranchContext.requireBranchId(), normalizePhone(phone))
                 .map(p -> new PatientLookupResponse(true, p.getPatientRegNo(), p.getName(), p.getPhone(),
                         p.getPatientType(), p.getPatientAge()))
                 .orElseGet(() -> new PatientLookupResponse(false, null, null, null, null, null));
@@ -44,8 +52,9 @@ public class PatientService {
 
     public Patient resolveOrRegister(String name, String phone, PatientType patientType, Integer patientAge) {
         if (phone == null || phone.isBlank()) return null;
+        String branchId = BranchContext.requireBranchId();
         String normalizedPhone = normalizePhone(phone);
-        Patient existing = patients.findByPhone(normalizedPhone).orElse(null);
+        Patient existing = patients.findByBranchIdAndPhone(branchId, normalizedPhone).orElse(null);
         if (existing != null) {
             boolean changed = false;
             if (patientType != null && existing.getPatientType() != patientType) {
@@ -61,7 +70,8 @@ public class PatientService {
         if (name == null || name.isBlank()) return null;
 
         Patient patient = Patient.builder()
-                .patientRegNo(nextRegistrationNo())
+                .branchId(branchId)
+                .patientRegNo(nextRegistrationNo(branchId))
                 .phone(normalizedPhone)
                 .name(name.trim())
                 .patientType(patientType)
@@ -78,9 +88,9 @@ public class PatientService {
         }
     }
 
-    private String nextRegistrationNo() {
+    private String nextRegistrationNo(String branchId) {
         Counter counter = mongo.findAndModify(
-                query(where("id").is("patient-registration")),
+                query(where("id").is("patient-registration-" + branchId)),
                 new Update().inc("seq", 1),
                 FindAndModifyOptions.options().upsert(true).returnNew(true),
                 Counter.class);

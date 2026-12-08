@@ -10,6 +10,7 @@ import org.springframework.data.mongodb.core.mapping.Document;
 @Document("stockMovements")
 public class StockMovement {
     @Id private String id;
+    private String branchId;
     private String batchId;
     private String medicineId;
     /** PURCHASE, SALE, SALE_CANCEL, ADJUSTMENT */

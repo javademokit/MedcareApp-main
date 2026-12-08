@@ -1,8 +1,34 @@
+import { useEffect, useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
+import api, { errMsg } from '../api';
 import { useAuth } from '../auth';
 
 export default function Layout() {
   const { user, logout, hasRole } = useAuth();
+  const [branches, setBranches] = useState([]);
+  const [branchError, setBranchError] = useState('');
+  const [selectedBranchId, setSelectedBranchId] = useState(localStorage.getItem('selectedBranchId') || '');
+  const isAdmin = user?.roles?.includes('ADMIN');
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    api.get('/branches').then(({ data }) => {
+      setBranches(data);
+      setBranchError('');
+      const saved = localStorage.getItem('selectedBranchId');
+      const validSaved = data.some((branch) => branch.id === saved);
+      const next = validSaved ? saved : user.branchId || data[0]?.id || '';
+      setSelectedBranchId(next);
+      if (next) localStorage.setItem('selectedBranchId', next);
+    }).catch((e) => setBranchError(errMsg(e)));
+  }, [isAdmin, user?.branchId]);
+
+  const selectBranch = (branchId) => {
+    setSelectedBranchId(branchId);
+    localStorage.setItem('selectedBranchId', branchId);
+    window.location.reload();
+  };
+
   const link = (to, label, show = true) =>
     show && (
       <NavLink to={to} end={to === '/'} className={({ isActive }) => (isActive ? 'active' : '')}>
@@ -30,6 +56,20 @@ export default function Layout() {
           {user.fullName}
           <br />
           {user.roles.join(', ')}
+          {isAdmin && branches.length > 0 ? (
+            <label className="branch-switcher">
+              Active branch
+              <select value={selectedBranchId} onChange={(event) => selectBranch(event.target.value)}>
+                {branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.branchName}</option>)}
+              </select>
+            </label>
+          ) : user.branchName ? (
+            <>
+              <br />
+              {user.branchName}
+            </>
+          ) : null}
+          {branchError && <small className="branch-error">{branchError}</small>}
           <br />
           <button className="btn ghost sm" onClick={logout}>Sign out</button>
         </div>

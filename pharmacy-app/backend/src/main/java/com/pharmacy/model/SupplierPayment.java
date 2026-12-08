@@ -14,6 +14,7 @@ import org.springframework.data.mongodb.core.mapping.FieldType;
 @Document("supplierPayments")
 public class SupplierPayment {
     @Id private String id;
+    @Indexed private String branchId;
     @Indexed private String supplierId;
     @Indexed private String purchaseId;
     @Field(targetType = FieldType.DECIMAL128) private BigDecimal amount;

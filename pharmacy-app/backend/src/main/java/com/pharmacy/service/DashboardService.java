@@ -33,7 +33,9 @@ public class DashboardService {
         LocalDate firstDay = today.minusDays(6);
         LocalDateTime start = firstDay.atStartOfDay();
         LocalDateTime end = today.plusDays(1).atStartOfDay();
-        Query salesQuery = query(where("invoiceDate").gte(start).lt(end).and("status").is("COMPLETED"));
+        String branchId = BranchContext.requireBranchId();
+        Query salesQuery = query(where("branchId").is(branchId)
+                .and("invoiceDate").gte(start).lt(end).and("status").is("COMPLETED"));
         salesQuery.fields().include("invoiceDate").include("grandTotal").include("paymentMode");
         List<Sale> sales = mongo.find(salesQuery, Sale.class);
 
@@ -64,8 +66,10 @@ public class DashboardService {
                         .thenComparing(PaymentModeReport::paymentMode))
                 .toList();
 
-        long expired = mongo.count(query(where("qtyAvailable").gt(0).and("expiryDate").lte(today)), Batch.class);
-        long soon = mongo.count(query(where("qtyAvailable").gt(0).and("expiryDate").gt(today).lte(today.plusDays(90))), Batch.class);
+        long expired = mongo.count(query(where("branchId").is(branchId)
+                .and("qtyAvailable").gt(0).and("expiryDate").lte(today)), Batch.class);
+        long soon = mongo.count(query(where("branchId").is(branchId)
+                .and("qtyAvailable").gt(0).and("expiryDate").gt(today).lte(today.plusDays(90))), Batch.class);
         return new DashboardResponse(salesByDay.get(today), billsByDay.get(today), soon, expired,
                 inventory.lowStock(), salesTrend, paymentBreakdown, purchases.reportTotals());
     }

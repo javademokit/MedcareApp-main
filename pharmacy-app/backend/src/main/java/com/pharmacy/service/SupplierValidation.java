@@ -14,7 +14,7 @@ public final class SupplierValidation {
             "21", "22", "23", "24", "25", "26", "27", "28", "29", "30",
             "31", "32", "33", "34", "35", "36", "37", "38", "97", "99");
     private static final String GSTIN_PATTERN = "^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$";
-    private static final String LICENCE_PATTERN = "^[A-Z0-9./-]{5,30}$";
+    private static final String LICENCE_PATTERN = "^[A-Z0-9./ -]{5,30}$";
     private static final String PHONE_PATTERN = "^[6-9][0-9]{9}$";
 
     private SupplierValidation() {}
@@ -28,7 +28,13 @@ public final class SupplierValidation {
     }
 
     public static String normalizeLicence(String licence) {
-        return licence == null ? "" : licence.trim().toUpperCase(Locale.ROOT);
+        return licence == null ? "" : licence.trim().replaceAll("\\s+", " ").toUpperCase(Locale.ROOT);
+    }
+
+    public static String licenceError(String licence) {
+        if (licence == null || !normalizeLicence(licence).matches(LICENCE_PATTERN))
+            return "Drug licence number is required and must be 5-30 letters, numbers, spaces, /, - or ..";
+        return null;
     }
 
     public static String normalizePhone(String phone) {
@@ -58,7 +64,8 @@ public final class SupplierValidation {
         if (!phone.matches(PHONE_PATTERN)) issues.add("Phone must be a valid 10-digit Indian mobile number.");
         else if (!phone.equals(supplier.getPhone())) issues.add("Phone needs normalization to " + phone + ".");
         String licence = normalizeLicence(supplier.getDrugLicenceNo());
-        if (!licence.matches(LICENCE_PATTERN)) issues.add("Drug licence number must be 5-30 letters, numbers, /, - or ..");
+        if (!licence.matches(LICENCE_PATTERN))
+            issues.add("Drug licence number must be 5-30 letters, numbers, spaces, /, - or ..");
         if (supplier.getAddress() == null || supplier.getAddress().isBlank()) issues.add("Supplier address is missing.");
         return issues;
     }
@@ -69,8 +76,8 @@ public final class SupplierValidation {
         if (request.name().trim().length() > 150) return "Supplier name must be 150 characters or fewer.";
         String gstinError = gstinError(request.gstin());
         if (gstinError != null) return gstinError;
-        if (request.drugLicenceNo() == null || !normalizeLicence(request.drugLicenceNo()).matches(LICENCE_PATTERN))
-            return "Drug licence number is required and must be 5-30 letters, numbers, /, - or ..";
+        String licenceError = licenceError(request.drugLicenceNo());
+        if (licenceError != null) return licenceError;
         if (!normalizePhone(request.phone()).matches(PHONE_PATTERN))
             return "Phone must be a 10-digit Indian mobile number, e.g. 8095042235.";
         if (request.address() == null || request.address().isBlank()) return "Address is required.";

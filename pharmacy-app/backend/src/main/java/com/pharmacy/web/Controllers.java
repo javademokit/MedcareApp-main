@@ -53,6 +53,24 @@ public final class Controllers {
         public UserResponse create(@Valid @RequestBody UserCreateRequest request) { return svc.create(request); }
     }
 
+    @RestController @RequestMapping("/api/v1/branches") @RequiredArgsConstructor
+    public static class BranchController {
+        private final BranchService svc;
+        @GetMapping @PreAuthorize("hasRole('ADMIN')")
+        public List<BranchResponse> list() { return svc.list(); }
+        @GetMapping("/current")
+        public BranchResponse current() { return svc.getCurrent(); }
+        @PostMapping @ResponseStatus(HttpStatus.CREATED) @PreAuthorize("hasRole('ADMIN')")
+        public BranchResponse create(@Valid @RequestBody BranchRequest request, Authentication auth) {
+            return svc.create(request, auth.getName());
+        }
+        @PutMapping("/{id}") @PreAuthorize("hasRole('ADMIN')")
+        public BranchResponse update(@PathVariable String id, @Valid @RequestBody BranchRequest request,
+                                     Authentication auth) {
+            return svc.update(id, request, auth.getName());
+        }
+    }
+
     @RestController @RequestMapping("/api/v1/medicines") @RequiredArgsConstructor
     public static class MedicineController {
         private final MedicineService svc;
@@ -295,6 +313,20 @@ public final class Controllers {
         public DiscountSettingsResponse update(@Valid @RequestBody DiscountSettingsUpdateRequest request,
                                                Authentication auth) {
             return svc.update(request.pharmacistDiscountPercent(), auth.getName());
+        }
+    }
+
+    @RestController @RequestMapping("/api/v1/settings/pharmacy-profile") @RequiredArgsConstructor
+    public static class PharmacyProfileController {
+        private final PharmacyProfileService svc;
+
+        @GetMapping @PreAuthorize("hasRole('ADMIN')")
+        public PharmacyProfileResponse get() { return svc.get(); }
+
+        @PutMapping @PreAuthorize("hasRole('ADMIN')")
+        public PharmacyProfileResponse update(@Valid @RequestBody PharmacyProfileUpdateRequest request,
+                                              Authentication auth) {
+            return svc.update(request, auth.getName());
         }
     }
 

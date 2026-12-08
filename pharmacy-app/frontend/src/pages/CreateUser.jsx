@@ -1,15 +1,28 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api, { errMsg } from '../api';
 import { Field } from '../components/ui';
 
-const blank = { username: '', fullName: '', password: '', confirmPassword: '', role: 'PHARMACIST', pharmacistRegNo: '' };
+const blank = { username: '', fullName: '', password: '', confirmPassword: '', role: 'PHARMACIST', pharmacistRegNo: '', branchId: '' };
 
 export default function CreateUser() {
   const navigate = useNavigate();
   const [form, setForm] = useState(blank);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [branches, setBranches] = useState([]);
+  const [loadingBranches, setLoadingBranches] = useState(true);
+
+  useEffect(() => {
+    api.get('/branches')
+      .then(({ data }) => {
+        setBranches(data);
+        const selectedBranchId = localStorage.getItem('selectedBranchId');
+        setForm((current) => ({ ...current, branchId: selectedBranchId || data[0]?.id || '' }));
+      })
+      .catch((e) => setError(errMsg(e)))
+      .finally(() => setLoadingBranches(false));
+  }, []);
 
   const createUser = async (e) => {
     e.preventDefault();
@@ -55,6 +68,13 @@ export default function CreateUser() {
               <option value="ADMIN">Admin</option>
             </select>
           </Field>
+          <Field label="Branch">
+            <select required value={form.branchId} onChange={(e) => setForm({ ...form, branchId: e.target.value })}>
+              <option value="">Select a branch</option>
+              {branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.branchName}</option>)}
+            </select>
+            {!loadingBranches && branches.length === 0 && <small>Create a branch before creating accounts.</small>}
+          </Field>
           {form.role === 'PHARMACIST' && (
             <Field label="Pharmacist registration number">
               <input required maxLength="100" value={form.pharmacistRegNo}
@@ -70,7 +90,9 @@ export default function CreateUser() {
               value={form.confirmPassword} onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })} />
           </Field>
           <div className="row full">
-            <button className="btn" disabled={busy}>{busy ? 'Creating...' : 'Create account'}</button>
+            <button className="btn" disabled={busy || loadingBranches || branches.length === 0 || !form.branchId}>
+              {busy ? 'Creating...' : 'Create account'}
+            </button>
             <button className="btn ghost" type="button" disabled={busy} onClick={() => navigate('/users')}>Cancel</button>
           </div>
         </form>

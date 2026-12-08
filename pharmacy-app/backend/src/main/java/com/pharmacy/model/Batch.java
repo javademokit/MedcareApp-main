@@ -12,9 +12,10 @@ import org.springframework.data.mongodb.core.mapping.FieldType;
 
 @Data @Builder @NoArgsConstructor @AllArgsConstructor
 @Document("batches")
-@CompoundIndex(name = "med_batch", def = "{'medicineId':1,'batchNo':1}", unique = true)
+@CompoundIndex(name = "branch_med_batch", def = "{'branchId':1,'medicineId':1,'batchNo':1}", unique = true)
 public class Batch {
     @Id private String id;
+    @Indexed private String branchId;
     @Indexed private String medicineId;
     private String batchNo;
     private LocalDate mfgDate;

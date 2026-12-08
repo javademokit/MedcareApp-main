@@ -16,7 +16,8 @@ public final class Dto {
     private Dto() {}
 
     public record LoginRequest(@NotBlank String username, @NotBlank String password) {}
-    public record LoginResponse(String token, String username, String fullName, List<String> roles) {}
+    public record LoginResponse(String token, String username, String fullName, List<String> roles,
+                                String branchId, String branchName) {}
     public record AssistantRequest(@NotBlank @Size(max = 2000) String prompt) {}
     public record AssistantResponse(String reply) {}
     public record UserCreateRequest(
@@ -24,9 +25,10 @@ public final class Dto {
             @NotBlank @Size(min = 8, max = 100) String password,
             @NotBlank @Size(max = 120) String fullName,
             @NotBlank @Pattern(regexp = "ADMIN|PHARMACIST") String role,
-            @Size(max = 100) String pharmacistRegNo) {}
+            @Size(max = 100) String pharmacistRegNo,
+            @NotBlank String branchId) {}
     public record UserResponse(String id, String username, String fullName, List<String> roles,
-                               String pharmacistRegNo, boolean active) {}
+                               String pharmacistRegNo, boolean active, String branchId, String branchName) {}
 
     public record MedicineRequest(
             @NotBlank String brandName, String genericName, String manufacturer, String dosageForm,
@@ -104,6 +106,21 @@ public final class Dto {
     public record DiscountSettingsResponse(int pharmacistDiscountPercent, int staffDiscountPercent,
                                            int adminDiscountPercent, String updatedBy,
                                            LocalDateTime updatedAt) {}
+    public record PharmacyProfileUpdateRequest(
+            @NotBlank @Size(max = 150) String pharmacyName,
+            @NotBlank @Size(max = 500) String pharmacyAddress,
+            @NotBlank @Size(max = 30) String drugLicenceNo,
+            @NotBlank @Size(max = 15) String gstin) {}
+    public record PharmacyProfileResponse(String pharmacyName, String pharmacyAddress, String drugLicenceNo,
+                                          String gstin, String updatedBy, LocalDateTime updatedAt) {}
+    public record BranchRequest(@NotBlank @Size(max = 100) String branchName,
+                                @NotBlank @Size(max = 150) String pharmacyName,
+                                @NotBlank @Size(max = 500) String pharmacyAddress,
+                                @NotBlank @Size(max = 30) String drugLicenceNo,
+                                @NotBlank @Size(max = 15) String gstin) {}
+    public record BranchResponse(String id, String branchName, String pharmacyName, String pharmacyAddress,
+                                 String drugLicenceNo, String gstin, boolean active,
+                                 String updatedBy, LocalDateTime updatedAt) {}
     public record PatientLookupResponse(boolean registered, String patientRegNo, String name, String phone,
                                         PatientType patientType, Integer patientAge) {}
     public record CancelRequest(@NotBlank String reason) {}

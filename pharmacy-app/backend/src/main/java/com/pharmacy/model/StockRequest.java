@@ -12,6 +12,7 @@ import org.springframework.data.mongodb.core.mapping.Document;
 @Document("stock_requests")
 public class StockRequest {
     @Id private String id;
+    private String branchId;
     private String medicineId;
     private String medicineName;
     private int requestedUnits;

@@ -15,6 +15,8 @@ import org.springframework.data.mongodb.core.mapping.FieldType;
 @Document("sales")
 public class Sale {
     @Id private String id;
+    @Indexed private String branchId;
+    private String branchName;
     @Indexed(unique = true) private String invoiceNo;
     @Indexed private LocalDateTime invoiceDate;
     private String patientRegNo;
@@ -39,6 +41,10 @@ public class Sale {
     private String cancelledBy;
     private String createdBy;
     private String pharmacistRegNo;
+    private String pharmacyName;
+    private String pharmacyAddress;
+    private String pharmacyDrugLicenceNo;
+    private String pharmacyGstin;
 
     @Data @Builder @NoArgsConstructor @AllArgsConstructor
     public static class Line {

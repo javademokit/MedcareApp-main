@@ -40,7 +40,8 @@ public class InventoryService {
     /** Sellable stock (ACTIVE, not expired) per medicine, in loose units. */
     public Map<String, Integer> stockByMedicine() {
         Aggregation agg = newAggregation(
-                match(where("status").is("ACTIVE").and("expiryDate").gt(LocalDate.now(IST))),
+                match(where("branchId").is(BranchContext.requireBranchId())
+                        .and("status").is("ACTIVE").and("expiryDate").gt(LocalDate.now(IST))),
                 group("medicineId").sum("qtyAvailable").as("qty"));
         Map<String, Integer> out = new HashMap<>();
         for (StockRow r : mongo.aggregate(agg, Batch.class, StockRow.class).getMappedResults()) out.put(r.getId(), r.getQty());
@@ -58,7 +59,7 @@ public class InventoryService {
 
     /** Batches with stock. days != null -> only those expiring within N days (expired ones included). */
     public List<BatchView> batches(String medicineId, Integer days) {
-        Criteria c = where("qtyAvailable").gt(0);
+        Criteria c = where("branchId").is(BranchContext.requireBranchId()).and("qtyAvailable").gt(0);
         if (medicineId != null && !medicineId.isBlank()) c.and("medicineId").is(medicineId);
         if (days != null) c.and("expiryDate").lte(LocalDate.now(IST).plusDays(days));
         List<Batch> list = mongo.find(query(c).with(Sort.by("expiryDate")).limit(300), Batch.class);
@@ -75,12 +76,13 @@ public class InventoryService {
     @Transactional
     public void adjust(AdjustRequest r) {
         if (r.qtyDelta() == 0) throw ApiException.bad("Quantity change cannot be zero");
-        var q = where("id").is(r.batchId());
+        var q = where("id").is(r.batchId()).and("branchId").is(BranchContext.requireBranchId());
         if (r.qtyDelta() < 0) q = q.and("qtyAvailable").gte(-r.qtyDelta());
         Batch b = mongo.findAndModify(query(q), new Update().inc("qtyAvailable", r.qtyDelta()),
                 FindAndModifyOptions.options().returnNew(true), Batch.class);
         if (b == null) throw ApiException.bad("Batch not found or not enough stock for this reduction");
-        mongo.insert(StockMovement.builder().batchId(b.getId()).medicineId(b.getMedicineId()).type("ADJUSTMENT")
+        mongo.insert(StockMovement.builder().branchId(BranchContext.requireBranchId())
+                .batchId(b.getId()).medicineId(b.getMedicineId()).type("ADJUSTMENT")
                 .qty(r.qtyDelta()).refType("ADJUSTMENT").reason(r.reason()).at(LocalDateTime.now())
                 .by(AuditService.currentUser()).build());
         audit.log("ADJUST_STOCK", "Batch", b.getId(), r.qtyDelta() + " units: " + r.reason());
@@ -88,7 +90,9 @@ public class InventoryService {
 
     public void setStatus(String batchId, String status) {
         if (!BATCH_STATUSES.contains(status)) throw ApiException.bad("Status must be one of " + BATCH_STATUSES);
-        var res = mongo.updateFirst(query(where("id").is(batchId)), new Update().set("status", status), Batch.class);
+        var res = mongo.updateFirst(query(where("id").is(batchId)
+                .and("branchId").is(BranchContext.requireBranchId())),
+                new Update().set("status", status), Batch.class);
         if (res.getMatchedCount() == 0) throw ApiException.notFound("Batch not found");
         audit.log("BATCH_STATUS", "Batch", batchId, status);
     }

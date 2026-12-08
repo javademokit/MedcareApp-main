@@ -24,6 +24,7 @@ public class StockRequestService {
 
     public StockRequest create(StockRequestCreate body, String username) {
         validatePatientRange(body.patientGroup(), body.minAgeYears(), body.maxAgeYears());
+        String branchId = BranchContext.requireBranchId();
         String medicineName = body.medicineName().trim();
         String medicineId = body.medicineId();
         if (medicineId != null && !medicineId.isBlank()) {
@@ -31,15 +32,16 @@ public class StockRequestService {
                     .orElseThrow(() -> ApiException.notFound("Medicine not found"));
             medicineId = medicine.getId();
             medicineName = medicine.getBrandName();
-            if (requests.existsByMedicineIdAndStatusIn(medicineId, ACTIVE_STATUSES)
-                    || requests.existsByMedicineNameIgnoreCaseAndStatusIn(medicineName, ACTIVE_STATUSES))
+            if (requests.existsByBranchIdAndMedicineIdAndStatusIn(branchId, medicineId, ACTIVE_STATUSES)
+                    || requests.existsByBranchIdAndMedicineNameIgnoreCaseAndStatusIn(branchId, medicineName, ACTIVE_STATUSES))
                 throw ApiException.conflict("An active restock request already exists for " + medicineName);
-        } else if (requests.existsByMedicineNameIgnoreCaseAndStatusIn(medicineName, ACTIVE_STATUSES)) {
+        } else if (requests.existsByBranchIdAndMedicineNameIgnoreCaseAndStatusIn(branchId, medicineName, ACTIVE_STATUSES)) {
             throw ApiException.conflict("An active request already exists for " + medicineName);
         }
 
         LocalDateTime now = LocalDateTime.now(InventoryService.IST);
-        StockRequest request = requests.save(StockRequest.builder().medicineId(medicineId).medicineName(medicineName)
+        StockRequest request = requests.save(StockRequest.builder().branchId(branchId)
+                .medicineId(medicineId).medicineName(medicineName)
                 .requestedUnits(body.requestedUnits()).patientGroup(body.patientGroup())
                 .minAgeYears(body.minAgeYears()).maxAgeYears(body.maxAgeYears())
                 .notes(body.notes()).status("OPEN").requestedBy(username)
@@ -63,15 +65,18 @@ public class StockRequestService {
     }
 
     public List<StockRequest> mine(String username) {
-        return requests.findAllByRequestedByOrderByRequestedAtDesc(username);
+        return requests.findAllByBranchIdAndRequestedByOrderByRequestedAtDesc(
+                BranchContext.requireBranchId(), username);
     }
 
     public List<StockRequest> all() {
-        return requests.findAllByOrderByRequestedAtDesc();
+        return requests.findAllByBranchIdOrderByRequestedAtDesc(BranchContext.requireBranchId());
     }
 
     public StockRequest update(String id, StockRequestUpdate body, String username) {
-        StockRequest request = requests.findById(id).orElseThrow(() -> ApiException.notFound("Stock request not found"));
+        String branchId = BranchContext.requireBranchId();
+        StockRequest request = requests.findById(id).filter(item -> branchId.equals(item.getBranchId()))
+                .orElseThrow(() -> ApiException.notFound("Stock request not found"));
         String current = request.getStatus();
         String next = body.status();
         boolean validTransition = switch (next) {

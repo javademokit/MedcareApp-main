@@ -15,6 +15,7 @@ public class User {
     private String fullName;
     /** ADMIN, MANAGER, PHARMACIST, CASHIER, STOREKEEPER, AUDITOR */
     private Set<String> roles;
+    private String branchId;
     private String pharmacistRegNo;
     private boolean active;
 }

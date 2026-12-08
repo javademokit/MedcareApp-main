@@ -14,9 +14,10 @@ import org.springframework.data.mongodb.core.mapping.FieldType;
 
 @Data @Builder @NoArgsConstructor @AllArgsConstructor
 @Document("grns")
-@CompoundIndex(name = "supplier_invoice", def = "{'supplierId':1,'supplierInvoiceNo':1}", unique = true)
+@CompoundIndex(name = "branch_supplier_invoice", def = "{'branchId':1,'supplierId':1,'supplierInvoiceNo':1}", unique = true)
 public class Grn {
     @Id private String id;
+    @Indexed private String branchId;
     private String supplierId;
     private String supplierName;
     private String supplierGstin;

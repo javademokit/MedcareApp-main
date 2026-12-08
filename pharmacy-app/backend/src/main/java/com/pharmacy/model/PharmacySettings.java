@@ -13,6 +13,10 @@ import org.springframework.data.mongodb.core.mapping.Document;
 public class PharmacySettings {
     @Id private String id;
     private int pharmacistDiscountPercent;
+    private String pharmacyName;
+    private String pharmacyAddress;
+    private String drugLicenceNo;
+    private String gstin;
     private String updatedBy;
     private LocalDateTime updatedAt;
 }

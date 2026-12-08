@@ -50,6 +50,7 @@ public class PurchaseService {
 
     @Transactional
     public Grn createGrn(GrnRequest request, String source) {
+        String branchId = BranchContext.requireBranchId();
         Supplier supplier = suppliers.findById(request.supplierId())
                 .orElseThrow(() -> ApiException.notFound("Supplier not found"));
         if (Boolean.FALSE.equals(supplier.getActive())) throw ApiException.bad("This supplier is inactive.");
@@ -103,7 +104,8 @@ public class PurchaseService {
             int freeQty = unitQuantities ? itemFreeQty : Math.multiplyExact(freePacks, medicine.getUnitsPerPack());
             int stockUnits = Math.addExact(qty, freeQty);
 
-            Batch existing = batches.findByMedicineIdAndBatchNo(medicine.getId(), batchNo).orElse(null);
+            Batch existing = batches.findByBranchIdAndMedicineIdAndBatchNo(
+                    branchId, medicine.getId(), batchNo).orElse(null);
             if (existing != null && !existing.getExpiryDate().equals(item.expiryDate()))
                 throw ApiException.bad("Batch " + batchNo + " already exists with a different expiry date");
 
@@ -149,7 +151,8 @@ public class PurchaseService {
         BigDecimal net = subtotal.subtract(discountAmount).add(cgst).add(sgst).add(igst).setScale(2, RoundingMode.HALF_UP);
         String user = AuditService.currentUser();
         LocalDateTime now = LocalDateTime.now(InventoryService.IST);
-        Grn grn = grns.save(Grn.builder().supplierId(supplier.getId()).supplierName(supplier.getName())
+        Grn grn = grns.save(Grn.builder().branchId(branchId)
+                .supplierId(supplier.getId()).supplierName(supplier.getName())
                 .supplierGstin(supplier.getGstin()).supplierDrugLicenceNo(supplier.getDrugLicenceNo())
                 .supplierEmail(supplier.getEmail()).supplierInvoiceNo(invoiceNo).invoiceDate(request.invoiceDate())
                 .receivedDate(today).dueDate(request.dueDate()).items(grnItems).subtotal(subtotal).discountAmount(discountAmount)
@@ -163,17 +166,19 @@ public class PurchaseService {
             String batchId;
             if (p.existing() != null) {
                 Batch existing = p.existing();
-                mongo.updateFirst(query(where("id").is(existing.getId())),
+                mongo.updateFirst(query(where("id").is(existing.getId()).and("branchId").is(branchId)),
                         new Update().inc("qtyAvailable", p.stockUnits())
                                 .set("mrp", new Decimal128(item.getMrp()))
                                 .set("purchaseRate", new Decimal128(item.getRate())), Batch.class);
                 batchId = existing.getId();
             } else {
-                batchId = batches.save(Batch.builder().medicineId(p.medicine().getId()).batchNo(item.getBatchNo())
+                batchId = batches.save(Batch.builder().branchId(branchId)
+                        .medicineId(p.medicine().getId()).batchNo(item.getBatchNo())
                         .mfgDate(item.getMfgDate()).expiryDate(item.getExpiryDate()).purchaseRate(item.getRate())
                         .mrp(item.getMrp()).qtyAvailable(p.stockUnits()).supplierId(supplier.getId()).status("ACTIVE").build()).getId();
             }
-            mongo.insert(StockMovement.builder().batchId(batchId).medicineId(p.medicine().getId()).type("PURCHASE")
+            mongo.insert(StockMovement.builder().branchId(branchId).batchId(batchId)
+                    .medicineId(p.medicine().getId()).type("PURCHASE")
                     .qty(p.stockUnits()).refType("GRN").refId(grn.getId()).reason(invoiceNo).at(now).by(user).build());
         }
         audit.log("GRN", "Grn", grn.getId(), supplier.getName() + " / " + invoiceNo + " / " + source);
@@ -183,7 +188,8 @@ public class PurchaseService {
     public PurchasePage page(PurchaseFilters filters) {
         int page = Math.max(0, filters.page());
         int pageSize = Math.min(100, Math.max(25, filters.pageSize() <= 0 ? 25 : filters.pageSize()));
-        List<Grn> all = grns.findAll().stream()
+        String branchId = BranchContext.requireBranchId();
+        List<Grn> all = grns.findAll().stream().filter(grn -> branchId.equals(grn.getBranchId()))
                 .filter(grn -> filters.from() == null || !purchaseDate(grn).isBefore(filters.from()))
                 .filter(grn -> filters.to() == null || !purchaseDate(grn).isAfter(filters.to()))
                 .filter(grn -> blank(filters.supplierId()) || filters.supplierId().equals(grn.getSupplierId()))
@@ -207,7 +213,9 @@ public class PurchaseService {
     }
 
     public Grn get(String id) {
-        Grn purchase = grns.findById(id).orElseThrow(() -> ApiException.notFound("Purchase not found"));
+        String branchId = BranchContext.requireBranchId();
+        Grn purchase = grns.findById(id).filter(grn -> branchId.equals(grn.getBranchId()))
+                .orElseThrow(() -> ApiException.notFound("Purchase not found"));
         refreshPaymentFields(purchase);
         return purchase;
     }
@@ -227,7 +235,8 @@ public class PurchaseService {
         BigDecimal outstanding = total(purchase).subtract(paid(purchase)).setScale(2, RoundingMode.HALF_UP);
         if (request.amount().compareTo(outstanding) > 0)
             throw ApiException.bad("Payment cannot exceed the outstanding balance of " + outstanding.toPlainString() + ".");
-        SupplierPayment payment = payments.save(SupplierPayment.builder().supplierId(purchase.getSupplierId())
+        SupplierPayment payment = payments.save(SupplierPayment.builder().branchId(BranchContext.requireBranchId())
+                .supplierId(purchase.getSupplierId())
                 .purchaseId(purchase.getId()).amount(request.amount().setScale(2, RoundingMode.HALF_UP))
                 .paymentDate(request.paymentDate()).mode(request.mode()).referenceNo(trim(request.referenceNo()))
                 .notes(trim(request.notes())).enteredBy(AuditService.currentUser())
@@ -258,7 +267,8 @@ public class PurchaseService {
         String user = AuditService.currentUser();
         LocalDateTime now = LocalDateTime.now(InventoryService.IST);
         for (Grn.Item item : purchase.getItems()) {
-            Batch batch = batches.findByMedicineIdAndBatchNo(item.getMedicineId(), item.getBatchNo())
+            Batch batch = batches.findByBranchIdAndMedicineIdAndBatchNo(
+                            BranchContext.requireBranchId(), item.getMedicineId(), item.getBatchNo())
                     .orElseThrow(() -> ApiException.conflict("Cannot void: batch " + item.getBatchNo() + " no longer exists."));
             int receivedUnits = item.getQty() > 0 || item.getFreeQty() > 0
                     ? Math.addExact(item.getQty(), item.getFreeQty())
@@ -269,14 +279,17 @@ public class PurchaseService {
                         + " has already been sold or adjusted.");
         }
         for (Grn.Item item : purchase.getItems()) {
-            Batch batch = batches.findByMedicineIdAndBatchNo(item.getMedicineId(), item.getBatchNo()).orElseThrow();
+            Batch batch = batches.findByBranchIdAndMedicineIdAndBatchNo(
+                    BranchContext.requireBranchId(), item.getMedicineId(), item.getBatchNo()).orElseThrow();
             int receivedUnits = item.getQty() > 0 || item.getFreeQty() > 0
                     ? Math.addExact(item.getQty(), item.getFreeQty())
                     : Math.multiplyExact(item.getPacks() + item.getFreePacks(),
                     medicines.findById(item.getMedicineId()).orElseThrow().getUnitsPerPack());
-            mongo.updateFirst(query(where("id").is(batch.getId()).and("qtyAvailable").gte(receivedUnits)),
+            mongo.updateFirst(query(where("id").is(batch.getId()).and("branchId").is(BranchContext.requireBranchId())
+                            .and("qtyAvailable").gte(receivedUnits)),
                     new Update().inc("qtyAvailable", -receivedUnits), Batch.class);
-            mongo.insert(StockMovement.builder().batchId(batch.getId()).medicineId(item.getMedicineId())
+            mongo.insert(StockMovement.builder().branchId(BranchContext.requireBranchId())
+                    .batchId(batch.getId()).medicineId(item.getMedicineId())
                     .type("PURCHASE_VOID").qty(-receivedUnits).refType("GRN").refId(purchase.getId())
                     .reason(reason.trim()).at(now).by(user).build());
         }
@@ -339,8 +352,8 @@ public class PurchaseService {
             throw ApiException.bad("A valid report date range is required.");
         LocalDateTime start = from.atStartOfDay();
         LocalDateTime end = to.plusDays(1).atStartOfDay();
-        List<Sale> salesInPeriod = mongo.find(query(where("invoiceDate").gte(start).lt(end)
-                .and("status").ne("CANCELLED")), Sale.class).stream()
+        List<Sale> salesInPeriod = mongo.find(query(where("branchId").is(BranchContext.requireBranchId())
+                .and("invoiceDate").gte(start).lt(end).and("status").ne("CANCELLED")), Sale.class).stream()
                 .filter(sale -> !"CANCELLED".equals(sale.getStatus()))
                 .toList();
         Set<String> batchIds = salesInPeriod.stream().filter(sale -> sale.getItems() != null)
@@ -393,7 +406,9 @@ public class PurchaseService {
 
     public PurchaseReportTotals reportTotals() {
         LocalDate today = LocalDate.now(InventoryService.IST);
-        List<Grn> purchases = grns.findAll().stream().filter(this::isActive).toList();
+        String branchId = BranchContext.requireBranchId();
+        List<Grn> purchases = grns.findAll().stream()
+                .filter(grn -> branchId.equals(grn.getBranchId())).filter(this::isActive).toList();
         BigDecimal todayTotal = purchases.stream().filter(g -> purchaseDate(g).equals(today))
                 .map(this::total).reduce(ZERO, BigDecimal::add);
         BigDecimal monthTotal = purchases.stream().filter(g -> YearMonth.from(purchaseDate(g)).equals(YearMonth.from(today)))
@@ -406,13 +421,16 @@ public class PurchaseService {
 
     private boolean invoiceExists(String supplierId, String invoiceNo, String excludedId) {
         String normalized = invoiceNo.trim().toLowerCase(Locale.ROOT);
-        return grns.findAll().stream().anyMatch(grn -> supplierId.equals(grn.getSupplierId())
+        String branchId = BranchContext.requireBranchId();
+        return grns.findAll().stream().anyMatch(grn -> branchId.equals(grn.getBranchId())
+                && supplierId.equals(grn.getSupplierId())
                 && !java.util.Objects.equals(grn.getId(), excludedId) && isActive(grn)
                 && lower(grn.getSupplierInvoiceNo()).equals(normalized));
     }
 
     private List<Grn> activePurchases(LocalDate from, LocalDate to) {
-        return grns.findAll().stream().filter(this::isActive)
+        String branchId = BranchContext.requireBranchId();
+        return grns.findAll().stream().filter(grn -> branchId.equals(grn.getBranchId())).filter(this::isActive)
                 .filter(g -> from == null || !purchaseDate(g).isBefore(from))
                 .filter(g -> to == null || !purchaseDate(g).isAfter(to)).toList();
     }

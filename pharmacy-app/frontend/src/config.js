@@ -1,9 +1,6 @@
-// Shown on printed invoices. Replace with your store's real licence details.
-export const STORE = {
-  name: 'Sunrise Pharmacy',
-  address: '12, Main Road, Bengaluru, Karnataka 560001',
-  phone: '080 0000 0000',
-  gstin: '29ABCDE1234F1Z5',
-  drugLicence: 'KA-RD-20/21-00000',
-};
 export const RESTRICTED = ['H', 'H1', 'X', 'NDPS'];
+export const INVOICE_TERMS = [
+  'Medicines once sold cannot be returned or exchanged, except for defective, damaged, expired, or wrongly supplied products.',
+  'Please check the medicine name, quantity, and expiry date before leaving the pharmacy.',
+  'Prescription medicines will be sold only against a valid prescription, wherever legally required.',
+];

@@ -4,14 +4,18 @@ import java.time.LocalDateTime;
 import lombok.*;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.index.Indexed;
+import org.springframework.data.mongodb.core.index.CompoundIndex;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 @Data @Builder @NoArgsConstructor @AllArgsConstructor
 @Document("patients")
+@CompoundIndex(name = "branch_patient_phone", def = "{'branchId':1,'phone':1}", unique = true)
+@CompoundIndex(name = "branch_patient_reg_no", def = "{'branchId':1,'patientRegNo':1}", unique = true)
 public class Patient {
     @Id private String id;
-    @Indexed(unique = true) private String patientRegNo;
-    @Indexed(unique = true) private String phone;
+    private String branchId;
+    private String patientRegNo;
+    private String phone;
     private String name;
     private PatientType patientType;
     private Integer patientAge;

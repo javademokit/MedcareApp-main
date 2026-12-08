@@ -5,6 +5,13 @@ const api = axios.create({ baseURL: '/api/v1' });
 api.interceptors.request.use((cfg) => {
   const t = localStorage.getItem('token');
   if (t) cfg.headers.Authorization = `Bearer ${t}`;
+  if (t) {
+    const user = JSON.parse(localStorage.getItem('user') || 'null');
+    const branchId = user?.roles?.includes('ADMIN')
+      ? localStorage.getItem('selectedBranchId') || user.branchId
+      : null;
+    if (branchId) cfg.headers['X-Branch-Id'] = branchId;
+  }
   return cfg;
 });
 

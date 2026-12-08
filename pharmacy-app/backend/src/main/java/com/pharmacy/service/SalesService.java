@@ -38,6 +38,7 @@ public class SalesService {
     private final MongoTemplate mongo;
     private final AuditService audit;
     private final DiscountSettingsService discountSettings;
+    private final PharmacyProfileService pharmacyProfile;
 
     @Value("${pharmacy.max-discount-percent:30}") private int maxDiscount;
     @Value("${pharmacy.admin-max-discount-percent:50}") private int adminMaxDiscount;
@@ -80,6 +81,11 @@ public class SalesService {
         return staffCap;
     }
 
+    static void validatePharmacistRegistration(String registrationNumber) {
+        if (isBlank(registrationNumber))
+            throw ApiException.forbidden("Your pharmacist account needs a registration number before dispensing prescription medicines");
+    }
+
     /** POS search: medicine + sellable stock + MRP and expiry of the batch that FEFO will pick first. */
     public List<LookupRow> lookup(String q, PatientGroup patientGroup) {
         List<LookupRow> rows = new ArrayList<>();
@@ -99,7 +105,8 @@ public class SalesService {
     }
 
     private List<Batch> sellableBatches(String medicineId) {
-        return mongo.find(query(where("medicineId").is(medicineId).and("status").is("ACTIVE")
+        return mongo.find(query(where("branchId").is(BranchContext.requireBranchId())
+                .and("medicineId").is(medicineId).and("status").is("ACTIVE")
                 .and("expiryDate").gt(LocalDate.now(InventoryService.IST)).and("qtyAvailable").gt(0))
                 .with(Sort.by("expiryDate")), Batch.class); // FEFO
     }
@@ -108,6 +115,8 @@ public class SalesService {
     public Sale create(SaleRequest req, Authentication auth) {
         validatePatientDetails(req.patientType(), req.patientAge());
         String user = auth.getName();
+        String branchId = BranchContext.requireBranchId();
+        PharmacyProfileResponse profile = pharmacyProfile.get();
         boolean pharmacist = has(auth, "PHARMACIST");
         int pharmacistCap = pharmacist && !has(auth, "ADMIN")
                 ? discountSettings.get().pharmacistDiscountPercent() : maxDiscount;
@@ -125,6 +134,7 @@ public class SalesService {
                 needsRx = true;
                 if (!pharmacist) throw ApiException.forbidden(m.getBrandName() + " (Schedule " + m.getSchedule()
                         + ") can only be sold by a registered pharmacist");
+                validatePharmacistRegistration(dispenser.getPharmacistRegNo());
             }
             validateSaleQuantity(m, it.qty());
             BigDecimal discountAmountPerPack = it.discountAmountPerPack() == null
@@ -146,13 +156,14 @@ public class SalesService {
                 if (take == 0) continue;
                 // atomic guard against concurrent billing of the same batch
                 Batch upd = mongo.findAndModify(
-                        query(where("id").is(b.getId()).and("qtyAvailable").gte(take).and("status").is("ACTIVE")),
+                        query(where("id").is(b.getId()).and("branchId").is(branchId)
+                                .and("qtyAvailable").gte(take).and("status").is("ACTIVE")),
                         new Update().inc("qtyAvailable", -take), FindAndModifyOptions.options().returnNew(true), Batch.class);
                 if (upd == null) throw ApiException.conflict("Stock changed while billing " + m.getBrandName() + ". Please retry.");
                 remaining -= take;
                 lines.add(buildLine(m, b, take, discountAmountPerPack, req.interState()));
                 movements.add(StockMovement.builder().batchId(b.getId()).medicineId(m.getId()).type("SALE").qty(-take)
-                        .refType("SALE").at(LocalDateTime.now()).by(user).build());
+                        .branchId(branchId).refType("SALE").at(LocalDateTime.now()).by(user).build());
             }
         }
         Patient patient = patients.resolveOrRegister(req.customerName(), req.customerPhone(),
@@ -170,17 +181,20 @@ public class SalesService {
                 sgst = sum(lines, Sale.Line::getSgst), igst = sum(lines, Sale.Line::getIgst), gross = sum(lines, Sale.Line::getTotal);
         BigDecimal grand = roundGrandTotal(gross);
 
-        Sale sale = sales.save(Sale.builder().invoiceNo(nextInvoiceNo()).invoiceDate(LocalDateTime.now(InventoryService.IST))
+        Sale sale = sales.save(Sale.builder().branchId(branchId).invoiceNo(nextInvoiceNo()).invoiceDate(LocalDateTime.now(InventoryService.IST))
                 .patientRegNo(patient == null ? null : patient.getPatientRegNo()).customerName(patientName)
                 .customerPhone(patientPhone).patientType(patientType).patientAge(patientAge).doctorName(req.doctorName())
                 .doctorRegNo(req.doctorRegNo()).interState(req.interState()).items(lines).taxable(taxable).cgst(cgst)
                 .sgst(sgst).igst(igst).roundOff(grand.subtract(gross)).grandTotal(grand).paymentMode(req.paymentMode())
-                .status("COMPLETED").createdBy(user).pharmacistRegNo(pharmacist ? dispenser.getPharmacistRegNo() : null).build());
+                .status("COMPLETED").createdBy(user).pharmacistRegNo(pharmacist ? dispenser.getPharmacistRegNo() : null)
+                .pharmacyName(profile.pharmacyName()).pharmacyAddress(profile.pharmacyAddress())
+                .pharmacyDrugLicenceNo(profile.drugLicenceNo()).pharmacyGstin(profile.gstin()).build());
 
         for (StockMovement mv : movements) { mv.setRefId(sale.getId()); mongo.insert(mv); }
         for (Sale.Line l : lines) {
             String reg = "H1".equals(l.getSchedule()) ? "H1" : ("X".equals(l.getSchedule()) || "NDPS".equals(l.getSchedule())) ? "X" : null;
-            if (reg != null) mongo.insert(RegisterEntry.builder().register(reg).saleId(sale.getId()).invoiceNo(sale.getInvoiceNo())
+            if (reg != null) mongo.insert(RegisterEntry.builder().branchId(branchId).register(reg)
+                    .saleId(sale.getId()).invoiceNo(sale.getInvoiceNo())
                     .medicineId(l.getMedicineId()).medicineName(l.getName()).batchNo(l.getBatchNo()).qty(l.getQty())
                     .patientName(patientName).doctorName(req.doctorName()).doctorRegNo(req.doctorRegNo())
                     .dispensedBy(user).pharmacistRegNo(dispenser.getPharmacistRegNo()).at(LocalDateTime.now()).build());
@@ -249,19 +263,43 @@ public class SalesService {
         return String.format("INV/%s/%06d", fy, c.getSeq());
     }
 
-    public List<Sale> recent(int limit) { return sales.findAllByOrderByInvoiceDateDesc(PageRequest.of(0, limit)); }
+    public List<Sale> recent(int limit) {
+        PharmacyProfileResponse profile = pharmacyProfile.get();
+        return sales.findAllByBranchIdOrderByInvoiceDateDesc(BranchContext.requireBranchId(), PageRequest.of(0, limit)).stream()
+                .map(sale -> applyPharmacyProfileFallback(sale, profile)).toList();
+    }
 
-    public Sale get(String id) { return sales.findById(id).orElseThrow(() -> ApiException.notFound("Invoice not found")); }
+    public Sale get(String id) {
+        return applyPharmacyProfileFallback(findStoredSale(id), pharmacyProfile.get());
+    }
+
+    static Sale applyPharmacyProfileFallback(Sale sale, PharmacyProfileResponse profile) {
+        if (profile == null) return sale;
+        if (isBlank(sale.getPharmacyName())) sale.setPharmacyName(profile.pharmacyName());
+        if (isBlank(sale.getPharmacyAddress())) sale.setPharmacyAddress(profile.pharmacyAddress());
+        if (isBlank(sale.getPharmacyDrugLicenceNo())) sale.setPharmacyDrugLicenceNo(profile.drugLicenceNo());
+        if (isBlank(sale.getPharmacyGstin())) sale.setPharmacyGstin(profile.gstin());
+        return sale;
+    }
+
+    private Sale findStoredSale(String id) {
+        String branchId = BranchContext.requireBranchId();
+        return sales.findById(id).filter(sale -> branchId.equals(sale.getBranchId()))
+                .orElseThrow(() -> ApiException.notFound("Invoice not found"));
+    }
 
     /** Cancel = status change + stock restored. Invoices and register lines are never deleted. */
     @Transactional
     public Sale cancel(String id, String reason) {
-        Sale s = get(id);
+        Sale s = findStoredSale(id);
         if (!"COMPLETED".equals(s.getStatus())) throw ApiException.conflict("Invoice is already cancelled");
         String user = AuditService.currentUser();
         for (Sale.Line l : s.getItems()) {
-            mongo.updateFirst(query(where("id").is(l.getBatchId())), new Update().inc("qtyAvailable", l.getQty()), Batch.class);
-            mongo.insert(StockMovement.builder().batchId(l.getBatchId()).medicineId(l.getMedicineId()).type("SALE_CANCEL")
+            mongo.updateFirst(query(where("id").is(l.getBatchId())
+                    .and("branchId").is(BranchContext.requireBranchId())),
+                    new Update().inc("qtyAvailable", l.getQty()), Batch.class);
+            mongo.insert(StockMovement.builder().branchId(BranchContext.requireBranchId())
+                    .batchId(l.getBatchId()).medicineId(l.getMedicineId()).type("SALE_CANCEL")
                     .qty(l.getQty()).refType("SALE").refId(s.getId()).reason(reason).at(LocalDateTime.now()).by(user).build());
         }
         s.setStatus("CANCELLED"); s.setCancelReason(reason); s.setCancelledBy(user);
@@ -271,6 +309,7 @@ public class SalesService {
     }
 
     public List<RegisterEntry> register(String reg, LocalDate from, LocalDate to, RegisterRepository repo) {
-        return repo.findByRegisterAndAtBetweenOrderByAtAsc(reg.toUpperCase(), from.atStartOfDay(), to.plusDays(1).atStartOfDay());
+        return repo.findByBranchIdAndRegisterAndAtBetweenOrderByAtAsc(BranchContext.requireBranchId(),
+                reg.toUpperCase(), from.atStartOfDay(), to.plusDays(1).atStartOfDay());
     }
 }

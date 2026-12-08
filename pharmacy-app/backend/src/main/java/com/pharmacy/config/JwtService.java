@@ -21,9 +21,10 @@ public class JwtService {
         this.expiryMs = minutes * 60_000;
     }
 
-    public String create(String username, List<String> roles) {
+    public String create(String username, List<String> roles, String branchId) {
         Date now = new Date();
         return Jwts.builder().subject(username).claim("roles", roles)
+                .claim("branchId", branchId)
                 .issuedAt(now).expiration(new Date(now.getTime() + expiryMs))
                 .signWith(key).compact();
     }

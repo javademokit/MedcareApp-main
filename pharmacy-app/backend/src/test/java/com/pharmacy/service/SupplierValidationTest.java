@@ -13,12 +13,13 @@ class SupplierValidationTest {
         assertEquals("8095042235", SupplierValidation.normalizePhone("+91 80950-42235"));
         assertEquals("8095042235", SupplierValidation.normalizePhone("8095042235"));
         assertEquals("29ABCDE1234F1Z5", SupplierValidation.normalizeGstin(" 29abcde1234f1z5 "));
+        assertEquals("KA -861-249970", SupplierValidation.normalizeLicence(" ka   -861-249970 "));
     }
 
     @Test
     void acceptsValidSupplierAndRejectsMalformedGstinAndPhone() {
         SupplierRequest valid = new SupplierRequest("Example Distributor", "29ABCDE1234F1Z5",
-                "KA-WS-0001", null, "+91 80950 42235", "Bengaluru", false);
+                "KA -861-249970", null, "+91 80950 42235", "Bengaluru", false);
         assertNull(SupplierValidation.validate(valid));
 
         SupplierRequest badGstin = new SupplierRequest("Example Distributor", "234566",

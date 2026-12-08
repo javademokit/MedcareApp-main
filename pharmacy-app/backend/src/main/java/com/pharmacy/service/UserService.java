@@ -1,7 +1,9 @@
 package com.pharmacy.service;
 
 import com.pharmacy.common.ApiException;
+import com.pharmacy.model.Branch;
 import com.pharmacy.model.User;
+import com.pharmacy.repo.Repos.BranchRepository;
 import com.pharmacy.repo.Repos.UserRepository;
 import com.pharmacy.web.Dto.UserCreateRequest;
 import com.pharmacy.web.Dto.UserResponse;
@@ -20,11 +22,12 @@ public class UserService {
     private static final Set<String> ALLOWED_ROLES = Set.of("ADMIN", "PHARMACIST");
 
     private final UserRepository users;
+    private final BranchRepository branches;
     private final PasswordEncoder passwordEncoder;
     private final AuditService audit;
 
     public List<UserResponse> list() {
-        return users.findAll().stream().map(UserService::toResponse)
+        return users.findAll().stream().map(this::toResponse)
                 .sorted(Comparator.comparing(UserResponse::username)).toList();
     }
 
@@ -39,8 +42,11 @@ public class UserService {
             throw ApiException.bad("Pharmacist registration number is required");
         if (users.existsByUsernameIgnoreCase(username)) throw ApiException.conflict("Username is already in use");
 
+        Branch branch = branches.findById(request.branchId()).filter(Branch::isActive)
+                .orElseThrow(() -> ApiException.bad("Select an active pharmacy branch."));
         User user = User.builder().username(username).fullName(fullName)
                 .passwordHash(passwordEncoder.encode(request.password())).roles(Set.of(role))
+                .branchId(branch.getId())
                 .pharmacistRegNo("PHARMACIST".equals(role) ? pharmacistRegNo : null).active(true).build();
         User saved;
         try {
@@ -53,9 +59,11 @@ public class UserService {
         return toResponse(saved);
     }
 
-    private static UserResponse toResponse(User user) {
+    private UserResponse toResponse(User user) {
         List<String> roles = user.getRoles() == null ? List.of() : user.getRoles().stream().sorted().toList();
+        String branchName = user.getBranchId() == null ? null : branches.findById(user.getBranchId())
+                .map(Branch::getBranchName).orElse(null);
         return new UserResponse(user.getId(), user.getUsername(), user.getFullName(), roles,
-                user.getPharmacistRegNo(), user.isActive());
+                user.getPharmacistRegNo(), user.isActive(), user.getBranchId(), branchName);
     }
 }

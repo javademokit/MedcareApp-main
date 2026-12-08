@@ -16,17 +16,21 @@ public final class Repos {
         Optional<User> findByUsernameIgnoreCase(String username);
         boolean existsByUsernameIgnoreCase(String username);
     }
+    public interface BranchRepository extends MongoRepository<Branch, String> {}
     public interface MedicineRepository extends MongoRepository<Medicine, String> {}
     public interface BatchRepository extends MongoRepository<Batch, String> {
         Optional<Batch> findByMedicineIdAndBatchNo(String medicineId, String batchNo);
+        Optional<Batch> findByBranchIdAndMedicineIdAndBatchNo(String branchId, String medicineId, String batchNo);
     }
     public interface SupplierRepository extends MongoRepository<Supplier, String> {}
     public interface PatientRepository extends MongoRepository<Patient, String> {
         Optional<Patient> findByPhone(String phone);
+        Optional<Patient> findByBranchIdAndPhone(String branchId, String phone);
     }
     public interface GrnRepository extends MongoRepository<Grn, String> {
         boolean existsBySupplierIdAndSupplierInvoiceNo(String supplierId, String invoiceNo);
         List<Grn> findAllByOrderByCreatedAtDesc(Pageable p);
+        List<Grn> findAllByBranchIdOrderByCreatedAtDesc(String branchId, Pageable p);
     }
     public interface SupplierPaymentRepository extends MongoRepository<SupplierPayment, String> {
         List<SupplierPayment> findAllByPurchaseIdOrderByPaymentDateAscCreatedAtAsc(String purchaseId);
@@ -34,16 +38,24 @@ public final class Repos {
     }
     public interface SaleRepository extends MongoRepository<Sale, String> {
         List<Sale> findAllByOrderByInvoiceDateDesc(Pageable p);
+        List<Sale> findAllByBranchIdOrderByInvoiceDateDesc(String branchId, Pageable p);
+        List<Sale> findAllByCreatedByAndPharmacistRegNo(String username, String pharmacistRegNo);
     }
     public interface StockRequestRepository extends MongoRepository<StockRequest, String> {
         List<StockRequest> findAllByOrderByRequestedAtDesc();
+        List<StockRequest> findAllByBranchIdOrderByRequestedAtDesc(String branchId);
         List<StockRequest> findAllByRequestedByOrderByRequestedAtDesc(String username);
+        List<StockRequest> findAllByBranchIdAndRequestedByOrderByRequestedAtDesc(String branchId, String username);
         boolean existsByMedicineIdAndStatusIn(String medicineId, Collection<String> statuses);
         boolean existsByMedicineNameIgnoreCaseAndStatusIn(String medicineName, Collection<String> statuses);
+        boolean existsByBranchIdAndMedicineIdAndStatusIn(String branchId, String medicineId, Collection<String> statuses);
+        boolean existsByBranchIdAndMedicineNameIgnoreCaseAndStatusIn(String branchId, String medicineName, Collection<String> statuses);
     }
     public interface PharmacySettingsRepository extends MongoRepository<PharmacySettings, String> {}
     public interface RegisterRepository extends MongoRepository<RegisterEntry, String> {
         List<RegisterEntry> findByRegisterAndAtBetweenOrderByAtAsc(String register, LocalDateTime from, LocalDateTime to);
+        List<RegisterEntry> findByBranchIdAndRegisterAndAtBetweenOrderByAtAsc(
+                String branchId, String register, LocalDateTime from, LocalDateTime to);
     }
     public interface AuditRepository extends MongoRepository<AuditLog, String> {
         List<AuditLog> findAllByOrderByAtDesc(Pageable p);

@@ -10,6 +10,8 @@ import java.util.Locale;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.CommandLineRunner;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
@@ -17,7 +19,14 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class DataSeeder implements CommandLineRunner {
+    private static final Logger log = LoggerFactory.getLogger(DataSeeder.class);
+    private static final String DEMO_PHARMACIST_USERNAME = "pharmacist";
+    private static final String DEMO_PHARMACIST_NAME = "Demo Pharmacist";
+    private static final String LEGACY_DEMO_PHARMACIST_REG_NO = "KA-12345";
+
     private final UserRepository users;
+    private final BranchRepository branches;
+    private final SaleRepository sales;
     private final MedicineRepository medicines;
     private final BatchRepository batches;
     private final SupplierRepository suppliers;
@@ -27,10 +36,10 @@ public class DataSeeder implements CommandLineRunner {
     @Override
     public void run(String... args) {
         List<BootstrapUsersProperties.SeedUser> configuredUsers = bootstrapUsers.defaultUsers();
+        removeLegacyDemoPharmacistRegistration();
         if (users.count() == 0 && configuredUsers.isEmpty()) {
             user("admin", "Admin User", "Admin@12345", Set.of("ADMIN"), null);
             user("manager", "Store Manager", "Manager@12345", Set.of("MANAGER"), null);
-            user("pharmacist", "Demo Pharmacist", "Pharma@12345", Set.of("PHARMACIST"), "KA-12345");
             user("cashier", "Counter Cashier", "Cashier@12345", Set.of("CASHIER"), null);
         }
         Set<String> seededUsernames = new HashSet<>();
@@ -46,6 +55,25 @@ public class DataSeeder implements CommandLineRunner {
             seed(s, "Alprax 0.25", "Alprazolam 0.25mg", "Torrent", "Tablet", 10, "30049099", "12", "H1", 20, "ALP25Z", now.plusMonths(8), "42.00");
             seed(s, "Crocin Advance", "Paracetamol 500mg", "GSK", "Tablet", 15, "30049099", "12", "OTC", 40, "CRA500", now.plusDays(45), "20.00");
         }
+    }
+
+    private void removeLegacyDemoPharmacistRegistration() {
+        users.findByUsernameIgnoreCase(DEMO_PHARMACIST_USERNAME)
+                .filter(user -> DEMO_PHARMACIST_NAME.equals(user.getFullName())
+                        && LEGACY_DEMO_PHARMACIST_REG_NO.equals(user.getPharmacistRegNo()))
+                .ifPresent(user -> {
+                    user.setPharmacistRegNo(null);
+                    user.setActive(false);
+                    users.save(user);
+
+                    List<Sale> legacySales = sales.findAllByCreatedByAndPharmacistRegNo(
+                            DEMO_PHARMACIST_USERNAME, LEGACY_DEMO_PHARMACIST_REG_NO);
+                    legacySales.forEach(sale -> sale.setPharmacistRegNo(null));
+                    if (!legacySales.isEmpty()) sales.saveAll(legacySales);
+                    log.warn("Disabled the seeded demo pharmacist and removed its placeholder registration number "
+                            + "from {} legacy invoices. Create a pharmacist account with the real registration number.",
+                            legacySales.size());
+                });
     }
 
     private void seedConfiguredUser(BootstrapUsersProperties.SeedUser configured, Set<String> seededUsernames) {
@@ -67,11 +95,12 @@ public class DataSeeder implements CommandLineRunner {
 
         users.save(User.builder().username(username).fullName(fullName).passwordHash(enc.encode(password))
                 .roles(roles).pharmacistRegNo(roles.contains("PHARMACIST") ? pharmacistRegNo : null)
-                .active(configured.active()).build());
+                .branchId(defaultBranchId()).active(configured.active()).build());
     }
 
     private void user(String u, String name, String pw, Set<String> roles, String reg) {
-        users.save(User.builder().username(u).fullName(name).passwordHash(enc.encode(pw)).roles(roles).pharmacistRegNo(reg).active(true).build());
+        users.save(User.builder().username(u).fullName(name).passwordHash(enc.encode(pw)).roles(roles)
+                .branchId(defaultBranchId()).pharmacistRegNo(reg).active(true).build());
     }
 
     private void seed(Supplier s, String brand, String generic, String mfr, String form, int units, String hsn, String gst,
@@ -80,8 +109,16 @@ public class DataSeeder implements CommandLineRunner {
         if (m == null) m = medicines.save(Medicine.builder().brandName(brand).genericName(generic).manufacturer(mfr).dosageForm(form)
                 .unitsPerPack(units).hsnCode(hsn).gstPercent(new BigDecimal(gst)).schedule(schedule).storage("ROOM")
                 .reorderLevel(reorder).active(true).build());
-        batches.save(Batch.builder().medicineId(m.getId()).batchNo(batchNo).mfgDate(LocalDate.now().minusMonths(4)).expiryDate(expiry)
+        batches.save(Batch.builder().branchId(defaultBranchId()).medicineId(m.getId()).batchNo(batchNo)
+                .mfgDate(LocalDate.now().minusMonths(4)).expiryDate(expiry)
                 .purchaseRate(new BigDecimal(mrp).multiply(new BigDecimal("0.75"))).mrp(new BigDecimal(mrp))
                 .qtyAvailable(units * 20).supplierId(s.getId()).status("ACTIVE").build());
+    }
+
+    private String defaultBranchId() {
+        return branches.findAll().stream()
+                .min(java.util.Comparator.comparing(Branch::getCreatedAt,
+                        java.util.Comparator.nullsLast(java.time.LocalDateTime::compareTo)))
+                .map(Branch::getId).orElse(null);
     }
 }

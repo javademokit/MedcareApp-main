@@ -8,6 +8,8 @@ import com.pharmacy.common.ApiException;
 import com.pharmacy.model.Batch;
 import com.pharmacy.model.Medicine;
 import com.pharmacy.model.PatientType;
+import com.pharmacy.model.Sale;
+import com.pharmacy.web.Dto.PharmacyProfileResponse;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
@@ -108,5 +110,33 @@ class SalesServicePricingTest {
         assertEquals(new BigDecimal("118.00"), local.getTotal());
         assertEquals(new BigDecimal("118.00"), interState.getTotal());
         assertEquals(local.getTotal(), interState.getTotal());
+    }
+
+    @Test
+    void legacyInvoicesUseCurrentPharmacyDetailsWithoutReplacingExistingSnapshots() {
+        var profile = new PharmacyProfileResponse(
+                "SRI SAI PHARMA", "Whitefield 560049", "KA-861-249970", "29BXBPR6933E1Z2", "admin", null);
+        Sale legacySale = SalesService.applyPharmacyProfileFallback(Sale.builder().build(), profile);
+
+        assertEquals("SRI SAI PHARMA", legacySale.getPharmacyName());
+        assertEquals("Whitefield 560049", legacySale.getPharmacyAddress());
+        assertEquals("KA-861-249970", legacySale.getPharmacyDrugLicenceNo());
+        assertEquals("29BXBPR6933E1Z2", legacySale.getPharmacyGstin());
+
+        Sale snapshottedSale = SalesService.applyPharmacyProfileFallback(
+                Sale.builder().pharmacyName("Previous Pharmacy").pharmacyAddress("Previous address")
+                        .pharmacyDrugLicenceNo("OLD-DL").pharmacyGstin("OLD-GSTIN").build(),
+                profile);
+        assertEquals("Previous Pharmacy", snapshottedSale.getPharmacyName());
+        assertEquals("Previous address", snapshottedSale.getPharmacyAddress());
+        assertEquals("OLD-DL", snapshottedSale.getPharmacyDrugLicenceNo());
+        assertEquals("OLD-GSTIN", snapshottedSale.getPharmacyGstin());
+    }
+
+    @Test
+    void requiresARealPharmacistRegistrationNumberForPrescriptionSales() {
+        assertThrows(ApiException.class, () -> SalesService.validatePharmacistRegistration(null));
+        assertThrows(ApiException.class, () -> SalesService.validatePharmacistRegistration("  "));
+        assertDoesNotThrow(() -> SalesService.validatePharmacistRegistration("KA-861-249970"));
     }
 }

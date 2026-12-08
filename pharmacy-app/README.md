@@ -13,15 +13,17 @@
 |---|---|---|
 | admin | Admin@12345 | ADMIN |
 | manager | Manager@12345 | MANAGER |
-| pharmacist | Pharma@12345 | PHARMACIST |
 | cashier | Cashier@12345 | CASHIER |
+
+Create a Pharmacist account under User Accounts and enter the pharmacist's real registration number
+before dispensing prescription medicines. Demo seed data does not provide a pharmacist licence.
 
 Default seed-account details are configured in the ignored `backend/application-local.properties`
 file. The backend creates configured users on startup only if their usernames are not already
 assigned, and does not overwrite existing account details or passwords.
 
-Try: sign in as **cashier**, bill "Dolo 650" (OTC). Then try "Azithral 500" (Schedule H) and
-see it refused, and complete it as **pharmacist**. "Alprax 0.25" (H1) fills the H1 register.
+Try: sign in as **cashier** and bill "Dolo 650" (OTC). Schedule H/H1/X medicines require an
+active Pharmacist account with a real registration number.
 
 ## What is built
 - JWT login with role-based access on every endpoint
@@ -32,6 +34,9 @@ see it refused, and complete it as **pharmacist**. "Alprax 0.25" (H1) fills the 
 - Staff stock requests can optionally include an intended patient group and age range (no patient identity)
 - POS billing: MRP cap, role-based discount cap, GST-inclusive MRP split into CGST/SGST or IGST,
   financial-year invoice numbers, atomic stock deduction inside a Mongo transaction
+- Admin-managed pharmacy name, address, drug licence number and GSTIN in User Accounts; these details
+  are snapshotted onto new sales and printed on invoices with the pharmacy terms and conditions.
+  Legacy invoices without a snapshot use the currently saved pharmacy profile when displayed.
 - POS sells tablets and capsules by pack or individual unit; syrups and other non-countable forms are sold only as complete bottles/packs
 - Pharmacist discounts default to 50%; Admins can set the pharmacist limit from 0% up to the 50% maximum on the **Discount limits** page
 - Other non-admin staff remain capped at 30%, and Admins remain capped at 50%; pharmacists can bill within their configured limit without an approval workflow
@@ -60,5 +65,5 @@ using the **Local AI assistant** page. Set `OLLAMA_MODEL` to use a different loc
 
 ## Before going live
 - Set `JWT_SECRET`, remove the seeded demo users and data (`DataSeeder`), enable TLS
-- Edit your store name, GSTIN and drug licence numbers in `frontend/src/config.js`
+- Configure pharmacy details from the Admin **User Accounts** page before issuing bills
 - Have your licensed pharmacist confirm register formats and retention periods for your state

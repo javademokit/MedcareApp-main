@@ -8,6 +8,8 @@ import static org.mockito.Mockito.when;
 
 import com.pharmacy.common.ApiException;
 import com.pharmacy.model.User;
+import com.pharmacy.model.Branch;
+import com.pharmacy.repo.Repos.BranchRepository;
 import com.pharmacy.repo.Repos.UserRepository;
 import com.pharmacy.web.Dto.UserCreateRequest;
 import java.util.Set;
@@ -22,13 +24,16 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 @ExtendWith(MockitoExtension.class)
 class UserServiceTest {
     @Mock private UserRepository users;
+    @Mock private BranchRepository branches;
     @Mock private PasswordEncoder passwordEncoder;
     @Mock private AuditService audit;
     private UserService service;
 
     @BeforeEach
     void setUp() {
-        service = new UserService(users, passwordEncoder, audit);
+        service = new UserService(users, branches, passwordEncoder, audit);
+        when(branches.findById("branch-1")).thenReturn(java.util.Optional.of(
+                Branch.builder().id("branch-1").branchName("Main").active(true).build()));
     }
 
     @Test
@@ -41,7 +46,7 @@ class UserServiceTest {
             return saved;
         });
 
-        service.create(new UserCreateRequest(" NewAdmin ", "securepass", "New Admin", "ADMIN", null));
+        service.create(new UserCreateRequest(" NewAdmin ", "securepass", "New Admin", "ADMIN", null, "branch-1"));
 
         ArgumentCaptor<User> user = ArgumentCaptor.forClass(User.class);
         verify(users).save(user.capture());
@@ -55,7 +60,7 @@ class UserServiceTest {
     @Test
     void pharmacistMustHaveRegistrationNumber() {
         assertThrows(ApiException.class, () -> service.create(
-                new UserCreateRequest("pharmacist2", "securepass", "New Pharmacist", "PHARMACIST", "  ")));
+                new UserCreateRequest("pharmacist2", "securepass", "New Pharmacist", "PHARMACIST", "  ", "branch-1")));
     }
 
     @Test
@@ -63,6 +68,6 @@ class UserServiceTest {
         when(users.existsByUsernameIgnoreCase("existing")).thenReturn(true);
 
         assertThrows(ApiException.class, () -> service.create(
-                new UserCreateRequest("Existing", "securepass", "Existing User", "ADMIN", null)));
+                new UserCreateRequest("Existing", "securepass", "Existing User", "ADMIN", null, "branch-1")));
     }
 }

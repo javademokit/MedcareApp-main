@@ -1,5 +1,8 @@
 package com.pharmacy.config;
 
+import com.pharmacy.repo.Repos.BranchRepository;
+import com.pharmacy.repo.Repos.UserRepository;
+import com.pharmacy.service.BranchContext;
 import io.jsonwebtoken.Claims;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -18,6 +21,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @RequiredArgsConstructor
 public class JwtAuthFilter extends OncePerRequestFilter {
     private final JwtService jwt;
+    private final BranchRepository branches;
+    private final UserRepository users;
 
     @Override
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
@@ -28,8 +33,14 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 Claims c = jwt.parse(h.substring(7));
                 @SuppressWarnings("unchecked")
                 List<String> roles = c.get("roles", List.class);
+                String branchId = users.findByUsername(c.getSubject())
+                        .map(com.pharmacy.model.User::getBranchId).orElse(c.get("branchId", String.class));
+                String requestedBranchId = req.getHeader("X-Branch-Id");
+                if (roles.contains("ADMIN") && requestedBranchId != null && !requestedBranchId.isBlank()
+                        && branches.existsById(requestedBranchId)) branchId = requestedBranchId;
                 var auth = new UsernamePasswordAuthenticationToken(c.getSubject(), null,
                         roles.stream().map(r -> new SimpleGrantedAuthority("ROLE_" + r)).toList());
+                auth.setDetails(new BranchContext.Details(branchId));
                 SecurityContextHolder.getContext().setAuthentication(auth);
             } catch (Exception ignored) {
                 SecurityContextHolder.clearContext();

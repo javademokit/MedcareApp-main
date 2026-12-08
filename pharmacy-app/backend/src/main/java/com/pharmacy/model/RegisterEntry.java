@@ -11,6 +11,7 @@ import org.springframework.data.mongodb.core.mapping.Document;
 @Document("registerEntries")
 public class RegisterEntry {
     @Id private String id;
+    private String branchId;
     @Indexed private String register; // H1 or X
     private String saleId;
     private String invoiceNo;
