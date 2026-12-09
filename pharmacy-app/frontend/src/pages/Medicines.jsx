@@ -19,6 +19,7 @@ export default function Medicines() {
   const [q, setQ] = useState('');
   const [patientGroup, setPatientGroup] = useState('');
   const [form, setForm] = useState(null);
+  const [stockRequestReturn, setStockRequestReturn] = useState(null);
   const [err, setErr] = useState('');
   const [requestOpen, setRequestOpen] = useState(false);
   const [request, setRequest] = useState({
@@ -36,8 +37,10 @@ export default function Medicines() {
 
   useEffect(() => {
     if (!location.state?.openMedicineForm || !canEdit) return;
+    const stockRequest = location.state.stockRequest || null;
     setErr('');
-    setForm({ ...blank, dosingRules: [] });
+    setStockRequestReturn(stockRequest);
+    setForm({ ...blank, brandName: stockRequest?.medicineName || '', dosingRules: [] });
     navigate(location.pathname, { replace: true, state: null });
   }, [canEdit, location.pathname, location.state, navigate]);
 
@@ -123,7 +126,26 @@ export default function Medicines() {
       })),
     };
     try {
-      form.id ? await api.put(`/medicines/${form.id}`, body) : await api.post('/medicines', body);
+      if (form.id) {
+        await api.put(`/medicines/${form.id}`, body);
+      } else {
+        const { data: created } = await api.post('/medicines', body);
+        if (stockRequestReturn) {
+          if (!created?.id) {
+            setErr('Medicine was created, but its ID was not returned. Open Purchases to continue stock entry.');
+            return;
+          }
+          const request = {
+            ...stockRequestReturn,
+            medicineId: created.id,
+            medicineName: created.brandName || form.brandName,
+          };
+          setForm(null);
+          setStockRequestReturn(null);
+          navigate('/purchases', { state: { stockRequest: request } });
+          return;
+        }
+      }
       setForm(null); load();
     } catch (x) { setErr(errMsg(x)); }
   };
@@ -208,7 +230,7 @@ export default function Medicines() {
           <select aria-label="Filter by patient group" value={patientGroup} onChange={(e) => setPatientGroup(e.target.value)}>
             <option value="">All patient groups</option><option value="PEDIATRIC">Pediatric</option><option value="ADULT">Adult</option>
           </select>
-          {canEdit && <button className="btn" onClick={() => { setErr(''); setForm({ ...blank }); }}>Add medicine</button>}
+          {canEdit && <button className="btn" onClick={() => { setErr(''); setStockRequestReturn(null); setForm({ ...blank }); }}>Add medicine</button>}
           {hasRole('ADMIN') && <>
             <button className="btn ghost" onClick={downloadMedicineTemplate}>Download medicine template</button>
             <button className="btn ghost" disabled={catalogImporting} onClick={() => catalogImportInput.current?.click()}>{catalogImporting ? 'Importing...' : 'Import medicines'}</button>
@@ -232,7 +254,7 @@ export default function Medicines() {
                 <td><b>{m.brandName}</b><br /><small style={{ color: 'var(--muted)' }}>{m.manufacturer}</small></td>
                 <td>{m.genericName}</td><td>{m.patientGroup || 'Not set'}</td><td><ScheduleBadge value={m.schedule} /></td>
                 <td className="num">{m.unitsPerPack}</td><td className="num">{Number(m.gstPercent)}</td><td>{m.hsnCode}</td><td className="num">{m.reorderLevel}</td>
-                <td>{canEdit && <button className="link" onClick={() => { setErr(''); setForm({ ...m }); }}>Edit</button>}</td>
+                <td>{canEdit && <button className="link" onClick={() => { setErr(''); setStockRequestReturn(null); setForm({ ...m }); }}>Edit</button>}</td>
               </tr>
             ))}
           </tbody>
@@ -286,8 +308,17 @@ export default function Medicines() {
       )}
 
       {form && (
-        <Modal title={form.id ? 'Edit medicine' : 'Add medicine'} onClose={() => setForm(null)}>
+        <Modal title={form.id ? 'Edit medicine' : 'Add medicine'} onClose={() => {
+          setForm(null);
+          if (stockRequestReturn) {
+            navigate('/purchases', { state: { stockRequest: stockRequestReturn } });
+            setStockRequestReturn(null);
+          }
+        }}>
           {err && <div className="alert err">{err}</div>}
+          {stockRequestReturn && <div className="alert">
+            This medicine was requested for restock. Confirm its catalogue details and units per pack; after saving, you will return to Purchases to enter the received packs, batch, and MRP.
+          </div>}
           <form className="form" onSubmit={save}>
             <Field label="Brand name"><input required value={form.brandName} onChange={set('brandName')} /></Field>
             <Field label="Salt / generic name"><input value={form.genericName || ''} onChange={set('genericName')} /></Field>
@@ -336,7 +367,7 @@ export default function Medicines() {
                 </div>
               ))}
             </div>
-            <div className="full row"><button className="btn">Save medicine</button></div>
+            <div className="full row"><button className="btn">{stockRequestReturn ? 'Save and continue to stock entry' : 'Save medicine'}</button></div>
           </form>
         </Modal>
       )}

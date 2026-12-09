@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import api, { errMsg } from '../api';
 import { useAuth } from '../auth';
 import { dateTime, money, stockRequestPatientRange, stockRequestStatusLabel } from '../fmt';
@@ -8,6 +9,7 @@ const PAYMENT_LABELS = { CASH: 'Cash', UPI: 'UPI', CARD: 'Card', CREDIT: 'Custom
 const billLabel = (count) => `${count} ${count === 1 ? 'bill' : 'bills'}`;
 export default function Dashboard() {
   const { hasRole } = useAuth();
+  const navigate = useNavigate();
   const isAdmin = hasRole('ADMIN', 'MANAGER');
   const [d, setD] = useState(null);
   const [exp, setExp] = useState([]);
@@ -36,11 +38,11 @@ export default function Dashboard() {
   }, [isAdmin, loadStockRequests]);
   if (!d) return <div className="empty">Loading dashboard...</div>;
 
-  const updateStockRequest = async (item, status) => {
+  const updateStockRequest = async (item, status, medicineId = item.medicineId) => {
     setRequestBusy(item.id);
     setRequestErr('');
     try {
-      await api.patch(`/stock-requests/${item.id}`, { status });
+      await api.patch(`/stock-requests/${item.id}`, { status, ...(medicineId ? { medicineId } : {}) });
       try {
         const { data } = await api.get('/stock-requests/admin');
         setStockRequests(data);
@@ -165,7 +167,7 @@ export default function Dashboard() {
               }}>{refreshingRequests ? 'Refreshing...' : 'Refresh'}</button>
             </div>
           </div>
-          <p className="import-help">Receive the supplier invoice under Purchases before marking an order as received.</p>
+          <p className="import-help">For an ordered request, select Record stock to enter the supplier invoice, package quantity, and MRP. This creates the batch used by New bill; the request is marked received and the availability SMS is sent after stock is saved.</p>
           {requestErr && <div className="alert err">{requestErr}</div>}
           {stockRequests.length ? (
             <div className="scroll">
@@ -194,7 +196,8 @@ export default function Dashboard() {
                           <button className="link" disabled={requestBusy === item.id} onClick={() => updateStockRequest(item, 'REJECTED')}>Reject</button>
                         </>}
                         {item.status === 'ORDERED' && <>
-                          <button className="link" disabled={requestBusy === item.id} onClick={() => updateStockRequest(item, 'FULFILLED')}>Mark received</button>
+                          <button className="link" disabled={requestBusy === item.id} onClick={() => navigate('/purchases', { state: { stockRequest: item } })}>Record stock</button>
+                          {item.medicineId && <button className="link" disabled={requestBusy === item.id} onClick={() => updateStockRequest(item, 'FULFILLED')}>Mark received</button>}
                           <button className="link" disabled={requestBusy === item.id} onClick={() => updateStockRequest(item, 'REJECTED')}>Reject</button>
                         </>}
                         {item.status === 'FULFILLED' && item.smsNotificationStatus !== 'SUBMITTED' && item.mobileNo && (

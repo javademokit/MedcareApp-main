@@ -137,7 +137,8 @@ public final class Dto {
                                      PatientGroup patientGroup, @Min(0) @Max(120) Integer minAgeYears,
                                      @Min(0) @Max(120) Integer maxAgeYears) {}
     public record StockRequestUpdate(@NotBlank @Pattern(regexp = "ORDERED|FULFILLED|REJECTED") String status,
-                                     @Size(max = 500) String adminNote) {}
+                                     @Size(max = 500) String adminNote,
+                                     @Size(max = 100) String medicineId) {}
     public record MedicineOrderRequest(
             @NotBlank @Size(max = 150) String medicineName,
             @Size(max = 120) String strength,

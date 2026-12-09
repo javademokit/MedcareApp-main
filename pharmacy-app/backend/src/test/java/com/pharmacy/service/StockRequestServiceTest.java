@@ -11,13 +11,15 @@ import com.pharmacy.common.ApiException;
 import com.pharmacy.model.Medicine;
 import com.pharmacy.model.PatientGroup;
 import com.pharmacy.model.StockRequest;
+import com.pharmacy.repo.Repos.BatchRepository;
 import com.pharmacy.repo.Repos.MedicineRepository;
 import com.pharmacy.repo.Repos.StockRequestRepository;
 import com.pharmacy.web.Dto.StockRequestCreate;
 import com.pharmacy.web.Dto.StockRequestUpdate;
+import java.time.LocalDate;
 import java.util.Optional;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -27,13 +29,14 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class StockRequestServiceTest {
     @Mock private StockRequestRepository requests;
     @Mock private MedicineRepository medicines;
+    @Mock private BatchRepository batches;
     @Mock private AuditService audit;
     @Mock private StockAvailabilitySmsService sms;
     private StockRequestService service;
 
     @BeforeEach
     void setUp() {
-        service = new StockRequestService(requests, medicines, audit, sms);
+        service = new StockRequestService(requests, medicines, batches, audit, sms);
         BranchContextTestSupport.setBranch("branch-1");
     }
 
@@ -109,8 +112,8 @@ class StockRequestServiceTest {
         when(requests.save(any(StockRequest.class))).thenAnswer(call -> call.getArgument(0));
 
         assertThrows(ApiException.class,
-                () -> service.update("request-1", new StockRequestUpdate("FULFILLED", null), "admin"));
-        StockRequest updated = service.update("request-1", new StockRequestUpdate("ORDERED", "PO-123"), "admin");
+                () -> service.update("request-1", new StockRequestUpdate("FULFILLED", null, null), "admin"));
+        StockRequest updated = service.update("request-1", new StockRequestUpdate("ORDERED", "PO-123", null), "admin");
 
         assertEquals("ORDERED", updated.getStatus());
         assertEquals("PO-123", updated.getAdminNote());
@@ -120,16 +123,55 @@ class StockRequestServiceTest {
     @Test
     void fulfillmentSubmitsAvailabilitySmsAndRecordsItsStatus() {
         StockRequest request = StockRequest.builder().id("request-1").branchId("branch-1")
-                .medicineName("Crocin").mobileNo("+919876543210").status("ORDERED").build();
+                .medicineId("m-1").medicineName("Crocin").mobileNo("+919876543210").status("ORDERED").build();
         when(requests.findById("request-1")).thenReturn(Optional.of(request));
+        when(medicines.findById("m-1"))
+                .thenReturn(Optional.of(Medicine.builder().id("m-1").brandName("Crocin").active(true).build()));
+        when(batches.existsByBranchIdAndMedicineIdAndStatusAndExpiryDateGreaterThanAndQtyAvailableGreaterThan(
+                eq("branch-1"), eq("m-1"), eq("ACTIVE"), any(LocalDate.class), eq(0))).thenReturn(true);
         when(requests.save(any(StockRequest.class))).thenAnswer(call -> call.getArgument(0));
         when(sms.sendAvailabilityNotification(request))
                 .thenReturn(StockAvailabilitySmsService.DeliveryStatus.SUBMITTED);
 
-        StockRequest updated = service.update("request-1", new StockRequestUpdate("FULFILLED", null), "admin");
+        StockRequest updated = service.update("request-1", new StockRequestUpdate("FULFILLED", null, null), "admin");
 
         assertEquals("FULFILLED", updated.getStatus());
         assertEquals("SUBMITTED", updated.getSmsNotificationStatus());
+    }
+
+    @Test
+    void cannotFulfillUntilActiveUnexpiredStockIsRecorded() {
+        StockRequest request = StockRequest.builder().id("request-1").branchId("branch-1")
+                .medicineId("m-1").medicineName("Crocin").status("ORDERED").build();
+        when(requests.findById("request-1")).thenReturn(Optional.of(request));
+        when(medicines.findById("m-1"))
+                .thenReturn(Optional.of(Medicine.builder().id("m-1").brandName("Crocin").active(true).build()));
+        when(batches.existsByBranchIdAndMedicineIdAndStatusAndExpiryDateGreaterThanAndQtyAvailableGreaterThan(
+                eq("branch-1"), eq("m-1"), eq("ACTIVE"), any(LocalDate.class), eq(0))).thenReturn(false);
+
+        assertThrows(ApiException.class,
+                () -> service.update("request-1", new StockRequestUpdate("FULFILLED", null, null), "admin"));
+    }
+
+    @Test
+    void fulfillmentLinksNewCatalogMedicineToRequest() {
+        StockRequest request = StockRequest.builder().id("request-1").branchId("branch-1")
+                .medicineName("New medicine").status("ORDERED").build();
+        Medicine medicine = Medicine.builder().id("m-2").brandName("New medicine").active(true).build();
+        when(requests.findById("request-1")).thenReturn(Optional.of(request));
+        when(medicines.findById("m-2")).thenReturn(Optional.of(medicine));
+        when(batches.existsByBranchIdAndMedicineIdAndStatusAndExpiryDateGreaterThanAndQtyAvailableGreaterThan(
+                eq("branch-1"), eq("m-2"), eq("ACTIVE"), any(LocalDate.class), eq(0))).thenReturn(true);
+        when(requests.save(any(StockRequest.class))).thenAnswer(call -> call.getArgument(0));
+        when(sms.sendAvailabilityNotification(request))
+                .thenReturn(StockAvailabilitySmsService.DeliveryStatus.NOT_CONFIGURED);
+
+        StockRequest updated = service.update("request-1",
+                new StockRequestUpdate("FULFILLED", null, "m-2"), "admin");
+
+        assertEquals("m-2", updated.getMedicineId());
+        assertEquals("New medicine", updated.getMedicineName());
+        assertEquals("FULFILLED", updated.getStatus());
     }
 
     @Test
@@ -142,7 +184,7 @@ class StockRequestServiceTest {
         when(sms.sendAvailabilityNotification(request))
                 .thenReturn(StockAvailabilitySmsService.DeliveryStatus.SUBMITTED);
 
-        StockRequest updated = service.update("request-1", new StockRequestUpdate("FULFILLED", null), "admin");
+        StockRequest updated = service.update("request-1", new StockRequestUpdate("FULFILLED", null, null), "admin");
 
         assertEquals("SUBMITTED", updated.getSmsNotificationStatus());
     }

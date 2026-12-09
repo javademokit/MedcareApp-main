@@ -1,6 +1,7 @@
 package com.pharmacy.repo;
 
 import com.pharmacy.model.*;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
@@ -21,6 +22,8 @@ public final class Repos {
     public interface BatchRepository extends MongoRepository<Batch, String> {
         Optional<Batch> findByMedicineIdAndBatchNo(String medicineId, String batchNo);
         Optional<Batch> findByBranchIdAndMedicineIdAndBatchNo(String branchId, String medicineId, String batchNo);
+        boolean existsByBranchIdAndMedicineIdAndStatusAndExpiryDateGreaterThanAndQtyAvailableGreaterThan(
+                String branchId, String medicineId, String status, LocalDate expiryDate, int qtyAvailable);
     }
     public interface SupplierRepository extends MongoRepository<Supplier, String> {}
     public interface PatientRepository extends MongoRepository<Patient, String> {

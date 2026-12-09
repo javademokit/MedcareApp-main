@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import api, { errMsg } from '../api';
 import { useAuth } from '../auth';
 import { date, money } from '../fmt';
@@ -31,6 +31,7 @@ export default function Purchases() {
   const canEdit = hasRole('ADMIN', 'MANAGER', 'STOREKEEPER');
   const canAddMedicine = hasRole('ADMIN', 'MANAGER');
   const isAdmin = hasRole('ADMIN');
+  const location = useLocation();
   const navigate = useNavigate();
   const [list, setList] = useState([]);
   const [purchasePage, setPurchasePage] = useState({ page: 0, pageSize: 25, total: 0, netTotal: 0, paidTotal: 0, balanceTotal: 0 });
@@ -62,6 +63,12 @@ export default function Purchases() {
   const [h, setH] = useState({ supplierId: '', supplierInvoiceNo: '', invoiceDate: today, dueDate: '' });
   const [items, setItems] = useState([{ ...blankItem }]);
   const [err, setErr] = useState('');
+  const [stockRequest, setStockRequest] = useState(null);
+  const [pendingStockRequest, setPendingStockRequest] = useState(null);
+  const [stockRequestStockSaved, setStockRequestStockSaved] = useState(false);
+  const [stockRequestResult, setStockRequestResult] = useState(null);
+  const [stockRequestUpdateError, setStockRequestUpdateError] = useState('');
+  const [stockRequestUpdateBusy, setStockRequestUpdateBusy] = useState(false);
   const selectedStockSupplier = suppliers.find((supplier) => supplier.id === stockHeader.supplierId);
   const selectedReceiveSupplier = suppliers.find((supplier) => supplier.id === h.supplierId);
   const manualTotals = items.reduce((totals, item) => {
@@ -121,7 +128,65 @@ export default function Purchases() {
   };
   useEffect(load, []);
   useEffect(() => { loadPurchases(); }, [filters]);
+  useEffect(() => {
+    const request = location.state?.stockRequest;
+    if (!request) return;
+    setStockRequest(request);
+    setPendingStockRequest(request);
+    setStockRequestStockSaved(false);
+    setStockRequestResult(null);
+    setStockRequestUpdateError('');
+    setErr('');
+    navigate(location.pathname, { replace: true, state: null });
+  }, [location.pathname, location.state, navigate]);
+  useEffect(() => {
+    if (!pendingStockRequest?.medicineId || !meds.length) return;
+    const medicine = meds.find((item) => item.id === pendingStockRequest.medicineId);
+    if (!medicine) {
+      setErr(`Could not find ${pendingStockRequest.medicineName} in the active medicine catalogue.`);
+      setPendingStockRequest(null);
+      return;
+    }
+    const unitsPerPack = Math.max(1, Number(medicine.unitsPerPack || 1));
+    setItems([{
+      ...blankItem,
+      medicineId: medicine.id,
+      packs: Math.max(1, Math.ceil(Number(pendingStockRequest.requestedUnits || 1) / unitsPerPack)),
+    }]);
+    setOpen(true);
+    setPendingStockRequest(null);
+  }, [pendingStockRequest, meds]);
   const setItem = (i, p) => setItems((a) => a.map((x, j) => (j === i ? { ...x, ...p } : x)));
+
+  const markLinkedRequestReceived = async (request = stockRequest, medicineId = request?.medicineId) => {
+    if (!request?.id || !medicineId) {
+      setStockRequestUpdateError('The request must be linked to a catalogue medicine before it can be marked received.');
+      return;
+    }
+    setStockRequestUpdateBusy(true);
+    setStockRequestUpdateError('');
+    try {
+      const { data } = await api.patch(`/stock-requests/${request.id}`, { status: 'FULFILLED', medicineId });
+      setStockRequestResult(data);
+      setStockRequestStockSaved(false);
+    } catch (error) {
+      const updateError = errMsg(error);
+      try {
+        const { data } = await api.get('/stock-requests/admin');
+        const updated = data.find((item) => item.id === request.id);
+        if (updated?.status === 'FULFILLED') {
+          setStockRequestResult(updated);
+          setStockRequestStockSaved(false);
+          return;
+        }
+        setStockRequestUpdateError(updateError);
+      } catch (verificationError) {
+        setStockRequestUpdateError(`${updateError} Could not verify the request status: ${errMsg(verificationError)}`);
+      }
+    } finally {
+      setStockRequestUpdateBusy(false);
+    }
+  };
 
   const applyDatePreset = (preset) => {
     const now = new Date();
@@ -291,6 +356,14 @@ export default function Purchases() {
 
   const submit = async (e) => {
     e.preventDefault(); setErr('');
+    if (stockRequest && !stockRequest.medicineId) {
+      setErr('Create this medicine in the catalogue before recording its supplier stock.');
+      return;
+    }
+    if (stockRequest && !items.some((item) => item.medicineId === stockRequest.medicineId)) {
+      setErr(`Add ${stockRequest.medicineName} to this supplier invoice to complete the stock request.`);
+      return;
+    }
     try {
       await api.post('/purchases/grn', {
         ...h,
@@ -301,6 +374,10 @@ export default function Purchases() {
         })),
       });
       setOpen(false); setItems([{ ...blankItem }]); load();
+      if (stockRequest) {
+        setStockRequestStockSaved(true);
+        await markLinkedRequestReceived(stockRequest, stockRequest.medicineId);
+      }
     } catch (x) { setErr(errMsg(x)); }
   };
 
@@ -333,6 +410,38 @@ export default function Purchases() {
           </details>}
         </div>
       </div>
+      {stockRequest && (
+        <div className={`alert ${stockRequestResult ? 'ok' : stockRequestStockSaved ? 'warn' : ''}`} role="status">
+          <b>Staff stock request: {stockRequest.medicineName}</b>
+          {stockRequestResult ? (
+            <p>
+              Stock is recorded and the request is marked received.
+              {stockRequestResult.smsNotificationStatus === 'SUBMITTED' ? ' Availability SMS queued.' : stockRequestResult.smsNotificationStatus === 'NOT_CONFIGURED' ? ' SMS is not configured; stock is available in New bill.' : stockRequestResult.smsNotificationStatus === 'MISSING_PHONE' ? ' No mobile number was provided for SMS.' : stockRequestResult.smsNotificationStatus === 'FAILED' ? ' SMS delivery failed; retry it from the Dashboard.' : ''}
+            </p>
+          ) : stockRequestStockSaved ? (
+            <>
+              <p>Stock has been saved. Do not enter the supplier invoice again. Retry marking the request received to notify staff.</p>
+              {stockRequestUpdateError && <p>{stockRequestUpdateError}</p>}
+              <button className="btn sm" disabled={stockRequestUpdateBusy}
+                onClick={() => markLinkedRequestReceived(stockRequest, stockRequest.medicineId)}>
+                {stockRequestUpdateBusy ? 'Updating request...' : 'Retry received status and SMS'}
+              </button>
+            </>
+          ) : stockRequest.medicineId ? (
+            <>
+              <p>Enter the supplier invoice, batch expiry, packs received, purchase rate, and MRP per pack. Saving creates the branch stock batch used by New bill and then sends the availability SMS.</p>
+              <button className="btn sm" onClick={() => { setErr(''); setOpen(true); }}>Enter received stock</button>
+            </>
+          ) : (
+            <>
+              <p>This medicine is not in the catalogue yet. Create it first and set its units per pack; you will return here to enter the supplier invoice, quantity, and MRP.</p>
+              {canAddMedicine
+                ? <button className="btn sm" onClick={() => navigate('/medicines', { state: { openMedicineForm: true, stockRequest } })}>Create medicine and continue</button>
+                : <p>An Admin or Manager must create this medicine before stock can be recorded.</p>}
+            </>
+          )}
+        </div>
+      )}
       <div className="import-help">Import stock Excel creates the supplier invoice and batches. Unmatched medicines are added to the catalogue automatically during import.</div>
       {supplierError && <div className="alert err" role="alert">{supplierError} <button className="link" onClick={() => navigate('/suppliers')}>Open suppliers</button></div>}
       {stockImportError && !stockImportOpen && <div className="alert err" role="alert">{stockImportError}</div>}
@@ -574,6 +683,9 @@ export default function Purchases() {
       {open && (
         <Modal title="Manual stock entry against a supplier invoice" wide onClose={() => setOpen(false)}>
           {err && <div className="alert err">{err}</div>}
+          {stockRequest && <div className="alert">
+            Receiving {stockRequest.medicineName} · {stockRequest.requestedUnits} units requested. Packs defaults to the requested amount converted using the catalogue pack size; edit it to match the quantity actually received. MRP is entered per pack.
+          </div>}
           <form onSubmit={submit} className="stack">
             <div className="form purchase-invoice-fields">
               <Field label="Supplier" full><select required value={h.supplierId} onChange={(e) => setH({ ...h, supplierId: e.target.value })}><option value="">Select supplier</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}{s.gstin ? ` · ${s.gstin}` : ''}</option>)}</select></Field>
@@ -588,7 +700,7 @@ export default function Purchases() {
                 <tbody>
                   {items.map((it, i) => (
                     <tr key={i}>
-                      <td style={{ minWidth: 170 }}><select required value={it.medicineId} onChange={(e) => setItem(i, { medicineId: e.target.value })}><option value="">Select</option>{meds.map((m) => <option key={m.id} value={m.id}>{m.brandName}</option>)}</select></td>
+                      <td style={{ minWidth: 170 }}><select required value={it.medicineId} onChange={(e) => setItem(i, { medicineId: e.target.value })}><option value="">Select</option>{meds.map((m) => <option key={m.id} value={m.id}>{m.brandName} · {m.unitsPerPack} units/pack</option>)}</select></td>
                       <td><input required style={{ width: 90 }} value={it.batchNo} onChange={(e) => setItem(i, { batchNo: e.target.value })} /></td>
                       <td><input type="date" value={it.mfgDate} onChange={(e) => setItem(i, { mfgDate: e.target.value })} /></td>
                       <td><input type="date" required value={it.expiryDate} onChange={(e) => setItem(i, { expiryDate: e.target.value })} /></td>

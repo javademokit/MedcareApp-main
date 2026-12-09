@@ -4,6 +4,7 @@ import com.pharmacy.common.ApiException;
 import com.pharmacy.model.Medicine;
 import com.pharmacy.model.PatientGroup;
 import com.pharmacy.model.StockRequest;
+import com.pharmacy.repo.Repos.BatchRepository;
 import com.pharmacy.repo.Repos.MedicineRepository;
 import com.pharmacy.repo.Repos.StockRequestRepository;
 import com.pharmacy.web.Dto.StockRequestCreate;
@@ -20,6 +21,7 @@ public class StockRequestService {
 
     private final StockRequestRepository requests;
     private final MedicineRepository medicines;
+    private final BatchRepository batches;
     private final AuditService audit;
     private final StockAvailabilitySmsService sms;
 
@@ -103,6 +105,29 @@ public class StockRequestService {
             default -> false;
         };
         if (!validTransition) throw ApiException.conflict("Stock request cannot move from " + current + " to " + next);
+
+        if ("FULFILLED".equals(next) && !retrySms) {
+            String medicineId = body.medicineId() == null || body.medicineId().isBlank()
+                    ? request.getMedicineId() : body.medicineId().trim();
+            if (medicineId == null || medicineId.isBlank())
+                throw ApiException.bad("Add this medicine to the catalogue and record stock under Purchases before marking it received.");
+            if (request.getMedicineId() != null && !request.getMedicineId().equals(medicineId))
+                throw ApiException.bad("Only the medicine on this stock request can be received.");
+
+            Medicine medicine = medicines.findById(medicineId).filter(Medicine::isActive)
+                    .orElseThrow(() -> ApiException.notFound("Medicine not found"));
+            if (request.getMedicineId() == null
+                    && !request.getMedicineName().trim().equalsIgnoreCase(medicine.getBrandName())
+                    && (medicine.getGenericName() == null
+                    || !request.getMedicineName().trim().equalsIgnoreCase(medicine.getGenericName())))
+                throw ApiException.bad("The selected medicine does not match this stock request.");
+            if (!batches.existsByBranchIdAndMedicineIdAndStatusAndExpiryDateGreaterThanAndQtyAvailableGreaterThan(
+                    branchId, medicine.getId(), "ACTIVE", java.time.LocalDate.now(InventoryService.IST), 0))
+                throw ApiException.bad("Record an active, unexpired batch under Purchases before marking this request received.");
+
+            request.setMedicineId(medicine.getId());
+            request.setMedicineName(medicine.getBrandName());
+        }
 
         if (!retrySms) request.setStatus(next);
         if (body.adminNote() != null) request.setAdminNote(body.adminNote().trim());
