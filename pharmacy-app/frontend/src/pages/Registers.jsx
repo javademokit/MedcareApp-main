@@ -3,8 +3,18 @@ import api, { errMsg } from '../api';
 import { dateTime } from '../fmt';
 import { Empty } from '../components/ui';
 
-const today = () => new Date().toISOString().slice(0, 10);
-const monthAgo = () => new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
+const dateInputValue = (value) => {
+  const year = value.getFullYear();
+  const month = String(value.getMonth() + 1).padStart(2, '0');
+  const day = String(value.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+const today = () => dateInputValue(new Date());
+const monthAgo = () => {
+  const value = new Date();
+  value.setDate(value.getDate() - 30);
+  return dateInputValue(value);
+};
 
 export default function Registers() {
   const [type, setType] = useState('h1');
@@ -30,6 +40,14 @@ export default function Registers() {
         From <input type="date" style={{ width: 160 }} value={from} onChange={(e) => setFrom(e.target.value)} />
         To <input type="date" style={{ width: 160 }} value={to} onChange={(e) => setTo(e.target.value)} />
       </div>
+      <section className="panel no-print" style={{ marginBottom: 12 }}>
+        <h2>What are these registers for?</h2>
+        <p>They provide a date-filtered, printable record of Schedule H1 and Schedule X / NDPS medicines dispensed.</p>
+        <p>Entries are created automatically when a bill is completed for one of those schedules. Adding stock or billing
+          ordinary Schedule H / OTC medicines does not create an entry in these two registers.</p>
+        <p>Use the tabs and dates to review or print the relevant period. A licensed pharmacist should confirm that the
+          recorded fields and record-keeping process meet current local requirements.</p>
+      </section>
       {err && <div className="alert err">{err}</div>}
       <div className="invoice-print scroll">
         <h2>{type === 'h1' ? 'Schedule H1 register' : 'Schedule X / NDPS register'}: {from} to {to}</h2>
@@ -41,7 +59,8 @@ export default function Registers() {
             ))}
           </tbody>
         </table>
-        {!rows.length && <Empty>No entries in this period. Entries are added automatically when these medicines are sold.</Empty>}
+        {!rows.length && <Empty>No qualifying sales are recorded for this period. Complete a bill for a Schedule H1,
+          Schedule X, or NDPS medicine, then check the matching tab and sale date.</Empty>}
       </div>
     </>
   );

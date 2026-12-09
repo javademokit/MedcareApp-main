@@ -182,8 +182,9 @@ public class SalesService {
         BigDecimal taxable = sum(lines, Sale.Line::getTaxable), cgst = sum(lines, Sale.Line::getCgst),
                 sgst = sum(lines, Sale.Line::getSgst), igst = sum(lines, Sale.Line::getIgst), gross = sum(lines, Sale.Line::getTotal);
         BigDecimal grand = roundGrandTotal(gross);
+        LocalDateTime saleAt = LocalDateTime.now(InventoryService.IST);
 
-        Sale sale = sales.save(Sale.builder().branchId(branchId).invoiceNo(nextInvoiceNo()).invoiceDate(LocalDateTime.now(InventoryService.IST))
+        Sale sale = sales.save(Sale.builder().branchId(branchId).invoiceNo(nextInvoiceNo()).invoiceDate(saleAt)
                 .patientRegNo(patient == null ? null : patient.getPatientRegNo()).customerName(patientName)
                 .customerPhone(patientPhone).customerAddress(patientAddress)
                 .patientType(patientType).patientAge(patientAge).doctorName(req.doctorName())
@@ -200,7 +201,7 @@ public class SalesService {
                     .saleId(sale.getId()).invoiceNo(sale.getInvoiceNo())
                     .medicineId(l.getMedicineId()).medicineName(l.getName()).batchNo(l.getBatchNo()).qty(l.getQty())
                     .patientName(patientName).doctorName(req.doctorName()).doctorRegNo(req.doctorRegNo())
-                    .dispensedBy(user).pharmacistRegNo(dispenser.getPharmacistRegNo()).at(LocalDateTime.now()).build());
+                    .dispensedBy(user).pharmacistRegNo(dispenser.getPharmacistRegNo()).at(saleAt).build());
         }
         audit.log("SALE", "Sale", sale.getId(), sale.getInvoiceNo() + " Rs." + grand);
         return sale;

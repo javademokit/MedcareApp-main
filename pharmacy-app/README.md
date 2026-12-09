@@ -49,6 +49,7 @@ active Pharmacist account with a real registration number.
 - Other non-admin staff remain capped at 30%, and Admins remain capped at 50%; pharmacists can bill within their configured limit without an approval workflow
 - Optional patient type (Pediatric or Adult) and age in completed years, saved with the sale and registered patient
 - Schedule H/H1/X rules: pharmacist-only, patient and doctor mandatory, H1 and X/NDPS register lines auto-created
+- Statutory-register views filter and print H1 and X/NDPS dispensing lines generated from completed bills
 - Invoice print, cancel with stock restored (nothing is deleted), audit log, dashboard
 - Authenticated local Ollama assistant for non-clinical PharmaOne 360 workflow questions; prompts are sent to `localhost:11434` and never include pharmacy records
 
