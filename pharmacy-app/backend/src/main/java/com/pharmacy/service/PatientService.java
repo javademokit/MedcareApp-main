@@ -46,17 +46,22 @@ public class PatientService {
     public PatientLookupResponse lookupByPhone(String phone) {
         return patients.findByBranchIdAndPhone(BranchContext.requireBranchId(), normalizePhone(phone))
                 .map(p -> new PatientLookupResponse(true, p.getPatientRegNo(), p.getName(), p.getPhone(),
-                        p.getPatientType(), p.getPatientAge()))
-                .orElseGet(() -> new PatientLookupResponse(false, null, null, null, null, null));
+                        p.getAddress(), p.getPatientType(), p.getPatientAge()))
+                .orElseGet(() -> new PatientLookupResponse(false, null, null, null, null, null, null));
     }
 
-    public Patient resolveOrRegister(String name, String phone, PatientType patientType, Integer patientAge) {
+    public Patient resolveOrRegister(String name, String phone, String address,
+                                     PatientType patientType, Integer patientAge) {
         if (phone == null || phone.isBlank()) return null;
         String branchId = BranchContext.requireBranchId();
         String normalizedPhone = normalizePhone(phone);
         Patient existing = patients.findByBranchIdAndPhone(branchId, normalizedPhone).orElse(null);
         if (existing != null) {
             boolean changed = false;
+            if (address != null && !address.isBlank() && !Objects.equals(existing.getAddress(), address.trim())) {
+                existing.setAddress(address.trim());
+                changed = true;
+            }
             if (patientType != null && existing.getPatientType() != patientType) {
                 existing.setPatientType(patientType);
                 changed = true;
@@ -74,6 +79,7 @@ public class PatientService {
                 .patientRegNo(nextRegistrationNo(branchId))
                 .phone(normalizedPhone)
                 .name(name.trim())
+                .address(address == null || address.isBlank() ? null : address.trim())
                 .patientType(patientType)
                 .patientAge(patientAge)
                 .createdAt(LocalDateTime.now())

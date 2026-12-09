@@ -23,6 +23,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -39,6 +41,16 @@ class PurchaseServiceTest {
     @Mock private MongoTemplate mongo;
     @Mock private AuditService audit;
 
+    @BeforeEach
+    void setBranch() {
+        BranchContextTestSupport.setBranch("branch-1");
+    }
+
+    @AfterEach
+    void clearBranch() {
+        BranchContextTestSupport.clear();
+    }
+
     @Test
     void createsPurchaseFromBaseUnitQuantitiesWithDiscountAndSplitGst() {
         Supplier supplier = Supplier.builder().id("supplier-1").name("Example Supplier")
@@ -48,7 +60,8 @@ class PurchaseServiceTest {
         when(suppliers.findById("supplier-1")).thenReturn(Optional.of(supplier));
         when(medicines.findById("medicine-1")).thenReturn(Optional.of(medicine));
         when(grns.findAll()).thenReturn(List.of());
-        when(batches.findByMedicineIdAndBatchNo("medicine-1", "B-204")).thenReturn(Optional.empty());
+        when(batches.findByBranchIdAndMedicineIdAndBatchNo("branch-1", "medicine-1", "B-204"))
+                .thenReturn(Optional.empty());
         when(batches.save(any(Batch.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(grns.save(any(Grn.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -75,7 +88,7 @@ class PurchaseServiceTest {
     @Test
     void filtersLegacyPurchasesUsingReceivedDateWhenInvoiceDateIsMissing() {
         LocalDate received = LocalDate.now().minusDays(1);
-        Grn legacy = Grn.builder().id("legacy").supplierId("supplier-1").supplierName("Legacy Supplier")
+        Grn legacy = Grn.builder().id("legacy").branchId("branch-1").supplierId("supplier-1").supplierName("Legacy Supplier")
                 .supplierInvoiceNo("OLD-100").receivedDate(received).total(new BigDecimal("20.00"))
                 .items(List.of()).build();
         when(grns.findAll()).thenReturn(List.of(legacy));
@@ -93,18 +106,20 @@ class PurchaseServiceTest {
         LocalDate from = LocalDate.of(2026, 12, 1);
         LocalDate to = LocalDate.of(2026, 12, 31);
         Supplier supplier = Supplier.builder().id("supplier-1").name("Example Supplier").build();
-        Grn purchase = Grn.builder().id("purchase-1").supplierId("supplier-1")
+        Grn purchase = Grn.builder().id("purchase-1").branchId("branch-1").supplierId("supplier-1")
                 .supplierName("Example Supplier").supplierInvoiceNo("INV-1")
                 .invoiceDate(LocalDate.of(2026, 12, 5)).total(new BigDecimal("100.00"))
                 .status("ACTIVE").items(List.of()).build();
         Sale.Line saleLine = Sale.Line.builder().batchId("batch-1").qty(3)
                 .total(new BigDecimal("150.00")).build();
-        Sale sale = Sale.builder().id("sale-1").invoiceDate(LocalDateTime.of(2026, 12, 8, 10, 0))
+        Sale sale = Sale.builder().id("sale-1").branchId("branch-1")
+                .invoiceDate(LocalDateTime.of(2026, 12, 8, 10, 0))
                 .status("COMPLETED").items(List.of(saleLine)).build();
-        Sale cancelledSale = Sale.builder().id("sale-2").invoiceDate(LocalDateTime.of(2026, 12, 9, 10, 0))
+        Sale cancelledSale = Sale.builder().id("sale-2").branchId("branch-1")
+                .invoiceDate(LocalDateTime.of(2026, 12, 9, 10, 0))
                 .status("CANCELLED").items(List.of(saleLine)).build();
         Batch batch = Batch.builder().id("batch-1").supplierId("supplier-1").build();
-        when(grns.findAll()).thenReturn(List.of(purchase));
+        when(grns.findAll())        .thenReturn(List.of(purchase));
         when(mongo.find(any(org.springframework.data.mongodb.core.query.Query.class), org.mockito.ArgumentMatchers.eq(Sale.class)))
                 .thenReturn(List.of(sale, cancelledSale));
         when(batches.findAllById(org.mockito.ArgumentMatchers.<Iterable<String>>any())).thenReturn(List.of(batch));

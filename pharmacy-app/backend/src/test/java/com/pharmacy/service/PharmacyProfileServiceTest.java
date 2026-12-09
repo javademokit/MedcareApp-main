@@ -32,7 +32,7 @@ class PharmacyProfileServiceTest {
     @Test
     void returnsAnEmptyProfileUntilTheAdminConfiguresIt() {
         when(branches.getCurrent()).thenReturn(new BranchResponse(
-                "branch-1", "Main", "", "", "", "", true, null, null));
+                "branch-1", "Main", "", "", "", "", true, null, null, null));
 
         var profile = service.get();
 
@@ -46,10 +46,10 @@ class PharmacyProfileServiceTest {
     void savesNormalizedPharmacyIdentityAndAuditMetadata() {
         when(branches.getCurrent()).thenReturn(new BranchResponse(
                 "branch-1", "Main", "Old Name", "Old Address", "KA-12345", "29ABCDE1234F1Z5",
-                true, "admin", LocalDateTime.now()));
+                true, "admin", LocalDateTime.now(), "shop@example.com"));
         when(branches.updateCurrent(any(BranchRequest.class), eq("admin"))).thenReturn(new BranchResponse(
                 "branch-1", "Main", "Sunrise Pharmacy", "12 Main Road\nBengaluru",
-                "KA -861-249970", "29ABCDE1234F1Z5", true, "admin", LocalDateTime.now()));
+                "KA -861-249970", "29ABCDE1234F1Z5", true, "admin", LocalDateTime.now(), "shop@example.com"));
         var request = new PharmacyProfileUpdateRequest(
                 "  Sunrise   Pharmacy ", "  12 Main Road\nBengaluru  ", "ka -861-249970", "29abcde1234f1z5");
 
@@ -59,7 +59,9 @@ class PharmacyProfileServiceTest {
         assertEquals("12 Main Road\nBengaluru", profile.pharmacyAddress());
         assertEquals("KA -861-249970", profile.drugLicenceNo());
         assertEquals("29ABCDE1234F1Z5", profile.gstin());
-        verify(branches).updateCurrent(any(BranchRequest.class), eq("admin"));
+        var branchRequest = org.mockito.ArgumentCaptor.forClass(BranchRequest.class);
+        verify(branches).updateCurrent(branchRequest.capture(), eq("admin"));
+        assertEquals("shop@example.com", branchRequest.getValue().email());
         verify(audit).log("PHARMACY_PROFILE_UPDATED", "Branch", "branch-1",
                 "Pharmacy identity details updated");
     }

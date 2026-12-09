@@ -5,11 +5,12 @@ import { Field } from '../components/ui';
 
 const blank = { username: '', fullName: '', password: '', confirmPassword: '', role: 'PHARMACIST', pharmacistRegNo: '', branchId: '' };
 
-export default function CreateUser() {
+export default function CreateUser({ embedded = false, onCreated }) {
   const navigate = useNavigate();
   const [form, setForm] = useState(blank);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
   const [branches, setBranches] = useState([]);
   const [loadingBranches, setLoadingBranches] = useState(true);
 
@@ -27,6 +28,7 @@ export default function CreateUser() {
   const createUser = async (e) => {
     e.preventDefault();
     setError('');
+    setSuccess('');
     if (form.password !== form.confirmPassword) {
       setError('Passwords do not match.');
       return;
@@ -35,7 +37,13 @@ export default function CreateUser() {
     try {
       const { confirmPassword, ...request } = form;
       await api.post('/users', request);
-      navigate('/users', { replace: true });
+      if (onCreated) {
+        await onCreated();
+        setSuccess(`Login account "${request.username}" created.`);
+        setForm({ ...blank, branchId: form.branchId });
+      } else {
+        navigate('/users', { replace: true });
+      }
     } catch (x) {
       setError(errMsg(x));
     } finally {
@@ -45,14 +53,26 @@ export default function CreateUser() {
 
   return (
     <>
-      <div className="head">
-        <div>
-          <h1>Create account</h1>
-          <p className="import-help">Create an Admin or Pharmacist account. Pharmacy staff cannot self-register.</p>
+      {!embedded && (
+        <div className="head">
+          <div>
+            <h1>Create account</h1>
+            <p className="import-help">Create an Admin or Pharmacist account. Pharmacy staff cannot self-register.</p>
+          </div>
         </div>
-      </div>
-      <section className="panel" style={{ maxWidth: 760 }}>
+      )}
+      <section className={`panel user-account-form-panel${embedded ? ' embedded' : ''}`} aria-labelledby="create-user-heading">
+        {embedded && (
+          <div className="user-account-form-heading">
+            <div className="user-tab-step">2</div>
+            <div>
+              <h2 id="create-user-heading">Create login account</h2>
+              <p className="import-help">Create a pharmacist or admin login and link it to a branch.</p>
+            </div>
+          </div>
+        )}
         {error && <div className="alert err">{error}</div>}
+        {success && <div className="alert ok" role="status">{success}</div>}
         <form className="form" onSubmit={createUser}>
           <Field label="Full name">
             <input required maxLength="120" value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} />
@@ -93,7 +113,7 @@ export default function CreateUser() {
             <button className="btn" disabled={busy || loadingBranches || branches.length === 0 || !form.branchId}>
               {busy ? 'Creating...' : 'Create account'}
             </button>
-            <button className="btn ghost" type="button" disabled={busy} onClick={() => navigate('/users')}>Cancel</button>
+            {!embedded && <button className="btn ghost" type="button" disabled={busy} onClick={() => navigate('/users')}>Cancel</button>}
           </div>
         </form>
       </section>

@@ -15,6 +15,7 @@ public class StockRequest {
     private String branchId;
     private String medicineId;
     private String medicineName;
+    private String mobileNo;
     private int requestedUnits;
     private PatientGroup patientGroup;
     private Integer minAgeYears;
@@ -26,4 +27,6 @@ public class StockRequest {
     private String updatedBy;
     private LocalDateTime updatedAt;
     private String adminNote;
+    private String smsNotificationStatus;
+    private LocalDateTime smsNotificationUpdatedAt;
 }

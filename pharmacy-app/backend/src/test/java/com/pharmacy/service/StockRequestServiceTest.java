@@ -17,6 +17,7 @@ import com.pharmacy.web.Dto.StockRequestCreate;
 import com.pharmacy.web.Dto.StockRequestUpdate;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -27,26 +28,36 @@ class StockRequestServiceTest {
     @Mock private StockRequestRepository requests;
     @Mock private MedicineRepository medicines;
     @Mock private AuditService audit;
+    @Mock private StockAvailabilitySmsService sms;
     private StockRequestService service;
 
     @BeforeEach
     void setUp() {
-        service = new StockRequestService(requests, medicines, audit);
+        service = new StockRequestService(requests, medicines, audit, sms);
+        BranchContextTestSupport.setBranch("branch-1");
+    }
+
+    @AfterEach
+    void clearBranch() {
+        BranchContextTestSupport.clear();
     }
 
     @Test
     void requestUsesCanonicalMedicineNameAndRecordsRequester() {
         Medicine medicine = Medicine.builder().id("m-1").brandName("Crocin Advance").active(true).build();
         when(medicines.findById("m-1")).thenReturn(Optional.of(medicine));
-        when(requests.existsByMedicineIdAndStatusIn(eq("m-1"), anyCollection())).thenReturn(false);
-        when(requests.existsByMedicineNameIgnoreCaseAndStatusIn(eq("Crocin Advance"), anyCollection())).thenReturn(false);
+        when(requests.existsByBranchIdAndMedicineIdAndStatusIn(eq("branch-1"), eq("m-1"), anyCollection())).thenReturn(false);
+        when(requests.existsByBranchIdAndMedicineNameIgnoreCaseAndStatusIn(
+                eq("branch-1"), eq("Crocin Advance"), anyCollection())).thenReturn(false);
         when(requests.save(any(StockRequest.class))).thenAnswer(call -> call.getArgument(0));
 
         StockRequest result = service.create(new StockRequestCreate(
-                "m-1", "wrong label", 40, "Out of stock", PatientGroup.PEDIATRIC, 2, 12), "cashier");
+                "m-1", "wrong label", "98765 43210", 40, "Out of stock",
+                PatientGroup.PEDIATRIC, 2, 12), "cashier");
 
         assertEquals("Crocin Advance", result.getMedicineName());
         assertEquals("m-1", result.getMedicineId());
+        assertEquals("+919876543210", result.getMobileNo());
         assertEquals(40, result.getRequestedUnits());
         assertEquals("OPEN", result.getStatus());
         assertEquals("cashier", result.getRequestedBy());
@@ -59,10 +70,19 @@ class StockRequestServiceTest {
     void activeRequestCannotBeSubmittedTwice() {
         Medicine medicine = Medicine.builder().id("m-1").brandName("Crocin Advance").active(true).build();
         when(medicines.findById("m-1")).thenReturn(Optional.of(medicine));
-        when(requests.existsByMedicineIdAndStatusIn(eq("m-1"), anyCollection())).thenReturn(true);
+        when(requests.existsByBranchIdAndMedicineIdAndStatusIn(
+                eq("branch-1"), eq("m-1"), anyCollection())).thenReturn(true);
 
         assertThrows(ApiException.class,
-                () -> service.create(new StockRequestCreate("m-1", "Crocin Advance", 40, null, null, null, null), "cashier"));
+                () -> service.create(new StockRequestCreate(
+                        "m-1", "Crocin Advance", "9876543210", 40, null, null, null, null), "cashier"));
+    }
+
+    @Test
+    void rejectsInvalidMobileNumber() {
+        assertEquals("+919876543210", StockRequestService.normalizeMobileNo("09876543210"));
+        assertThrows(ApiException.class, () -> service.create(new StockRequestCreate(
+                null, "New medicine", "123", 1, null, null, null, null), "cashier"));
     }
 
     @Test
@@ -83,7 +103,8 @@ class StockRequestServiceTest {
 
     @Test
     void requestMustBeOrderedBeforeItCanBeFulfilled() {
-        StockRequest request = StockRequest.builder().id("request-1").medicineName("Crocin").status("OPEN").build();
+        StockRequest request = StockRequest.builder().id("request-1").branchId("branch-1")
+                .medicineName("Crocin").status("OPEN").build();
         when(requests.findById("request-1")).thenReturn(Optional.of(request));
         when(requests.save(any(StockRequest.class))).thenAnswer(call -> call.getArgument(0));
 
@@ -94,5 +115,35 @@ class StockRequestServiceTest {
         assertEquals("ORDERED", updated.getStatus());
         assertEquals("PO-123", updated.getAdminNote());
         assertEquals("admin", updated.getUpdatedBy());
+    }
+
+    @Test
+    void fulfillmentSubmitsAvailabilitySmsAndRecordsItsStatus() {
+        StockRequest request = StockRequest.builder().id("request-1").branchId("branch-1")
+                .medicineName("Crocin").mobileNo("+919876543210").status("ORDERED").build();
+        when(requests.findById("request-1")).thenReturn(Optional.of(request));
+        when(requests.save(any(StockRequest.class))).thenAnswer(call -> call.getArgument(0));
+        when(sms.sendAvailabilityNotification(request))
+                .thenReturn(StockAvailabilitySmsService.DeliveryStatus.SUBMITTED);
+
+        StockRequest updated = service.update("request-1", new StockRequestUpdate("FULFILLED", null), "admin");
+
+        assertEquals("FULFILLED", updated.getStatus());
+        assertEquals("SUBMITTED", updated.getSmsNotificationStatus());
+    }
+
+    @Test
+    void fulfillmentCanRetrySmsWhenPreviousAttemptWasNotSubmitted() {
+        StockRequest request = StockRequest.builder().id("request-1").branchId("branch-1")
+                .medicineName("Crocin").mobileNo("+919876543210").status("FULFILLED")
+                .smsNotificationStatus("NOT_CONFIGURED").build();
+        when(requests.findById("request-1")).thenReturn(Optional.of(request));
+        when(requests.save(any(StockRequest.class))).thenAnswer(call -> call.getArgument(0));
+        when(sms.sendAvailabilityNotification(request))
+                .thenReturn(StockAvailabilitySmsService.DeliveryStatus.SUBMITTED);
+
+        StockRequest updated = service.update("request-1", new StockRequestUpdate("FULFILLED", null), "admin");
+
+        assertEquals("SUBMITTED", updated.getSmsNotificationStatus());
     }
 }

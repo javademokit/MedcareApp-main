@@ -12,6 +12,7 @@ import java.time.LocalDate;
 import java.time.Year;
 import java.time.YearMonth;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
@@ -181,10 +182,12 @@ public final class Controllers {
                               @RequestParam(required = false) String medicineResolutions,
                               Authentication authentication) {
             List<StockImportMedicineResolution> resolutions = readMedicineResolutions(medicineResolutions);
+            boolean mayCreateMedicines = hasAnyRole(authentication, "ADMIN", "MANAGER");
             boolean creatingMedicine = resolutions.stream().anyMatch(item -> item.createMedicine() != null);
-            if (creatingMedicine && !hasAnyRole(authentication, "ADMIN", "MANAGER"))
+            if (creatingMedicine && !mayCreateMedicines)
                 throw new AccessDeniedException("Only an administrator or manager can create medicines during stock import.");
-            return imports.importStock(supplierId, supplierInvoiceNo, invoiceDate, file, quantityUnit, resolutions);
+            return imports.importStock(supplierId, supplierInvoiceNo, invoiceDate, file,
+                    quantityUnit, resolutions, mayCreateMedicines);
         }
         @PostMapping(value = "/import/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
         @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")
@@ -386,6 +389,50 @@ public final class Controllers {
         public StockRequest update(@PathVariable String id, @Valid @RequestBody StockRequestUpdate body,
                                    Authentication auth) {
             return svc.update(id, body, auth.getName());
+        }
+    }
+
+    @RestController @RequestMapping("/api/v1/medicine-orders") @RequiredArgsConstructor
+    public static class MedicineOrderController {
+        private final MedicineOrderService svc;
+
+        @GetMapping @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER','AUDITOR')")
+        public List<MedicineOrder> list() { return svc.list(); }
+
+        @PostMapping @ResponseStatus(HttpStatus.CREATED)
+        @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")
+        public MedicineOrder create(@Valid @RequestBody MedicineOrderRequest request, Authentication auth) {
+            return svc.create(request, auth.getName());
+        }
+
+        @PutMapping("/{id}") @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")
+        public MedicineOrder update(@PathVariable String id, @Valid @RequestBody MedicineOrderRequest request,
+                                    Authentication auth) {
+            return svc.update(id, request, auth.getName());
+        }
+
+        @PatchMapping("/{id}/reviewed") @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")
+        public MedicineOrder reviewed(@PathVariable String id, @RequestBody MedicineOrderReviewRequest request,
+                                      Authentication auth) {
+            return svc.setReviewed(id, request.reviewed(), auth.getName());
+        }
+
+        @DeleteMapping("/{id}") @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")
+        public void delete(@PathVariable String id) { svc.delete(id); }
+
+        @GetMapping("/export") @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER','AUDITOR')")
+        public ResponseEntity<byte[]> export() {
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=medicine-order.xlsx")
+                    .contentType(MediaType.parseMediaType(
+                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                    .body(svc.export());
+        }
+
+        @PostMapping("/send") @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")
+        public Map<String, String> send(@Valid @RequestBody MedicineOrderEmailRequest request) {
+            svc.sendToSupplier(request.supplierId(), request.message());
+            return Map.of("status", "sent");
         }
     }
 }

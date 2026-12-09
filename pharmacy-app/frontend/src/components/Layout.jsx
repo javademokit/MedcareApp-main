@@ -48,6 +48,8 @@ export default function Layout() {
         {link('/medicines', 'Medicines')}
         {link('/inventory', 'Stock and expiry')}
         {link('/purchases', 'Purchases', hasRole('ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'))}
+        {link('/suppliers', 'Suppliers', hasRole('ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'))}
+        {link('/medicine-orders', 'Medicine orders', hasRole('ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'))}
         {link('/registers', 'Registers', hasRole('ADMIN', 'MANAGER', 'PHARMACIST', 'AUDITOR'))}
         {link('/assistant', 'Local AI assistant')}
         {link('/discount-settings', 'Discount limits', hasRole('ADMIN'))}

@@ -17,6 +17,7 @@ public class Patient {
     private String patientRegNo;
     private String phone;
     private String name;
+    private String address;
     private PatientType patientType;
     private Integer patientAge;
     private LocalDateTime createdAt;

@@ -8,6 +8,8 @@
 - Added purchase daily, monthly and vendor summaries and dashboard purchase cards.
 - Added monthly/yearly supplier-wise purchase and sales totals, including paid/outstanding purchase amounts, sales bills, units and billed sales.
 - Moved medicine catalogue actions to Medicines and added separate stock-template download on Purchases.
+- Added automatic creation of unmatched medicine records during Admin/Manager stock imports and supplier-specific invoice details.
+- Added branch-scoped medicine orders with review, Excel export and SMTP email to an existing supplier.
 
 ### Backup and migration notes
 
@@ -18,6 +20,6 @@
 ### Known limitations
 
 - Stock import currently supports one selected supplier invoice per workbook and commits immediately after validation.
-- Preview/resolve, missing-medicine creation, multi-invoice grouping, import-batch audit records and downloadable row error reports remain to be implemented.
+- Multi-invoice grouping, import-batch audit records and downloadable row error reports remain to be implemented.
 - Report exports, a supplier ledger and on-account payments remain to be implemented.
 - Supplier sales are attributed to the sold batch's supplier. For historical sales this uses the batch's current supplier, so a batch containing stock from multiple suppliers cannot be split accurately. Sales are GST-inclusive billed amounts; sales less purchases is not accounting profit.

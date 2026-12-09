@@ -35,16 +35,17 @@ public class BranchService {
         dropLegacyIndex(Batch.class, "med_batch");
         dropLegacyIndex(Grn.class, "supplier_invoice");
         if (branches.count() == 0) {
-            settings.findById(PROFILE_ID).filter(profile -> notBlank(profile.getPharmacyName()))
-                    .ifPresent(profile -> {
-                        LocalDateTime now = LocalDateTime.now(InventoryService.IST);
-                        Branch branch = branches.save(Branch.builder().branchName("Main Branch")
-                                .pharmacyName(profile.getPharmacyName()).pharmacyAddress(profile.getPharmacyAddress())
-                                .drugLicenceNo(profile.getDrugLicenceNo()).gstin(profile.getGstin())
-                                .active(true).createdBy("system").createdAt(now).updatedBy(profile.getUpdatedBy())
-                                .updatedAt(profile.getUpdatedAt()).build());
-                        migrateLegacyData(branch.getId());
-                    });
+            PharmacySettings profile = settings.findById(PROFILE_ID).orElse(null);
+            LocalDateTime now = LocalDateTime.now(InventoryService.IST);
+            Branch branch = branches.save(Branch.builder().branchName("Main Branch")
+                    .pharmacyName(profile == null ? "" : value(profile.getPharmacyName()))
+                    .pharmacyAddress(profile == null ? "" : value(profile.getPharmacyAddress()))
+                    .drugLicenceNo(profile == null ? "" : value(profile.getDrugLicenceNo()))
+                    .gstin(profile == null ? "" : value(profile.getGstin()))
+                    .active(true).createdBy("system").createdAt(now)
+                    .updatedBy(profile == null ? null : profile.getUpdatedBy())
+                    .updatedAt(profile == null ? now : profile.getUpdatedAt()).build());
+            migrateLegacyData(branch.getId());
         }
         ensureCompoundIndex(Batch.class, "branch_med_batch",
                 new Document("branchId", 1).append("medicineId", 1).append("batchNo", 1));
@@ -96,9 +97,10 @@ public class BranchService {
     private Branch validatedBranch(BranchRequest request, String existingId, String actor) {
         String branchName = clean(request.branchName());
         String name = clean(request.pharmacyName());
-        String address = clean(request.pharmacyAddress());
+        String address = request.pharmacyAddress().trim();
         String licence = SupplierValidation.normalizeLicence(request.drugLicenceNo());
         String gstin = SupplierValidation.normalizeGstin(request.gstin());
+        String email = clean(request.email());
         if (branchName.isBlank()) throw ApiException.bad("Branch name is required.");
         if (name.isBlank()) throw ApiException.bad("Pharmacy name is required.");
         if (address.isBlank()) throw ApiException.bad("Pharmacy address is required.");
@@ -112,7 +114,8 @@ public class BranchService {
         if (duplicate) throw ApiException.conflict("A branch with this name already exists.");
         LocalDateTime now = LocalDateTime.now(InventoryService.IST);
         return Branch.builder().branchName(branchName).pharmacyName(name).pharmacyAddress(address)
-                .drugLicenceNo(licence).gstin(gstin).updatedBy(actor).updatedAt(now).build();
+                .email(email.isBlank() ? null : email).drugLicenceNo(licence).gstin(gstin)
+                .updatedBy(actor).updatedAt(now).build();
     }
 
     private void migrateLegacyData(String branchId) {
@@ -143,7 +146,7 @@ public class BranchService {
     }
 
     private void migrateCollection(Class<?> type, String branchId) {
-        mongo.updateMulti(query(where("branchId").exists(false)),
+        mongo.updateMulti(query(where("branchId").is(null)),
                 new Update().set("branchId", branchId), type);
     }
 
@@ -151,13 +154,13 @@ public class BranchService {
         return value == null ? "" : value.trim().replaceAll("\\s+", " ");
     }
 
-    private static boolean notBlank(String value) {
-        return value != null && !value.isBlank();
+    private static String value(String value) {
+        return value == null ? "" : value;
     }
 
     private static BranchResponse response(Branch branch) {
         return new BranchResponse(branch.getId(), branch.getBranchName(), branch.getPharmacyName(),
                 branch.getPharmacyAddress(), branch.getDrugLicenceNo(), branch.getGstin(),
-                branch.isActive(), branch.getUpdatedBy(), branch.getUpdatedAt());
+                branch.isActive(), branch.getUpdatedBy(), branch.getUpdatedAt(), branch.getEmail());
     }
 }

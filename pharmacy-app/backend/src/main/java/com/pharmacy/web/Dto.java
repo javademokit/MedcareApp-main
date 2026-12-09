@@ -98,8 +98,10 @@ public final class Dto {
 
     public record SaleItemReq(@NotBlank String medicineId, @Min(1) int qty,
                               @DecimalMin("0.0") BigDecimal discountAmountPerPack) {}
-    public record SaleRequest(String customerName, String customerPhone, PatientType patientType,
-                              @Min(0) @Max(120) Integer patientAge, String doctorName, String doctorRegNo,
+    public record SaleRequest(@Size(max = 120) String customerName, @Size(max = 20) String customerPhone,
+                              @Size(max = 500) String customerAddress, PatientType patientType,
+                              @Min(0) @Max(120) Integer patientAge, @Size(max = 120) String doctorName,
+                              @Size(max = 100) String doctorRegNo,
                               boolean interState, @NotBlank String paymentMode,
                               @NotEmpty @Valid List<SaleItemReq> items) {}
     public record DiscountSettingsUpdateRequest(@Min(0) @Max(100) int pharmacistDiscountPercent) {}
@@ -117,22 +119,34 @@ public final class Dto {
                                 @NotBlank @Size(max = 150) String pharmacyName,
                                 @NotBlank @Size(max = 500) String pharmacyAddress,
                                 @NotBlank @Size(max = 30) String drugLicenceNo,
-                                @NotBlank @Size(max = 15) String gstin) {}
+                                @NotBlank @Size(max = 15) String gstin,
+                                @Email @Size(max = 254) String email) {}
     public record BranchResponse(String id, String branchName, String pharmacyName, String pharmacyAddress,
                                  String drugLicenceNo, String gstin, boolean active,
-                                 String updatedBy, LocalDateTime updatedAt) {}
+                                 String updatedBy, LocalDateTime updatedAt, String email) {}
     public record PatientLookupResponse(boolean registered, String patientRegNo, String name, String phone,
+                                        String address,
                                         PatientType patientType, Integer patientAge) {}
     public record CancelRequest(@NotBlank String reason) {}
 
     public record AdjustRequest(@NotBlank String batchId, int qtyDelta, @NotBlank String reason) {}
     public record StatusRequest(@NotBlank String status) {}
     public record StockRequestCreate(String medicineId, @NotBlank @Size(max = 150) String medicineName,
+                                     @NotBlank @Size(max = 24) @Pattern(regexp = "[+0-9() .-]{8,24}") String mobileNo,
                                      @Min(1) @Max(100000) int requestedUnits, @Size(max = 500) String notes,
                                      PatientGroup patientGroup, @Min(0) @Max(120) Integer minAgeYears,
                                      @Min(0) @Max(120) Integer maxAgeYears) {}
     public record StockRequestUpdate(@NotBlank @Pattern(regexp = "ORDERED|FULFILLED|REJECTED") String status,
                                      @Size(max = 500) String adminNote) {}
+    public record MedicineOrderRequest(
+            @NotBlank @Size(max = 150) String medicineName,
+            @Size(max = 120) String strength,
+            @NotNull @Min(1) @Max(100000) Integer quantity,
+            @NotBlank @Pattern(regexp = "strips|boxes|bottles|vials|tubes|pieces") String unit,
+            @NotBlank @Pattern(regexp = "NORMAL|URGENT") String priority,
+            @Size(max = 500) String note) {}
+    public record MedicineOrderReviewRequest(boolean reviewed) {}
+    public record MedicineOrderEmailRequest(@NotBlank String supplierId, @Size(max = 1000) String message) {}
 
     // ---- responses ----
     public record LookupRow(String medicineId, String brandName, String genericName, String dosageForm, String schedule,

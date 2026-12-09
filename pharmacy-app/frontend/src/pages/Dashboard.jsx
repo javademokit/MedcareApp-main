@@ -170,13 +170,22 @@ export default function Dashboard() {
           {stockRequests.length ? (
             <div className="scroll">
               <table className="tbl">
-                <thead><tr><th>Medicine</th><th className="num">Units</th><th>Patient group / age</th><th>Requested by</th><th>Requested</th><th>Notes</th><th>Status</th><th>Action</th></tr></thead>
+                <thead><tr><th>Medicine</th><th className="num">Units</th><th>Patient group / age</th><th>Requested by</th><th>Requested</th><th>Mobile / SMS</th><th>Notes</th><th>Status</th><th>Action</th></tr></thead>
                 <tbody>
                   {stockRequests.map((item) => (
                     <tr key={item.id}>
                       <td><b>{item.medicineName}</b></td><td className="num">{item.requestedUnits}</td>
                       <td>{stockRequestPatientRange(item)}</td>
                       <td>{item.requestedBy}</td><td>{dateTime(item.requestedAt)}</td>
+                      <td>
+                        <div>{item.mobileNo || '—'}</div>
+                        {item.smsNotificationStatus && <small>{({
+                          SUBMITTED: 'SMS queued',
+                          NOT_CONFIGURED: 'SMS not configured',
+                          FAILED: 'SMS failed',
+                          MISSING_PHONE: 'No mobile number',
+                        })[item.smsNotificationStatus] || item.smsNotificationStatus}</small>}
+                      </td>
                       <td>{item.notes || item.adminNote || '—'}</td>
                       <td><span className={`badge ${item.status}`}>{stockRequestStatusLabel(item.status)}</span></td>
                       <td className="row">
@@ -188,6 +197,10 @@ export default function Dashboard() {
                           <button className="link" disabled={requestBusy === item.id} onClick={() => updateStockRequest(item, 'FULFILLED')}>Mark received</button>
                           <button className="link" disabled={requestBusy === item.id} onClick={() => updateStockRequest(item, 'REJECTED')}>Reject</button>
                         </>}
+                        {item.status === 'FULFILLED' && item.smsNotificationStatus !== 'SUBMITTED' && item.mobileNo && (
+                          <button className="link" disabled={requestBusy === item.id}
+                            onClick={() => updateStockRequest(item, 'FULFILLED')}>Retry SMS</button>
+                        )}
                       </td>
                     </tr>
                   ))}

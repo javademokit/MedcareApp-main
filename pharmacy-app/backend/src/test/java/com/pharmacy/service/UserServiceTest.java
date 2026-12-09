@@ -32,12 +32,12 @@ class UserServiceTest {
     @BeforeEach
     void setUp() {
         service = new UserService(users, branches, passwordEncoder, audit);
-        when(branches.findById("branch-1")).thenReturn(java.util.Optional.of(
-                Branch.builder().id("branch-1").branchName("Main").active(true).build()));
     }
 
     @Test
     void createsAdminWithNormalizedUsernameAndEncodedPassword() {
+        when(branches.findById("branch-1")).thenReturn(java.util.Optional.of(
+                Branch.builder().id("branch-1").branchName("Main").active(true).build()));
         when(users.existsByUsernameIgnoreCase("newadmin")).thenReturn(false);
         when(passwordEncoder.encode("securepass")).thenReturn("hashed-password");
         when(users.save(any(User.class))).thenAnswer(call -> {
@@ -53,6 +53,7 @@ class UserServiceTest {
         assertEquals("newadmin", user.getValue().getUsername());
         assertEquals("hashed-password", user.getValue().getPasswordHash());
         assertEquals(Set.of("ADMIN"), user.getValue().getRoles());
+        assertEquals("branch-1", user.getValue().getBranchId());
         assertEquals(null, user.getValue().getPharmacistRegNo());
         verify(audit).log("USER_CREATED", "User", "user-1", "newadmin (ADMIN)");
     }

@@ -12,6 +12,7 @@ const normalizeMobileForLookup = (phone) => {
   if (digits.length === 11 && digits.startsWith('0')) digits = digits.slice(1);
   return digits.length === 10 ? digits : '';
 };
+const EMPTY_CUSTOMER = { patientRegNo: '', name: '', phone: '', address: '' };
 
 const roundHalfUp = (value, places) => {
   const scale = 10 ** places;
@@ -64,7 +65,7 @@ export default function Pos() {
   const [patientAge, setPatientAge] = useState('');
   const [hits, setHits] = useState([]);
   const [cart, setCart] = useState([]);
-  const [cust, setCust] = useState({ patientRegNo: '', name: '', phone: '' });
+  const [cust, setCust] = useState(EMPTY_CUSTOMER);
   const [patientLookup, setPatientLookup] = useState({ status: 'idle', message: '' });
   const [doc, setDoc] = useState({ name: '', regNo: '' });
   const [pay, setPay] = useState('CASH');
@@ -121,14 +122,19 @@ export default function Pos() {
           if (sequence !== patientLookupSeq.current) return;
           if (data.registered) {
             setCust((current) => normalizeMobileForLookup(current.phone) === normalizedPhone
-              ? { ...current, patientRegNo: data.patientRegNo, name: data.name }
+              ? { ...current, patientRegNo: data.patientRegNo, name: data.name, address: data.address || '' }
               : current);
             setPatientType(data.patientType || '');
             setPatientAge(data.patientAge == null ? '' : String(data.patientAge));
             setPatientLookup({ status: 'registered', message: `Registered patient found: ${data.patientRegNo}` });
           } else {
             setCust((current) => normalizeMobileForLookup(current.phone) === normalizedPhone
-              ? { ...current, patientRegNo: '', name: current.patientRegNo ? '' : current.name }
+              ? {
+                ...current,
+                patientRegNo: '',
+                name: current.patientRegNo ? '' : current.name,
+                address: current.patientRegNo ? '' : current.address,
+              }
               : current);
             setPatientType('');
             setPatientAge('');
@@ -218,7 +224,7 @@ export default function Pos() {
   };
 
   const checkoutPayload = () => ({
-    customerName: cust.name, customerPhone: cust.phone,
+    customerName: cust.name, customerPhone: cust.phone, customerAddress: cust.address,
     patientType: patientType || null, patientAge: patientAge.trim() === '' ? null : Number(patientAge),
     doctorName: doc.name, doctorRegNo: doc.regNo,
     interState: inter, paymentMode: pay,
@@ -256,7 +262,7 @@ export default function Pos() {
     setBusy(true); setErr('');
     try {
       const { data } = await api.post('/sales', checkoutPayload());
-      setInvoice(data); setCart([]); setCust({ patientRegNo: '', name: '', phone: '' });
+      setInvoice(data); setCart([]); setCust(EMPTY_CUSTOMER);
       setPatientType(''); setPatientAge('');
       setPatientLookup({ status: 'idle', message: '' }); setDoc({ name: '', regNo: '' });
     } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
@@ -355,7 +361,7 @@ export default function Pos() {
           <section className="checkout-section">
             <div className="checkout-section-heading">
               <span className="checkout-step">01</span>
-              <div><h3>Patient details</h3><p>Who is this bill for?</p></div>
+              <div><h3>Customer details</h3><p>Optional contact details for this bill</p></div>
             </div>
             <div className="checkout-fields">
               <label className="f">Patient type
@@ -372,21 +378,26 @@ export default function Pos() {
             </div>
             <small className="checkout-help">Enter both together. Pediatric: under 18; adult: 18+. Use 0 for under one year.</small>
             <div className="checkout-fields">
-              <label className="f">Patient name{needsRx ? ' (required)' : ''}
-                <input placeholder="Full name" value={cust.name} readOnly={Boolean(cust.patientRegNo)}
+              <label className="f">Customer name{needsRx ? ' (required for prescription medicines)' : ''}
+                <input maxLength={120} placeholder="Customer name (optional)" value={cust.name} readOnly={Boolean(cust.patientRegNo)}
                   onChange={(e) => setCust({ ...cust, name: e.target.value })} />
               </label>
               <label className="f">Mobile number
-                <input placeholder="Patient mobile no." value={cust.phone}
+                <input maxLength={20} placeholder="Mobile number (optional)" value={cust.phone}
                   onChange={(e) => {
                     const phone = e.target.value;
                     if (cust.phone !== phone) { setPatientType(''); setPatientAge(''); }
                     setCust((current) => current.phone === phone ? current : {
                       ...current, phone, patientRegNo: '', name: current.patientRegNo ? '' : current.name,
+                      address: current.patientRegNo ? '' : current.address,
                     });
                   }} />
               </label>
             </div>
+            <label className="f full">Customer address
+              <textarea rows={2} maxLength={500} placeholder="Address (optional)" value={cust.address}
+                onChange={(e) => setCust({ ...cust, address: e.target.value })} />
+            </label>
             {cust.patientRegNo && <div className="alert ok checkout-status">{patientLookup.message}</div>}
             {patientLookup.status === 'searching' && <p className="checkout-help" role="status">{patientLookup.message}</p>}
             {patientLookup.status === 'new' && (
@@ -397,10 +408,9 @@ export default function Pos() {
             {patientLookup.status === 'error' && <div className="alert err checkout-status" role="alert">{patientLookup.message}</div>}
           </section>
 
-          <section className="checkout-section">
+          {needsRx && <section className="checkout-section">
             <div className="checkout-section-heading">
-              <span className="checkout-step">02</span>
-              <div><h3>Prescription details</h3><p>Required for prescription medicines</p></div>
+              <div><h3>Prescription information</h3><p>Required only for prescription medicines</p></div>
             </div>
             {needsRx && !canRx && <div className="alert warn checkout-status">Only a registered pharmacist can complete a bill with prescription-only medicines.</div>}
             <div className="checkout-fields">
@@ -411,7 +421,7 @@ export default function Pos() {
                 <input placeholder="Registration number" value={doc.regNo} onChange={(e) => setDoc({ ...doc, regNo: e.target.value })} />
               </label>
             </div>
-          </section>
+          </section>}
 
           <section className="checkout-section">
             <div className="checkout-section-heading">

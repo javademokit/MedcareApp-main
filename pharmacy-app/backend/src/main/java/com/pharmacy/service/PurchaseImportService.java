@@ -70,6 +70,8 @@ public class PurchaseImportService {
     private final MedicineService medicineService;
 
     private static final Pattern PACK_SIZE_SUFFIX = Pattern.compile("(?i)(\\d+)s\\s*$");
+    private static final Pattern DOSAGE_FORM = Pattern.compile(
+            "(?i)\\b(tablet|capsule|syrup|suspension|injection|cream|ointment|drops)\\b");
 
     public byte[] stockImportTemplate() {
         List<String> headers = List.of("Supplier GSTIN", "Supplier Name", "Invoice No", "Invoice Date",
@@ -117,12 +119,19 @@ public class PurchaseImportService {
 
     @Transactional
     public Grn importStock(String supplierId, String invoiceNo, LocalDate invoiceDate, MultipartFile file) {
-        return importStock(supplierId, invoiceNo, invoiceDate, file, "BASE_UNIT", List.of());
+        return importStock(supplierId, invoiceNo, invoiceDate, file, "BASE_UNIT", List.of(), true);
     }
 
     @Transactional
     public Grn importStock(String supplierId, String invoiceNo, LocalDate invoiceDate, MultipartFile file,
                            String quantityUnit, List<StockImportMedicineResolution> resolutions) {
+        return importStock(supplierId, invoiceNo, invoiceDate, file, quantityUnit, resolutions, true);
+    }
+
+    @Transactional
+    public Grn importStock(String supplierId, String invoiceNo, LocalDate invoiceDate, MultipartFile file,
+                           String quantityUnit, List<StockImportMedicineResolution> resolutions,
+                           boolean autoCreateMissingMedicines) {
         if (supplierId == null || supplierId.isBlank()) throw ApiException.bad("Select a supplier.");
         if (invoiceNo == null || invoiceNo.isBlank()) throw ApiException.bad("Enter the supplier invoice number.");
         if (invoiceDate == null) throw ApiException.bad("Enter the supplier invoice date.");
@@ -136,7 +145,8 @@ public class PurchaseImportService {
 
         List<Medicine> catalog = new ArrayList<>(medicines.findAll());
         List<UnmatchedStockMedicine> unmatched = inspectStockWorkbook(file, catalog).unmatchedMedicines();
-        Map<String, String> mappings = applyMedicineResolutions(unmatched, catalog, resolutions);
+        Map<String, String> mappings = applyMedicineResolutions(
+                unmatched, catalog, resolutions, autoCreateMissingMedicines);
         catalog = new ArrayList<>(medicines.findAll());
         List<GrnItemReq> items = parseStockWorkbook(file, catalog, quantityUnit, mappings);
         validateInvoiceMetadata(file, supplier, normalizedInvoiceNo, invoiceDate);
@@ -160,7 +170,8 @@ public class PurchaseImportService {
 
     private Map<String, String> applyMedicineResolutions(List<UnmatchedStockMedicine> unmatched,
                                                          List<Medicine> catalog,
-                                                         List<StockImportMedicineResolution> resolutions) {
+                                                         List<StockImportMedicineResolution> resolutions,
+                                                         boolean autoCreateMissingMedicines) {
         Map<String, UnmatchedStockMedicine> unmatchedByName = unmatched.stream()
                 .collect(java.util.stream.Collectors.toMap(item -> normalizeName(item.name()), item -> item));
         Map<String, Medicine> catalogById = new HashMap<>();
@@ -195,10 +206,28 @@ public class PurchaseImportService {
             mappings.put(sourceKey, created.getId());
         }
         for (UnmatchedStockMedicine medicine : unmatched) {
-            if (!mappings.containsKey(normalizeName(medicine.name())))
-                throw ApiException.bad("Resolve medicine '" + medicine.name() + "' before importing stock.");
+            String sourceKey = normalizeName(medicine.name());
+            if (mappings.containsKey(sourceKey)) continue;
+            if (!autoCreateMissingMedicines)
+                throw ApiException.bad("Only an Admin or Manager can automatically create missing medicines during import.");
+            MedicineRequest request = automaticMedicineRequest(medicine);
+            validateMedicineToCreate(request);
+            Medicine created = medicineService.create(request);
+            catalogById.put(created.getId(), created);
+            catalog.add(created);
+            mappings.put(sourceKey, created.getId());
         }
         return mappings;
+    }
+
+    private static MedicineRequest automaticMedicineRequest(UnmatchedStockMedicine unmatched) {
+        int unitsPerPack = unmatched.suggestedUnitsPerPack() == null ? 1 : unmatched.suggestedUnitsPerPack();
+        BigDecimal gstPercent = unmatched.suggestedGstPercent() == null
+                ? BigDecimal.ZERO : unmatched.suggestedGstPercent();
+        Matcher dosageForm = DOSAGE_FORM.matcher(unmatched.name());
+        String inferredDosageForm = dosageForm.find() ? dosageForm.group(1) : null;
+        return new MedicineRequest(unmatched.name().trim(), null, null, inferredDosageForm,
+                unitsPerPack, null, gstPercent, "H", "ROOM", 0, null, null, null);
     }
 
     private static void validateMedicineToCreate(MedicineRequest medicine) {

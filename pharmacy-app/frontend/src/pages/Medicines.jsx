@@ -22,7 +22,7 @@ export default function Medicines() {
   const [err, setErr] = useState('');
   const [requestOpen, setRequestOpen] = useState(false);
   const [request, setRequest] = useState({
-    medicineId: '', medicineName: '', requestedUnits: 1, notes: '',
+    medicineId: '', medicineName: '', mobileNo: '', requestedUnits: 1, notes: '',
     patientGroup: '', minAgeYears: '', maxAgeYears: '',
   });
   const [requestErr, setRequestErr] = useState('');
@@ -145,6 +145,7 @@ export default function Medicines() {
     setRequest({
       medicineId: match?.id || '',
       medicineName: match?.brandName || q.trim(),
+      mobileNo: '',
       requestedUnits: 1,
       notes: '',
       patientGroup: '',
@@ -261,13 +262,14 @@ export default function Medicines() {
           {myRequests.length ? (
             <div className="scroll">
               <table className="tbl">
-                <thead><tr><th>Medicine</th><th className="num">Units</th><th>Patient group / age</th><th>Requested by</th><th>Requested</th><th>Notes</th><th>Status</th><th>Action</th></tr></thead>
+                <thead><tr><th>Medicine</th><th className="num">Units</th><th>Patient group / age</th><th>Requested by</th><th>Requested</th><th>Mobile</th><th>Notes</th><th>Status</th><th>Action</th></tr></thead>
                 <tbody>
                   {myRequests.map((item) => (
                     <tr key={item.id}>
                       <td><b>{item.medicineName}</b></td><td className="num">{item.requestedUnits}</td>
                       <td>{stockRequestPatientRange(item)}</td>
                       <td>{item.requestedBy}</td><td>{dateTime(item.requestedAt)}</td>
+                      <td>{item.mobileNo || '—'}</td>
                       <td>{item.notes || item.adminNote || '—'}</td>
                       <td><span className={`badge ${item.status}`}>{stockRequestStatusLabel(item.status)}</span></td>
                       <td>{item.status === 'OPEN' ? 'Awaiting admin' : item.status === 'ORDERED'
@@ -355,6 +357,13 @@ export default function Medicines() {
               <input required maxLength="150" value={request.medicineName} readOnly={Boolean(request.medicineId)}
                 onChange={(e) => setRequest({ ...request, medicineName: e.target.value })} />
             </Field>
+            <Field label="Mobile number for availability SMS" full>
+              <input type="tel" required maxLength="24" pattern="[+0-9() .-]{8,24}"
+                title="Enter a valid mobile number, including country code if needed."
+                placeholder="e.g. 98765 43210 or +91 98765 43210"
+                value={request.mobileNo}
+                onChange={(e) => setRequest({ ...request, mobileNo: e.target.value })} />
+            </Field>
             <Field label="Quantity requested (units)">
               <input type="number" min="1" max="100000" required value={request.requestedUnits}
                 onChange={(e) => setRequest({ ...request, requestedUnits: e.target.value })} />
@@ -384,7 +393,7 @@ export default function Medicines() {
               <input maxLength="500" value={request.notes} onChange={(e) => setRequest({ ...request, notes: e.target.value })} />
             </Field>
             <div className="full">
-              <small style={{ color: 'var(--muted)' }}>These optional details describe the intended stock range, not a specific patient. Do not enter patient names or other identifying details. This sends a request to Admin; it does not add stock. Admin records the supplier invoice under Purchases when stock arrives.</small>
+              <small style={{ color: 'var(--muted)' }}>The mobile number is used only to send an availability SMS when Admin marks the request received. These optional details describe the intended stock range, not a specific patient. Do not enter patient names or other identifying details. This sends a request to Admin; it does not add stock. Admin records the supplier invoice under Purchases when stock arrives.</small>
             </div>
             <div className="full"><button className="btn" disabled={requesting}>{requesting ? 'Sending...' : 'Send request to Admin'}</button></div>
           </form>

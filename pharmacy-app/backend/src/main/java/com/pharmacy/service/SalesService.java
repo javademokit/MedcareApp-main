@@ -166,10 +166,12 @@ public class SalesService {
                         .branchId(branchId).refType("SALE").at(LocalDateTime.now()).by(user).build());
             }
         }
-        Patient patient = patients.resolveOrRegister(req.customerName(), req.customerPhone(),
+        Patient patient = patients.resolveOrRegister(req.customerName(), req.customerPhone(), req.customerAddress(),
                 req.patientType(), req.patientAge());
         String patientName = patient == null ? req.customerName() : patient.getName();
         String patientPhone = patient == null ? req.customerPhone() : patient.getPhone();
+        String patientAddress = patient == null || isBlank(patient.getAddress())
+                ? req.customerAddress() : patient.getAddress();
         PatientType patientType = patient != null && patient.getPatientType() != null
                 ? patient.getPatientType() : req.patientType();
         Integer patientAge = patient != null && patient.getPatientAge() != null
@@ -183,7 +185,8 @@ public class SalesService {
 
         Sale sale = sales.save(Sale.builder().branchId(branchId).invoiceNo(nextInvoiceNo()).invoiceDate(LocalDateTime.now(InventoryService.IST))
                 .patientRegNo(patient == null ? null : patient.getPatientRegNo()).customerName(patientName)
-                .customerPhone(patientPhone).patientType(patientType).patientAge(patientAge).doctorName(req.doctorName())
+                .customerPhone(patientPhone).customerAddress(patientAddress)
+                .patientType(patientType).patientAge(patientAge).doctorName(req.doctorName())
                 .doctorRegNo(req.doctorRegNo()).interState(req.interState()).items(lines).taxable(taxable).cgst(cgst)
                 .sgst(sgst).igst(igst).roundOff(grand.subtract(gross)).grandTotal(grand).paymentMode(req.paymentMode())
                 .status("COMPLETED").createdBy(user).pharmacistRegNo(pharmacist ? dispenser.getPharmacistRegNo() : null)

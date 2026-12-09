@@ -1,13 +1,43 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import api from '../api';
+import { useAuth } from '../auth';
 
 export default function SiteHeader() {
   const [now, setNow] = useState(() => new Date());
+  const { user } = useAuth();
+  const [branchName, setBranchName] = useState('');
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000);
     return () => window.clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    if (!user) {
+      setBranchName('');
+      return undefined;
+    }
+
+    if (!user.roles?.includes('ADMIN')) {
+      setBranchName(user.branchName || '');
+      return undefined;
+    }
+
+    let active = true;
+    const selectedBranchId = localStorage.getItem('selectedBranchId') || user.branchId;
+    api.get('/branches').then(({ data }) => {
+      if (!active) return;
+      const branch = data.find((entry) => entry.id === selectedBranchId)
+        || data.find((entry) => entry.id === user.branchId)
+        || data[0];
+      setBranchName(branch?.branchName || '');
+    }).catch(() => {
+      if (active) setBranchName('');
+    });
+
+    return () => { active = false; };
+  }, [user]);
 
   const dateLabel = new Intl.DateTimeFormat(undefined, {
     weekday: 'short',
@@ -25,10 +55,13 @@ export default function SiteHeader() {
   return (
     <header className="site-header">
       <div className="site-header-inner">
-        <Link className="site-brand" to="/" aria-label="PharmaOne 360 home">
-          <img src="/pharmaone-360.png" alt="" />
-          <span>PharmaOne 360</span>
-        </Link>
+        <div className="site-header-brand">
+          <Link className="site-brand" to="/" aria-label="PharmaOne 360 home">
+            <img src="/pharmaone-360.png" alt="" />
+            <span>PharmaOne 360</span>
+          </Link>
+          {branchName && <span className="site-branch-label">Branch: {branchName}</span>}
+        </div>
         <div className="site-header-status">
           <span className="site-care-status">
             <svg viewBox="0 0 24 24" aria-hidden="true">

@@ -7,6 +7,8 @@ import Pos from './pages/Pos';
 import Medicines from './pages/Medicines';
 import Inventory from './pages/Inventory';
 import Purchases from './pages/Purchases';
+import MedicineOrders from './pages/MedicineOrders';
+import Suppliers from './pages/Suppliers';
 import Sales from './pages/Sales';
 import Registers from './pages/Registers';
 import UserManagement from './pages/UserManagement';
@@ -41,6 +43,8 @@ export default function App() {
             <Route path="medicines" element={<Medicines />} />
             <Route path="inventory" element={<Inventory />} />
             <Route path="purchases" element={<Purchases />} />
+            <Route path="suppliers" element={<Suppliers />} />
+            <Route path="medicine-orders" element={<MedicineOrders />} />
             <Route path="registers" element={<Registers />} />
             <Route path="assistant" element={<LocalAssistant />} />
             <Route path="discount-settings" element={<AdminOnly><DiscountSettings /></AdminOnly>} />

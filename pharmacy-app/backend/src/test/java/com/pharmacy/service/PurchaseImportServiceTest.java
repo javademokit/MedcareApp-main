@@ -175,18 +175,49 @@ class PurchaseImportServiceTest {
     }
 
     @Test
-    void doesNotCallGrnFlowWhenWorkbookContainsUnknownMedicine() throws IOException {
+    void createsUnknownMedicineFromWorkbookAndImportsInvoice() throws IOException {
+        Supplier supplier = Supplier.builder().id("supplier-1").name("Example Distributor")
+                .gstin("29ABCDE1234F1Z5").build();
+        Medicine createdMedicine = Medicine.builder().id("medicine-new").brandName("Unknown Tablet 15s")
+                .unitsPerPack(15).active(true).build();
+        Grn expected = Grn.builder().supplierInvoiceNo("INV-200").build();
+        when(suppliers.findById("supplier-1")).thenReturn(Optional.of(supplier));
+        when(grns.existsBySupplierIdAndSupplierInvoiceNo("supplier-1", "INV-200")).thenReturn(false);
+        when(medicines.findAll()).thenReturn(List.of(), List.of(createdMedicine));
+        when(medicineService.create(any(MedicineRequest.class))).thenReturn(createdMedicine);
+        when(purchases.createGrn(any(GrnRequest.class), any(String.class))).thenReturn(expected);
+        var service = new PurchaseImportService(suppliers, medicines, grns, purchases, medicineService);
+        var file = customerTemplateWorkbook("Unknown Tablet 15s", "NEW-101", "b-101",
+                LocalDate.now().plusYears(2).toString(), "5", "0", "12", "20", "12", "0");
+
+        Grn result = service.importStock("supplier-1", "INV-200", LocalDate.now(), file);
+
+        assertEquals(expected, result);
+        ArgumentCaptor<MedicineRequest> medicineRequest = ArgumentCaptor.forClass(MedicineRequest.class);
+        verify(medicineService).create(medicineRequest.capture());
+        assertEquals("Unknown Tablet 15s", medicineRequest.getValue().brandName());
+        assertEquals(15, medicineRequest.getValue().unitsPerPack());
+        assertEquals(new BigDecimal("12"), medicineRequest.getValue().gstPercent());
+        assertEquals("Tablet", medicineRequest.getValue().dosageForm());
+        assertEquals("H", medicineRequest.getValue().schedule());
+        ArgumentCaptor<GrnRequest> grnRequest = ArgumentCaptor.forClass(GrnRequest.class);
+        verify(purchases).createGrn(grnRequest.capture(), org.mockito.ArgumentMatchers.eq("EXCEL_IMPORT"));
+        assertEquals("medicine-new", grnRequest.getValue().items().get(0).medicineId());
+    }
+
+    @Test
+    void doesNotAutoCreateUnknownMedicineForRolesWithoutCataloguePermission() throws IOException {
         Supplier supplier = Supplier.builder().id("supplier-1").name("Example Supplier").build();
-        Medicine medicine = Medicine.builder().id("medicine-1").brandName("Example Brand")
-                .unitsPerPack(10).active(true).build();
         when(suppliers.findById("supplier-1")).thenReturn(Optional.of(supplier));
         when(grns.existsBySupplierIdAndSupplierInvoiceNo("supplier-1", "INV-100")).thenReturn(false);
-        when(medicines.findAll()).thenReturn(List.of(medicine));
+        when(medicines.findAll()).thenReturn(List.of());
         var service = new PurchaseImportService(suppliers, medicines, grns, purchases, medicineService);
         var file = workbook(row("Unknown Brand", "b-101", "", LocalDate.now().plusYears(2).toString(),
                 "5", "0", "12", "20"));
 
-        assertThrows(ApiException.class, () -> service.importStock("supplier-1", "INV-100", LocalDate.now(), file));
+        assertThrows(ApiException.class, () -> service.importStock(
+                "supplier-1", "INV-100", LocalDate.now(), file, "BASE_UNIT", List.of(), false));
+        verify(medicineService, never()).create(any(MedicineRequest.class));
         verify(purchases, never()).createGrn(any(GrnRequest.class), any(String.class));
     }
 

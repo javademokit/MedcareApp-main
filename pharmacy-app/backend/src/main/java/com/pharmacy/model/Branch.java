@@ -15,6 +15,7 @@ public class Branch {
     @Id private String id;
     @Indexed private String branchName;
     private String pharmacyName;
+    private String email;
     private String pharmacyAddress;
     private String drugLicenceNo;
     private String gstin;

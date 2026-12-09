@@ -46,10 +46,8 @@ export default function Purchases() {
   const [revenuePeriod, setRevenuePeriod] = useState({
     year: now.getFullYear(), month: now.getMonth() + 1, interval: 'MONTHLY',
   });
-  const [supplierTotals, setSupplierTotals] = useState({});
   const [reportError, setReportError] = useState('');
   const [suppliers, setSuppliers] = useState([]);
-  const [supplierSearch, setSupplierSearch] = useState('');
   const [supplierError, setSupplierError] = useState('');
   const [meds, setMeds] = useState([]);
   const [stockImporting, setStockImporting] = useState(false);
@@ -59,11 +57,8 @@ export default function Purchases() {
   const [stockFile, setStockFile] = useState(null);
   const [stockImportPreview, setStockImportPreview] = useState(null);
   const [stockQuantityUnit, setStockQuantityUnit] = useState('BASE_UNIT');
-  const [stockMedicineResolutions, setStockMedicineResolutions] = useState([]);
   const [stockHeader, setStockHeader] = useState({ supplierId: '', supplierInvoiceNo: '', invoiceDate: today });
   const [open, setOpen] = useState(false);
-  const [sup, setSup] = useState(null);
-  const [supplierNeedsConfirm, setSupplierNeedsConfirm] = useState(false);
   const [h, setH] = useState({ supplierId: '', supplierInvoiceNo: '', invoiceDate: today, dueDate: '' });
   const [items, setItems] = useState([{ ...blankItem }]);
   const [err, setErr] = useState('');
@@ -203,15 +198,13 @@ export default function Purchases() {
     };
     try {
       const params = { from: format(from), to: format(to) };
-      const [summary, daily, monthly, vendors, allVendors] = await Promise.all([
+      const [summary, daily, monthly, vendors] = await Promise.all([
         api.get('/reports/purchases/summary'),
         api.get('/reports/purchases/daily', { params }),
         api.get('/reports/purchases/monthly', { params }),
         api.get('/reports/purchases/vendor-wise', { params }),
-        api.get('/reports/purchases/vendors'),
       ]);
       setPurchaseReports({ summary: summary.data, daily: daily.data, monthly: monthly.data, vendors: vendors.data });
-      setSupplierTotals(Object.fromEntries(allVendors.data.map((vendor) => [vendor.supplierId, vendor])));
     } catch (error) {
       setReportError(errMsg(error));
     }
@@ -247,16 +240,6 @@ export default function Purchases() {
       const { data } = await api.post('/purchases/import/preview', formData);
       setStockImportPreview(data);
       setStockQuantityUnit(data.quantityUnit || 'BASE_UNIT');
-      setStockMedicineResolutions((data.unmatchedMedicines || []).map((item) => {
-        const dosageForm = /\b(tablet|capsule|syrup|suspension|injection|cream|ointment|drops)\b/i.exec(item.name)?.[1] || '';
-        return {
-          sourceName: item.name, rowNumbers: item.rowNumbers || [], mode: 'MAP', medicineId: '',
-          brandName: item.name, genericName: '', manufacturer: '', dosageForm,
-          unitsPerPack: item.suggestedUnitsPerPack ? String(item.suggestedUnitsPerPack) : '',
-          gstPercent: item.suggestedGstPercent == null ? '' : String(Number(item.suggestedGstPercent)),
-          schedule: '', storage: 'ROOM', reorderLevel: '0', hsnCode: '', barcode: '',
-        };
-      }));
     } catch (e) {
       setStockImportError(errMsg(e));
     } finally {
@@ -264,17 +247,9 @@ export default function Purchases() {
     }
   };
 
-  const updateStockMedicineResolution = (sourceName, patch) => {
-    setStockMedicineResolutions((current) => current.map((item) =>
-      item.sourceName === sourceName ? { ...item, ...patch } : item));
-  };
-
   const canCommitStockImport = Boolean(stockImportPreview && stockFile
     && stockHeader.supplierId && stockHeader.supplierInvoiceNo.trim() && stockHeader.invoiceDate)
-    && stockMedicineResolutions.every((item) => item.mode === 'MAP'
-      ? Boolean(item.medicineId)
-      : item.brandName.trim() && Number.isInteger(Number(item.unitsPerPack)) && Number(item.unitsPerPack) >= 1
-        && item.gstPercent !== '' && Boolean(item.schedule));
+    && (canAddMedicine || stockImportPreview.unmatchedMedicines.length === 0);
 
   const commitStockImport = async () => {
     setStockImportError('');
@@ -286,33 +261,16 @@ export default function Purchases() {
     formData.append('invoiceDate', stockHeader.invoiceDate);
     formData.append('quantityUnit', stockQuantityUnit);
     formData.append('file', stockFile);
-    formData.append('medicineResolutions', JSON.stringify(stockMedicineResolutions.map((item) => ({
-      sourceName: item.sourceName,
-      medicineId: item.mode === 'MAP' ? item.medicineId : null,
-      createMedicine: item.mode === 'CREATE' ? {
-        brandName: item.brandName.trim(),
-        genericName: item.genericName.trim() || null,
-        manufacturer: item.manufacturer.trim() || null,
-        dosageForm: item.dosageForm.trim() || null,
-        unitsPerPack: Number(item.unitsPerPack),
-        hsnCode: item.hsnCode.trim() || null,
-        gstPercent: Number(item.gstPercent),
-        schedule: item.schedule,
-        storage: item.storage || 'ROOM',
-        reorderLevel: Number(item.reorderLevel || 0),
-        barcode: item.barcode.trim() || null,
-        patientGroup: null,
-        dosingRules: null,
-      } : null,
-    }))));
     try {
       const { data } = await api.post('/purchases/import', formData);
       setStockImportOpen(false);
       setStockFile(null);
+      setStockImportResult({
+        ...data,
+        importedNewMedicines: stockImportPreview?.unmatchedMedicines.map((item) => item.name) || [],
+      });
       setStockImportPreview(null);
-      setStockMedicineResolutions([]);
       setStockHeader((current) => ({ ...current, supplierInvoiceNo: '', invoiceDate: today }));
-      setStockImportResult(data);
       try {
         const [purchasesResponse, medicinesResponse] = await Promise.all([
           api.get('/purchases', { params: filters }),
@@ -328,25 +286,6 @@ export default function Purchases() {
       setStockImportError(errMsg(e));
     } finally {
       setStockImporting(false);
-    }
-  };
-
-  const saveSupplier = async (e, allowDuplicate = false) => {
-    e?.preventDefault();
-    try {
-      const request = { ...sup, allowDuplicate };
-      const { data } = sup.id
-        ? await api.put(`/suppliers/${sup.id}`, request)
-        : await api.post('/suppliers', request);
-      setSup(null);
-      setSupplierNeedsConfirm(false);
-      setH((x) => ({ ...x, supplierId: data.id }));
-      await loadSuppliers();
-    }
-    catch (x) {
-      const message = errMsg(x);
-      setErr(message);
-      setSupplierNeedsConfirm(x.response?.status === 409 && message.includes('Possible duplicate supplier'));
     }
   };
 
@@ -377,7 +316,6 @@ export default function Purchases() {
                 setStockImportResult(null);
                 setStockFile(null);
                 setStockImportPreview(null);
-                setStockMedicineResolutions([]);
                 setStockImportOpen(true);
               }}>
                 Import stock Excel
@@ -390,17 +328,22 @@ export default function Purchases() {
             <summary className="btn ghost">More</summary>
             <div className="more-actions-menu">
               <button className="link" onClick={downloadStockTemplate}>Download stock template</button>
-              <button className="link" onClick={() => { setErr(''); setSupplierNeedsConfirm(false); setSup({ name: '', gstin: '', drugLicenceNo: '', email: '', phone: '', address: '' }); }}>Add supplier</button>
+              <button className="link" onClick={() => navigate('/suppliers')}>Manage suppliers</button>
             </div>
           </details>}
         </div>
       </div>
-      <div className="import-help">Catalogue actions are on Medicines. Import stock Excel creates supplier invoices and batches; unmatched medicines are reported before the invoice is accepted.</div>
+      <div className="import-help">Import stock Excel creates the supplier invoice and batches. Unmatched medicines are added to the catalogue automatically during import.</div>
+      {supplierError && <div className="alert err" role="alert">{supplierError} <button className="link" onClick={() => navigate('/suppliers')}>Open suppliers</button></div>}
       {stockImportError && !stockImportOpen && <div className="alert err" role="alert">{stockImportError}</div>}
       {stockImportResult && (
         <div className="alert ok" role="status">
           <b>Invoice {stockImportResult.supplierInvoiceNo} received from {stockImportResult.supplierName}.</b>
           <div>{stockImportResult.items?.length || 0} line items · Total {money(stockImportResult.total)}. Stock is now available to inventory and POS.</div>
+          {stockImportResult.importedNewMedicines?.length > 0 && (
+            <div>Created {stockImportResult.importedNewMedicines.length} new medicine records: {stockImportResult.importedNewMedicines.join(', ')}.</div>
+          )}
+          <button className="link" onClick={() => navigate(`/suppliers?supplierId=${encodeURIComponent(stockImportResult.supplierId)}`)}>View this supplier's invoices</button>
         </div>
       )}
       {purchaseError && <div className="alert err" role="alert">{purchaseError}</div>}
@@ -452,49 +395,6 @@ export default function Purchases() {
           <label className="f">Rows<select value={filters.pageSize} onChange={(e) => setFilters({ ...filters, pageSize: Number(e.target.value), page: 0 })}><option value="25">25</option><option value="50">50</option><option value="100">100</option></select></label>
           <button className="btn ghost sm" disabled={filters.page === 0} onClick={() => setFilters({ ...filters, page: filters.page - 1 })}>Previous</button>
           <button className="btn ghost sm" disabled={(filters.page + 1) * purchasePage.pageSize >= purchasePage.total} onClick={() => setFilters({ ...filters, page: filters.page + 1 })}>Next</button>
-        </div>
-      </section>
-
-      <section className="supplier-directory">
-        <h2>Suppliers</h2>
-        {supplierError && <div className="alert err" role="alert">{supplierError}</div>}
-        <div className="row supplier-filter">
-          <label className="f">Search suppliers<input value={supplierSearch} onChange={(e) => setSupplierSearch(e.target.value)} placeholder="Name, GSTIN, phone" /></label>
-        </div>
-        <div className="scroll">
-          <table className="tbl">
-            <thead><tr><th>Name</th><th>GSTIN</th><th>Drug licence no.</th><th>Email</th><th>Phone</th><th className="num">Purchased</th><th className="num">Outstanding</th><th>Address</th><th>Status</th>{canEdit && <th>Actions</th>}</tr></thead>
-            <tbody>
-              {suppliers.filter((supplier) => {
-                const search = supplierSearch.trim().toLowerCase();
-                return !search || [supplier.name, supplier.gstin, supplier.phone].some((value) => value?.toLowerCase().includes(search));
-              }).map((supplier) => (
-                <tr key={supplier.id}>
-                  <td><button className="link" onClick={() => setFilters({ ...filters, supplierId: supplier.id, page: 0 })}>{supplier.name}</button> {supplier.invalidDetails?.length > 0 && <span className="badge invalid" title={supplier.invalidDetails.join(' ')}>Invalid details</span>}</td>
-                  <td>{supplier.gstin || '-'}</td>
-                  <td>{supplier.drugLicenceNo || '-'}</td>
-                  <td>{supplier.email || '-'}</td>
-                  <td>{supplier.phone || '-'}</td>
-                  <td className="num">{money(supplierTotals[supplier.id]?.purchased || 0)}</td>
-                  <td className="num">{money(supplierTotals[supplier.id]?.outstanding || 0)}</td>
-                  <td>{supplier.address || '-'}</td>
-                  <td><span className={`badge ${supplier.active === false ? 'RECALLED' : 'ACTIVE'}`}>{supplier.active === false ? 'Inactive' : 'Active'}</span></td>
-                  {canEdit && <td className="row">
-                    <button className="link" onClick={() => { setErr(''); setSupplierNeedsConfirm(false); setSup({ ...supplier }); }}>Edit</button>
-                    {hasRole('ADMIN', 'MANAGER') && supplier.active !== false && <button className="link" onClick={async () => {
-                      try {
-                        await api.patch(`/suppliers/${supplier.id}/deactivate`);
-                        await loadSuppliers();
-                      } catch (error) {
-                        setSupplierError(errMsg(error));
-                      }
-                    }}>Deactivate</button>}
-                  </td>}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {!supplierError && !suppliers.length && <Empty>No suppliers added yet. Use Add supplier to create one.</Empty>}
         </div>
       </section>
 
@@ -566,24 +466,6 @@ export default function Purchases() {
         <p className="report-footnote">* Sales revenue is billed sales including GST. Sales are attributed to the supplier recorded on the sold batch. ** Sales less purchases is a period comparison, not accounting profit; inventory timing and operating costs are not included.</p>
       </section>
 
-      {sup && (
-        <Modal title={sup.id ? 'Edit supplier' : 'Add supplier'} onClose={() => setSup(null)}>
-          {err && <div className="alert err">{err}</div>}
-          <form className="form" onSubmit={(event) => saveSupplier(event)}>
-            <Field label="Name" full><input required value={sup.name} onChange={(e) => setSup({ ...sup, name: e.target.value })} /></Field>
-            <Field label="GSTIN"><input required maxLength={15} value={sup.gstin || ''} placeholder="29ABCDE1234F1Z5" onChange={(e) => setSup({ ...sup, gstin: e.target.value.toUpperCase() })} /></Field>
-            <Field label="Drug licence no."><input required minLength={5} maxLength={30} value={sup.drugLicenceNo || ''} onChange={(e) => setSup({ ...sup, drugLicenceNo: e.target.value.toUpperCase() })} /></Field>
-            <Field label="Email"><input type="email" value={sup.email || ''} onChange={(e) => setSup({ ...sup, email: e.target.value })} /></Field>
-            <Field label="Phone"><input type="tel" required value={sup.phone || ''} placeholder="8095042235" onChange={(e) => setSup({ ...sup, phone: e.target.value })} /></Field>
-            <Field label="Address" full><input required value={sup.address || ''} onChange={(e) => setSup({ ...sup, address: e.target.value })} /></Field>
-            <div className="full row">
-              <button className="btn">{sup.id ? 'Update supplier' : 'Save supplier'}</button>
-              {isAdmin && supplierNeedsConfirm && <button type="button" className="btn ghost" onClick={(event) => saveSupplier(event, true)}>Save anyway</button>}
-            </div>
-          </form>
-        </Modal>
-      )}
-
       {detail?.purchase && (
         <Modal title={`Purchase ${detail.purchase.supplierInvoiceNo}`} wide onClose={() => setDetail(null)}>
           <div className="purchase-detail-summary">
@@ -637,16 +519,32 @@ export default function Purchases() {
               <Field label="Invoice date"><input type="date" required value={stockHeader.invoiceDate} onChange={(e) => { setStockImportPreview(null); setStockHeader({ ...stockHeader, invoiceDate: e.target.value }); }} /></Field>
             </div>
             <Field label="Stock Excel workbook" full>
-              <input type="file" accept=".xlsx" required onChange={(e) => { setStockFile(e.target.files?.[0] || null); setStockImportPreview(null); setStockMedicineResolutions([]); }} />
+              <input type="file" accept=".xlsx" required onChange={(e) => { setStockFile(e.target.files?.[0] || null); setStockImportPreview(null); }} />
             </Field>
             <p className="import-help">Preview the workbook first. Supplier and invoice values must match the selections above. No stock or medicines are saved until you confirm the import.</p>
             {stockImportPreview && (
               <div className="import-resolution-panel">
                 <div className="alert ok">
                   Previewed {stockImportPreview.totalRows} stock rows. {stockImportPreview.unmatchedMedicines.length
-                    ? `${stockImportPreview.unmatchedMedicines.length} medicine names need resolution.`
+                    ? `${stockImportPreview.unmatchedMedicines.length} new medicine records will be created automatically.`
                     : 'All medicines match the catalogue.'}
                 </div>
+                {stockImportPreview.unmatchedMedicines.length > 0 && (
+                  <>
+                    <p className="import-help">New records use the medicine name, detected GST and pack size where available. Schedule defaults to H (prescription required); review new records on Medicines after import.</p>
+                    <ul className="import-new-medicine-list">
+                      {stockImportPreview.unmatchedMedicines.map((item) => (
+                        <li key={item.name}>
+                          {item.name}
+                          <small>
+                            {item.suggestedUnitsPerPack ? ` · ${item.suggestedUnitsPerPack} units/pack` : ' · 1 unit/pack'}
+                            {item.suggestedGstPercent != null ? ` · ${Number(item.suggestedGstPercent)}% GST` : ' · 0% GST'}
+                          </small>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
                 <Field label="Quantity and rate unit">
                   <select value={stockQuantityUnit} onChange={(e) => setStockQuantityUnit(e.target.value)}>
                     <option value="BASE_UNIT">Stock base units</option>
@@ -654,43 +552,8 @@ export default function Purchases() {
                   </select>
                 </Field>
                 <p className="import-help">The workbook suggests {stockImportPreview.quantityUnit === 'PACK' ? 'packs/strips' : 'stock base units'} from its Instructions sheet. Confirm the unit used for Qty and PTR.</p>
-                {stockMedicineResolutions.map((item) => (
-                  <div className="import-medicine-resolution" key={item.sourceName}>
-                    <div className="import-medicine-title">
-                      <b>{item.sourceName}</b>
-                      <small>Workbook row{item.rowNumbers.length === 1 ? '' : 's'} {item.rowNumbers.join(', ')}</small>
-                    </div>
-                    <Field label="Resolve by">
-                      <select value={item.mode} onChange={(e) => updateStockMedicineResolution(item.sourceName, { mode: e.target.value, medicineId: '' })}>
-                        <option value="MAP">Map to an existing medicine</option>
-                        {canAddMedicine && <option value="CREATE">Create a new medicine</option>}
-                      </select>
-                    </Field>
-                    {item.mode === 'MAP' ? (
-                      <Field label="Existing catalogue medicine" full>
-                        <select value={item.medicineId} onChange={(e) => updateStockMedicineResolution(item.sourceName, { medicineId: e.target.value })}>
-                          <option value="">Select a medicine</option>
-                          {meds.filter((medicine) => medicine.active).map((medicine) => (
-                            <option key={medicine.id} value={medicine.id}>
-                              {medicine.brandName} · {medicine.unitsPerPack} units/pack
-                            </option>
-                          ))}
-                        </select>
-                      </Field>
-                    ) : (
-                      <div className="form purchase-invoice-fields import-new-medicine">
-                        <Field label="Catalogue brand name"><input required value={item.brandName} onChange={(e) => updateStockMedicineResolution(item.sourceName, { brandName: e.target.value })} /></Field>
-                        <Field label="Generic name"><input value={item.genericName} onChange={(e) => updateStockMedicineResolution(item.sourceName, { genericName: e.target.value })} /></Field>
-                        <Field label="Dosage form"><input value={item.dosageForm} onChange={(e) => updateStockMedicineResolution(item.sourceName, { dosageForm: e.target.value })} /></Field>
-                        <Field label="Units per pack"><input type="number" min="1" required value={item.unitsPerPack} onChange={(e) => updateStockMedicineResolution(item.sourceName, { unitsPerPack: e.target.value })} /></Field>
-                        <Field label="GST %"><select required value={item.gstPercent} onChange={(e) => updateStockMedicineResolution(item.sourceName, { gstPercent: e.target.value })}><option value="">Select GST</option>{[0, 5, 12, 18, 28].map((rate) => <option key={rate} value={rate}>{rate}%</option>)}</select></Field>
-                        <Field label="Schedule"><select required value={item.schedule} onChange={(e) => updateStockMedicineResolution(item.sourceName, { schedule: e.target.value })}><option value="">Select schedule</option>{['OTC', 'G', 'H', 'H1', 'X', 'NDPS'].map((schedule) => <option key={schedule} value={schedule}>{schedule}</option>)}</select></Field>
-                      </div>
-                    )}
-                  </div>
-                ))}
-                {!canAddMedicine && stockMedicineResolutions.some((item) => item.mode === 'CREATE') && (
-                  <div className="alert warn">Only Admin or Manager can create catalogue medicines. Map each row to an existing medicine or ask an Admin to import it.</div>
+                {!canAddMedicine && stockImportPreview.unmatchedMedicines.length > 0 && (
+                  <div className="alert warn">Only Admin or Manager can import this workbook because new medicine records need to be created.</div>
                 )}
               </div>
             )}

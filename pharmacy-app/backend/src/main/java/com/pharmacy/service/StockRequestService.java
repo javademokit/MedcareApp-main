@@ -21,9 +21,11 @@ public class StockRequestService {
     private final StockRequestRepository requests;
     private final MedicineRepository medicines;
     private final AuditService audit;
+    private final StockAvailabilitySmsService sms;
 
     public StockRequest create(StockRequestCreate body, String username) {
         validatePatientRange(body.patientGroup(), body.minAgeYears(), body.maxAgeYears());
+        String mobileNo = normalizeMobileNo(body.mobileNo());
         String branchId = BranchContext.requireBranchId();
         String medicineName = body.medicineName().trim();
         String medicineId = body.medicineId();
@@ -41,7 +43,7 @@ public class StockRequestService {
 
         LocalDateTime now = LocalDateTime.now(InventoryService.IST);
         StockRequest request = requests.save(StockRequest.builder().branchId(branchId)
-                .medicineId(medicineId).medicineName(medicineName)
+                .medicineId(medicineId).medicineName(medicineName).mobileNo(mobileNo)
                 .requestedUnits(body.requestedUnits()).patientGroup(body.patientGroup())
                 .minAgeYears(body.minAgeYears()).maxAgeYears(body.maxAgeYears())
                 .notes(body.notes()).status("OPEN").requestedBy(username)
@@ -49,6 +51,18 @@ public class StockRequestService {
         audit.log("STOCK_REQUEST", "StockRequest", request.getId(),
                 medicineName + ": " + body.requestedUnits() + " units");
         return request;
+    }
+
+    static String normalizeMobileNo(String mobileNo) {
+        if (mobileNo == null) throw ApiException.bad("Enter a valid mobile number");
+        String normalized = mobileNo.trim().replaceAll("[\\s().-]", "");
+        if (normalized.startsWith("00")) normalized = "+" + normalized.substring(2);
+        if (normalized.matches("[6-9]\\d{9}")) normalized = "+91" + normalized;
+        else if (normalized.matches("0[6-9]\\d{9}")) normalized = "+91" + normalized.substring(1);
+        else if (normalized.matches("91[6-9]\\d{9}")) normalized = "+" + normalized;
+        if (!normalized.matches("\\+[1-9]\\d{7,14}"))
+            throw ApiException.bad("Enter a valid mobile number with country code");
+        return normalized;
     }
 
     static void validatePatientRange(PatientGroup patientGroup, Integer minAgeYears, Integer maxAgeYears) {
@@ -79,20 +93,29 @@ public class StockRequestService {
                 .orElseThrow(() -> ApiException.notFound("Stock request not found"));
         String current = request.getStatus();
         String next = body.status();
+        boolean retrySms = "FULFILLED".equals(current) && "FULFILLED".equals(next)
+                && !StockAvailabilitySmsService.DeliveryStatus.SUBMITTED.name()
+                .equals(request.getSmsNotificationStatus());
         boolean validTransition = switch (next) {
             case "ORDERED" -> "OPEN".equals(current);
-            case "FULFILLED" -> "ORDERED".equals(current);
+            case "FULFILLED" -> "ORDERED".equals(current) || retrySms;
             case "REJECTED" -> "OPEN".equals(current) || "ORDERED".equals(current);
             default -> false;
         };
         if (!validTransition) throw ApiException.conflict("Stock request cannot move from " + current + " to " + next);
 
-        request.setStatus(next);
+        if (!retrySms) request.setStatus(next);
         if (body.adminNote() != null) request.setAdminNote(body.adminNote().trim());
         request.setUpdatedBy(username);
-        request.setUpdatedAt(LocalDateTime.now(InventoryService.IST));
+        LocalDateTime now = LocalDateTime.now(InventoryService.IST);
+        request.setUpdatedAt(now);
         StockRequest saved = requests.save(request);
-        audit.log("STOCK_REQUEST_" + next, "StockRequest", saved.getId(), saved.getMedicineName());
+        if (!retrySms) audit.log("STOCK_REQUEST_" + next, "StockRequest", saved.getId(), saved.getMedicineName());
+        if ("FULFILLED".equals(next)) {
+            saved.setSmsNotificationStatus(sms.sendAvailabilityNotification(saved).name());
+            saved.setSmsNotificationUpdatedAt(now);
+            saved = requests.save(saved);
+        }
         return saved;
     }
 }

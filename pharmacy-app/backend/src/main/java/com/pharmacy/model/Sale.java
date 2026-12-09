@@ -16,12 +16,12 @@ import org.springframework.data.mongodb.core.mapping.FieldType;
 public class Sale {
     @Id private String id;
     @Indexed private String branchId;
-    private String branchName;
     @Indexed(unique = true) private String invoiceNo;
     @Indexed private LocalDateTime invoiceDate;
     private String patientRegNo;
     private String customerName;
     private String customerPhone;
+    private String customerAddress;
     private PatientType patientType;
     private Integer patientAge;
     private String doctorName;

@@ -30,10 +30,11 @@ export default function Invoice({ sale, onClose }) {
           </div>
           <div className="invoice-parties">
             <div>
-              <b>Patient details</b>
+              <b>Customer details</b>
               <br />Registration no.: {sale.patientRegNo || '—'}
               <br />Name: {sale.customerName || 'Walk-in'}
               <br />Mobile: {sale.customerPhone || '—'}
+              <br />Address: {sale.customerAddress || '—'}
               <br />Patient type: {sale.patientType === 'PEDIATRIC' ? 'Pediatric' : sale.patientType === 'ADULT' ? 'Adult' : '—'}
               <br />Age: {sale.patientAge == null ? '—' : `${sale.patientAge} years`}
             </div>
