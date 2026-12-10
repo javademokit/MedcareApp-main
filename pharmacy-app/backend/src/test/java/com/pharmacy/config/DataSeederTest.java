@@ -3,6 +3,7 @@ package com.pharmacy.config;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.times;
@@ -11,11 +12,8 @@ import static org.mockito.Mockito.when;
 
 import com.pharmacy.model.User;
 import com.pharmacy.model.Sale;
-import com.pharmacy.repo.Repos.BatchRepository;
 import com.pharmacy.repo.Repos.BranchRepository;
-import com.pharmacy.repo.Repos.MedicineRepository;
 import com.pharmacy.repo.Repos.SaleRepository;
-import com.pharmacy.repo.Repos.SupplierRepository;
 import com.pharmacy.repo.Repos.UserRepository;
 import java.util.List;
 import java.util.Optional;
@@ -33,9 +31,6 @@ class DataSeederTest {
     @Mock private UserRepository users;
     @Mock private BranchRepository branches;
     @Mock private SaleRepository sales;
-    @Mock private MedicineRepository medicines;
-    @Mock private BatchRepository batches;
-    @Mock private SupplierRepository suppliers;
     @Mock private PasswordEncoder passwordEncoder;
 
     @Test
@@ -47,7 +42,7 @@ class DataSeederTest {
                 new BootstrapUsersProperties.SeedUser("omc", "OMC Admin", "examplepass", List.of("ADMIN"), null, true),
                 new BootstrapUsersProperties.SeedUser("pharmacist", "Demo Pharmacist", "examplepass",
                         List.of("PHARMACIST"), "TEST-REG-123", true)));
-        DataSeeder seeder = new DataSeeder(users, branches, sales, medicines, batches, suppliers, passwordEncoder, properties);
+        DataSeeder seeder = new DataSeeder(users, branches, sales, passwordEncoder, properties);
 
         seeder.run();
 
@@ -63,21 +58,82 @@ class DataSeederTest {
     }
 
     @Test
-    void defaultSeedDoesNotCreateDemoPharmacistWithFakeRegistration() {
+    void defaultSeedCreatesOnlyAdminWithoutInventingPharmacistRegistration() {
         when(users.count()).thenReturn(0L);
-        when(medicines.count()).thenReturn(1L);
         when(users.save(any(User.class))).thenAnswer(call -> call.getArgument(0));
         when(passwordEncoder.encode(anyString())).thenAnswer(call -> "hashed-" + call.getArgument(0));
-        DataSeeder seeder = new DataSeeder(users, branches, sales, medicines, batches, suppliers, passwordEncoder,
+        DataSeeder seeder = new DataSeeder(users, branches, sales, passwordEncoder,
                 new BootstrapUsersProperties(List.of()));
+        ReflectionTestUtils.setField(seeder, "defaultAdminPassword", "examplepass");
         ReflectionTestUtils.setField(seeder, "demoDataEnabled", true);
 
         seeder.run();
 
         ArgumentCaptor<User> captured = ArgumentCaptor.forClass(User.class);
-        verify(users, times(3)).save(captured.capture());
-        assertEquals(Set.of("admin", "manager", "cashier"),
-                captured.getAllValues().stream().map(User::getUsername).collect(java.util.stream.Collectors.toSet()));
+        verify(users).save(captured.capture());
+        assertEquals("admin", captured.getValue().getUsername());
+        assertEquals(Set.of("ADMIN"), captured.getValue().getRoles());
+    }
+
+    @Test
+    void requiresAnExplicitPasswordForDefaultAdmin() {
+        when(users.count()).thenReturn(0L);
+        DataSeeder seeder = new DataSeeder(users, branches, sales, passwordEncoder,
+                new BootstrapUsersProperties(List.of()));
+        ReflectionTestUtils.setField(seeder, "demoDataEnabled", true);
+
+        IllegalStateException error = assertThrows(IllegalStateException.class, seeder::run);
+
+        assertEquals("Set pharmacy.default-admin-password to a password between 8 and 100 characters.",
+                error.getMessage());
+        verify(users, org.mockito.Mockito.never()).save(any(User.class));
+    }
+
+    @Test
+    void deactivatesOnlyKnownLegacyDemoManagerAndCashierAccounts() {
+        User manager = User.builder().username("manager").fullName("Store Manager")
+                .roles(Set.of("MANAGER")).active(true).build();
+        User cashier = User.builder().username("cashier").fullName("Counter Cashier")
+                .roles(Set.of("CASHIER")).active(true).build();
+        when(users.findByUsernameIgnoreCase("manager")).thenReturn(Optional.of(manager));
+        when(users.findByUsernameIgnoreCase("cashier")).thenReturn(Optional.of(cashier));
+        when(users.findByUsernameIgnoreCase("pharmacist")).thenReturn(Optional.empty());
+        when(users.count()).thenReturn(2L);
+        when(users.save(any(User.class))).thenAnswer(call -> call.getArgument(0));
+        DataSeeder seeder = new DataSeeder(users, branches, sales, passwordEncoder,
+                new BootstrapUsersProperties(List.of()));
+        ReflectionTestUtils.setField(seeder, "demoDataEnabled", true);
+
+        seeder.run();
+
+        assertFalse(manager.isActive());
+        assertFalse(cashier.isActive());
+        verify(users, times(2)).save(any(User.class));
+    }
+
+    @Test
+    void bootstrapConfigurationKeepsOnlyAdminAndLicensedPharmacist() {
+        when(users.count()).thenReturn(0L);
+        when(users.existsByUsernameIgnoreCase(anyString())).thenReturn(false);
+        when(users.findByUsernameIgnoreCase(anyString())).thenReturn(Optional.empty());
+        when(passwordEncoder.encode(anyString())).thenAnswer(call -> "hashed-" + call.getArgument(0));
+        when(users.save(any(User.class))).thenAnswer(call -> call.getArgument(0));
+        BootstrapUsersProperties properties = new BootstrapUsersProperties(List.of(
+                new BootstrapUsersProperties.SeedUser("admin", "Admin User", "examplepass", List.of("ADMIN"), null, true),
+                new BootstrapUsersProperties.SeedUser("cashier", "Counter Cashier", "examplepass", List.of("CASHIER"), null, true),
+                new BootstrapUsersProperties.SeedUser("manager", "Store Manager", "examplepass", List.of("MANAGER"), null, true),
+                new BootstrapUsersProperties.SeedUser("omc", "OMC Admin", "examplepass", List.of("ADMIN"), null, true),
+                new BootstrapUsersProperties.SeedUser("pharmacist", "Demo Pharmacist", "examplepass",
+                        List.of("PHARMACIST"), "KA-12345", true)));
+        DataSeeder seeder = new DataSeeder(users, branches, sales, passwordEncoder, properties);
+        ReflectionTestUtils.setField(seeder, "demoDataEnabled", true);
+
+        seeder.run();
+
+        ArgumentCaptor<User> captured = ArgumentCaptor.forClass(User.class);
+        verify(users).save(captured.capture());
+        assertEquals("admin", captured.getValue().getUsername());
+        assertEquals(Set.of("ADMIN"), captured.getValue().getRoles());
     }
 
     @Test
@@ -88,7 +144,7 @@ class DataSeederTest {
         when(users.findByUsernameIgnoreCase("pharmacist")).thenReturn(Optional.of(legacyUser));
         when(sales.findAllByCreatedByAndPharmacistRegNo("pharmacist", "KA-12345"))
                 .thenReturn(List.of(legacySale));
-        DataSeeder seeder = new DataSeeder(users, branches, sales, medicines, batches, suppliers, passwordEncoder,
+        DataSeeder seeder = new DataSeeder(users, branches, sales, passwordEncoder,
                 new BootstrapUsersProperties(List.of()));
 
         seeder.run();
@@ -101,16 +157,13 @@ class DataSeederTest {
     }
 
     @Test
-    void productionModeDoesNotSeedDemoAccountsOrMedicines() {
-        DataSeeder seeder = new DataSeeder(users, branches, sales, medicines, batches, suppliers, passwordEncoder,
+    void productionModeDoesNotSeedFallbackAdmin() {
+        DataSeeder seeder = new DataSeeder(users, branches, sales, passwordEncoder,
                 new BootstrapUsersProperties(List.of()));
         ReflectionTestUtils.setField(seeder, "demoDataEnabled", false);
 
         seeder.run();
 
         verify(users, org.mockito.Mockito.never()).save(any(User.class));
-        verify(medicines, org.mockito.Mockito.never()).save(any());
-        verify(suppliers, org.mockito.Mockito.never()).save(any());
-        verify(batches, org.mockito.Mockito.never()).save(any());
     }
 }

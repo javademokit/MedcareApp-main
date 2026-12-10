@@ -36,15 +36,6 @@ public final class Controllers {
         @PostMapping("/login") public LoginResponse login(@Valid @RequestBody LoginRequest r) { return auth.login(r); }
     }
 
-    @RestController @RequestMapping("/api/v1/assistant") @RequiredArgsConstructor
-    public static class AssistantController {
-        private final LocalAssistantService assistant;
-        @PostMapping("/chat")
-        public AssistantResponse chat(@Valid @RequestBody AssistantRequest request) {
-            return new AssistantResponse(assistant.reply(request.prompt()));
-        }
-    }
-
     @RestController @RequestMapping("/api/v1/users") @RequiredArgsConstructor
     public static class UserController {
         private final UserService svc;

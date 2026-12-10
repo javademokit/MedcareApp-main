@@ -18,8 +18,6 @@ public final class Dto {
     public record LoginRequest(@NotBlank String username, @NotBlank String password) {}
     public record LoginResponse(String token, String username, String fullName, List<String> roles,
                                 String branchId, String branchName) {}
-    public record AssistantRequest(@NotBlank @Size(max = 2000) String prompt) {}
-    public record AssistantResponse(String reply) {}
     public record UserCreateRequest(
             @NotBlank @Size(min = 3, max = 50) @Pattern(regexp = "[A-Za-z0-9._-]+") String username,
             @NotBlank @Size(min = 8, max = 100) String password,

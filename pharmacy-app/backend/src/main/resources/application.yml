@@ -18,14 +18,14 @@ app:
     secret: ${JWT_SECRET:change-this-secret-to-a-long-random-string-of-32+chars}
     expiry-minutes: 480
   cors-origin: http://localhost:5173
-  ollama:
-    model: ${OLLAMA_MODEL:llama3.2:latest}
   sms:
     twilio:
       account-sid: ${TWILIO_ACCOUNT_SID:}
       auth-token: ${TWILIO_AUTH_TOKEN:}
       from-number: ${TWILIO_FROM_NUMBER:}
 pharmacy:
+  demo-data:
+    enabled: false
   max-discount-percent: 30      # cap for non-admin staff other than pharmacists
   default-pharmacist-discount-percent: 50
   admin-max-discount-percent: 50

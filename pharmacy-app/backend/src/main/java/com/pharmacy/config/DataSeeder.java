@@ -2,8 +2,6 @@ package com.pharmacy.config;
 
 import com.pharmacy.model.*;
 import com.pharmacy.repo.Repos.*;
-import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -16,7 +14,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
-/** Seeds configured default users, medicines and stock without overwriting existing records. */
+/** Seeds configured default users without overwriting existing records. */
 @Component
 @RequiredArgsConstructor
 public class DataSeeder implements CommandLineRunner {
@@ -28,36 +26,45 @@ public class DataSeeder implements CommandLineRunner {
     private final UserRepository users;
     private final BranchRepository branches;
     private final SaleRepository sales;
-    private final MedicineRepository medicines;
-    private final BatchRepository batches;
-    private final SupplierRepository suppliers;
     private final PasswordEncoder enc;
     private final BootstrapUsersProperties bootstrapUsers;
-    @Value("${pharmacy.demo-data.enabled:true}")
+    @Value("${pharmacy.default-admin-password:}")
+    private String defaultAdminPassword;
+    @Value("${pharmacy.demo-data.enabled:false}")
     private boolean demoDataEnabled;
 
     @Override
     public void run(String... args) {
         List<BootstrapUsersProperties.SeedUser> configuredUsers = bootstrapUsers.defaultUsers();
         removeLegacyDemoPharmacistRegistration();
-        if (demoDataEnabled && users.count() == 0 && configuredUsers.isEmpty()) {
-            user("admin", "Admin User", "Admin@12345", Set.of("ADMIN"), null);
-            user("manager", "Store Manager", "Manager@12345", Set.of("MANAGER"), null);
-            user("cashier", "Counter Cashier", "Cashier@12345", Set.of("CASHIER"), null);
+        if (demoDataEnabled) deactivateLegacyDemoUsers();
+        boolean configuredAdmin = configuredUsers.stream().anyMatch(user -> hasOnlyRole(user, "ADMIN"));
+        if (demoDataEnabled && users.count() == 0 && !configuredAdmin) {
+            if (defaultAdminPassword == null || defaultAdminPassword.length() < 8
+                    || defaultAdminPassword.length() > 100)
+                throw new IllegalStateException("Set pharmacy.default-admin-password to a password between 8 and 100 characters.");
+            user("admin", "Admin User", defaultAdminPassword, Set.of("ADMIN"), null);
         }
         Set<String> seededUsernames = new HashSet<>();
+        Set<String> seededRoles = new HashSet<>();
         for (BootstrapUsersProperties.SeedUser configuredUser : configuredUsers)
-            seedConfiguredUser(configuredUser, seededUsernames);
-        if (demoDataEnabled && medicines.count() == 0) {
-            Supplier s = suppliers.save(Supplier.builder().name("Demo Pharma Distributors").gstin("29ABCDE1234F1Z5")
-                    .drugLicenceNo("KA-WS-0001").phone("9999999999").address("Bengaluru").build());
-            LocalDate now = LocalDate.now();
-            seed(s, "Dolo 650", "Paracetamol 650mg", "Micro Labs", "Tablet", 15, "30049099", "12", "OTC", 60, "D650A1", now.plusMonths(14), "33.00");
-            seed(s, "Dolo 650", "Paracetamol 650mg", "Micro Labs", null, 15, null, null, null, 0, "D650B2", now.plusMonths(5), "33.00");
-            seed(s, "Azithral 500", "Azithromycin 500mg", "Alembic", "Tablet", 5, "30042019", "12", "H", 30, "AZ500K", now.plusMonths(10), "118.00");
-            seed(s, "Alprax 0.25", "Alprazolam 0.25mg", "Torrent", "Tablet", 10, "30049099", "12", "H1", 20, "ALP25Z", now.plusMonths(8), "42.00");
-            seed(s, "Crocin Advance", "Paracetamol 500mg", "GSK", "Tablet", 15, "30049099", "12", "OTC", 40, "CRA500", now.plusDays(45), "20.00");
-        }
+            seedConfiguredUser(configuredUser, seededUsernames, seededRoles);
+    }
+
+    private void deactivateLegacyDemoUsers() {
+        deactivateLegacyDemoUser("manager", "Store Manager", "MANAGER");
+        deactivateLegacyDemoUser("cashier", "Counter Cashier", "CASHIER");
+    }
+
+    private void deactivateLegacyDemoUser(String username, String fullName, String role) {
+        users.findByUsernameIgnoreCase(username)
+                .filter(user -> user.isActive() && fullName.equals(user.getFullName())
+                        && user.getRoles() != null && user.getRoles().contains(role))
+                .ifPresent(user -> {
+                    user.setActive(false);
+                    users.save(user);
+                    log.info("Deactivated legacy demo {} account '{}'.", role, username);
+                });
     }
 
     private void removeLegacyDemoPharmacistRegistration() {
@@ -79,7 +86,8 @@ public class DataSeeder implements CommandLineRunner {
                 });
     }
 
-    private void seedConfiguredUser(BootstrapUsersProperties.SeedUser configured, Set<String> seededUsernames) {
+    private void seedConfiguredUser(BootstrapUsersProperties.SeedUser configured, Set<String> seededUsernames,
+                                    Set<String> seededRoles) {
         String username = configured.username() == null ? "" : configured.username().trim().toLowerCase(Locale.ROOT);
         String fullName = configured.fullName() == null ? "" : configured.fullName().trim();
         String password = configured.password();
@@ -87,13 +95,30 @@ public class DataSeeder implements CommandLineRunner {
         Set<String> roles = configuredRoles.stream().map(role -> role.toUpperCase(Locale.ROOT))
                 .collect(java.util.stream.Collectors.toUnmodifiableSet());
         String pharmacistRegNo = configured.pharmacistRegNo() == null ? "" : configured.pharmacistRegNo().trim();
-        Set<String> allowedRoles = Set.of("ADMIN", "MANAGER", "PHARMACIST", "CASHIER", "STOREKEEPER", "AUDITOR");
+        Set<String> allowedRoles = Set.of("ADMIN", "PHARMACIST");
 
+        if (roles.size() != 1 || !allowedRoles.containsAll(roles)) {
+            deactivateConfiguredUser(username, fullName, roles);
+            log.warn("Ignoring configured default account '{}'; only one Admin and one licensed Pharmacist account are supported.",
+                    username);
+            return;
+        }
+        String role = roles.iterator().next();
+        if (role.equals("PHARMACIST")
+                && (pharmacistRegNo.isBlank() || LEGACY_DEMO_PHARMACIST_REG_NO.equalsIgnoreCase(pharmacistRegNo))) {
+            deactivateConfiguredUser(username, fullName, roles);
+            log.warn("Ignoring configured Pharmacist account '{}'; a real registration number is required.", username);
+            return;
+        }
         if (!username.matches("[a-z0-9._-]{3,50}") || fullName.isBlank() || password == null
-                || password.length() < 8 || password.length() > 100 || roles.size() != 1
-                || !allowedRoles.containsAll(roles) || (roles.contains("PHARMACIST") && pharmacistRegNo.isBlank()))
+                || password.length() < 8 || password.length() > 100)
             throw new IllegalStateException("Configured default user is invalid");
         if (!seededUsernames.add(username)) throw new IllegalStateException("Duplicate username in default user configuration");
+        if (!seededRoles.add(role)) {
+            deactivateConfiguredUser(username, fullName, roles);
+            log.warn("Ignoring duplicate configured default role '{}' for username '{}'.", role, username);
+            return;
+        }
         if (users.existsByUsernameIgnoreCase(username)) return;
 
         users.save(User.builder().username(username).fullName(fullName).passwordHash(enc.encode(password))
@@ -101,21 +126,25 @@ public class DataSeeder implements CommandLineRunner {
                 .branchId(defaultBranchId()).active(configured.active()).build());
     }
 
+    private static boolean hasOnlyRole(BootstrapUsersProperties.SeedUser user, String role) {
+        return user.roles() != null && user.roles().size() == 1 && role.equalsIgnoreCase(user.roles().get(0));
+    }
+
+    private void deactivateConfiguredUser(String username, String fullName, Set<String> roles) {
+        if (username.isBlank() || fullName.isBlank() || roles.size() != 1) return;
+        users.findByUsernameIgnoreCase(username)
+                .filter(user -> user.isActive() && fullName.equals(user.getFullName())
+                        && roles.equals(user.getRoles()))
+                .ifPresent(user -> {
+                    user.setActive(false);
+                    users.save(user);
+                    log.info("Deactivated removed default account '{}'.", username);
+                });
+    }
+
     private void user(String u, String name, String pw, Set<String> roles, String reg) {
         users.save(User.builder().username(u).fullName(name).passwordHash(enc.encode(pw)).roles(roles)
                 .branchId(defaultBranchId()).pharmacistRegNo(reg).active(true).build());
-    }
-
-    private void seed(Supplier s, String brand, String generic, String mfr, String form, int units, String hsn, String gst,
-                      String schedule, int reorder, String batchNo, LocalDate expiry, String mrp) {
-        Medicine m = medicines.findAll().stream().filter(x -> x.getBrandName().equals(brand)).findFirst().orElse(null);
-        if (m == null) m = medicines.save(Medicine.builder().brandName(brand).genericName(generic).manufacturer(mfr).dosageForm(form)
-                .unitsPerPack(units).hsnCode(hsn).gstPercent(new BigDecimal(gst)).schedule(schedule).storage("ROOM")
-                .reorderLevel(reorder).active(true).build());
-        batches.save(Batch.builder().branchId(defaultBranchId()).medicineId(m.getId()).batchNo(batchNo)
-                .mfgDate(LocalDate.now().minusMonths(4)).expiryDate(expiry)
-                .purchaseRate(new BigDecimal(mrp).multiply(new BigDecimal("0.75"))).mrp(new BigDecimal(mrp))
-                .qtyAvailable(units * 20).supplierId(s.getId()).status("ACTIVE").build());
     }
 
     private String defaultBranchId() {

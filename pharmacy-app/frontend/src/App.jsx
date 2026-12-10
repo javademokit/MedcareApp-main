@@ -13,7 +13,6 @@ import Sales from './pages/Sales';
 import Registers from './pages/Registers';
 import UserManagement from './pages/UserManagement';
 import CreateUser from './pages/CreateUser';
-import LocalAssistant from './pages/LocalAssistant';
 import DiscountSettings from './pages/DiscountSettings';
 import SiteHeader from './components/SiteHeader';
 import SiteFooter from './components/SiteFooter';
@@ -46,7 +45,6 @@ export default function App() {
             <Route path="suppliers" element={<Suppliers />} />
             <Route path="medicine-orders" element={<MedicineOrders />} />
             <Route path="registers" element={<Registers />} />
-            <Route path="assistant" element={<LocalAssistant />} />
             <Route path="discount-settings" element={<AdminOnly><DiscountSettings /></AdminOnly>} />
             <Route path="users" element={<AdminOnly><UserManagement /></AdminOnly>} />
             <Route path="users/create" element={<AdminOnly><CreateUser /></AdminOnly>} />

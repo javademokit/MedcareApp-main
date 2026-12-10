@@ -51,7 +51,6 @@ export default function Layout() {
         {link('/suppliers', 'Suppliers', hasRole('ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'))}
         {link('/medicine-orders', 'Medicine orders', hasRole('ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'))}
         {link('/registers', 'Registers', hasRole('ADMIN', 'MANAGER', 'PHARMACIST', 'AUDITOR'))}
-        {link('/assistant', 'Local AI assistant')}
         {link('/discount-settings', 'Discount limits', hasRole('ADMIN'))}
         {link('/users', 'User accounts', hasRole('ADMIN'))}
         <div className="who">

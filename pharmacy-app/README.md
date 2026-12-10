@@ -11,22 +11,20 @@
 For a customer-machine installation, persistent MongoDB setup, production configuration and
 backup/restore steps, see [DEPLOYMENT.md](./DEPLOYMENT.md).
 
-## Demo logins (created on first start, change before real use)
-| User | Password | Role |
-|---|---|---|
-| admin | Admin@12345 | ADMIN |
-| manager | Manager@12345 | MANAGER |
-| cashier | Cashier@12345 | CASHIER |
+## Default logins
 
-Create a Pharmacist account under User Accounts and enter the pharmacist's real registration number
-before dispensing prescription medicines. Demo seed data does not provide a pharmacist licence.
+The app does not seed demo medicines, suppliers, batches, stock or staff accounts by default.
+Configure an initial Admin account in the ignored `backend/application-local.properties` file.
+Create a Pharmacist account under User Accounts with the pharmacist's real registration number
+before dispensing prescription medicines; the app does not create a pharmacist with a fake
+registration number.
 
 Default seed-account details are configured in the ignored `backend/application-local.properties`
 file. The backend creates configured users on startup only if their usernames are not already
 assigned, and does not overwrite existing account details or passwords.
 
-Try: sign in as **cashier** and bill "Dolo 650" (OTC). Schedule H/H1/X medicines require an
-active Pharmacist account with a real registration number.
+Import the pharmacy's actual medicine catalogue before billing. Schedule H/H1/X medicines
+require an active Pharmacist account with a real registration number.
 
 ## What is built
 - JWT login with role-based access on every endpoint
@@ -54,7 +52,6 @@ active Pharmacist account with a real registration number.
 - Schedule H/H1/X rules: pharmacist-only, patient and doctor mandatory, H1 and X/NDPS register lines auto-created
 - Statutory-register views filter and print H1 and X/NDPS dispensing lines generated from completed bills
 - Invoice print, cancel with stock restored (nothing is deleted), audit log, dashboard
-- Authenticated local Ollama assistant for non-clinical PharmaOne 360 workflow questions; prompts are sent to `localhost:11434` and never include pharmacy records
 
 ## Purchases, stock import and reports
 The **Suppliers** page manages supplier records, search, purchase totals, supplier invoices and their full line/payment details, and (by role) supplier creation, editing and deactivation. The **Purchases** page supports manual stock entry, supplier invoice imports, payment recording, purchase details, filters, voiding with stock reversal, supplier balances and daily/monthly/vendor reports. Supplier selections remain available when entering or importing purchases. Its supplier-wise sales and purchases report compares invoice totals, paid/outstanding amounts, sales bills, units sold and billed sales for a selected month or year. Catalogue actions (add/import medicines and download the medicine template) are on **Medicines**.
@@ -97,9 +94,6 @@ Before deploying schema changes or testing with real pharmacy data, take a verif
 ## Not built yet
 Refresh tokens, 2FA, sales returns/credit notes against specific batches, purchase returns, customer ledger,
 GSTR reports, prescription uploads, clinical AI features, offline mode.
-
-The local assistant uses `llama3.2:latest` by default. Start Ollama locally and install that model before
-using the **Local AI assistant** page. Set `OLLAMA_MODEL` to use a different local model.
 
 ## Before going live
 - Set `JWT_SECRET`, remove the seeded demo users and data (`DataSeeder`), enable TLS

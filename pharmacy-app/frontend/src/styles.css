@@ -165,15 +165,6 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; colo
 .more-actions-menu .link { text-align: left; white-space: nowrap; }
 .stock-request-age-range { flex-wrap: nowrap; }
 .stock-request-age-range input { min-width: 0; flex: 1; }
-.local-assistant { display: grid; gap: 16px; max-width: 900px; }
-.assistant-messages { display: grid; gap: 10px; max-height: 55vh; overflow-y: auto; }
-.assistant-message { display: grid; gap: 4px; max-width: min(85%, 680px); margin: 0; padding: 10px 12px; border-radius: var(--radius); background: #f1f4f3; white-space: pre-wrap; overflow-wrap: anywhere; }
-.assistant-message strong { font-size: 12px; color: var(--muted); }
-.assistant-message.user { justify-self: end; background: #e3f1f0; }
-.assistant-message.assistant { justify-self: start; }
-.assistant-status, .assistant-disclaimer { margin: 0; color: var(--muted); font-size: 13px; }
-.assistant-form { display: grid; gap: 10px; }
-.assistant-form .btn { justify-self: start; }
 
 /* badges and the expiry chip */
 .badge { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 12px; font-weight: 600; background: #e8eceb; color: #45565f; }
@@ -371,7 +362,6 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; colo
   .tabs { flex-wrap: wrap; }
   .user-management-tabs { gap: 4px; }
   .user-management-tabs button { min-width: min(100%, 210px); }
-  .assistant-message { max-width: 100%; }
   .tabs button { padding: 8px 10px; }
   .overlay { padding: 16px 8px; }
   .modal { padding: 16px; }
