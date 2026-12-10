@@ -26,6 +26,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 class DataSeederTest {
@@ -39,8 +40,6 @@ class DataSeederTest {
 
     @Test
     void seedsConfiguredUsersAndHashesTheirPasswords() {
-        when(users.count()).thenReturn(0L);
-        when(medicines.count()).thenReturn(1L);
         when(users.existsByUsernameIgnoreCase(anyString())).thenReturn(false);
         when(passwordEncoder.encode(anyString())).thenAnswer(call -> "hashed-" + call.getArgument(0));
         when(users.save(any(User.class))).thenAnswer(call -> call.getArgument(0));
@@ -71,6 +70,7 @@ class DataSeederTest {
         when(passwordEncoder.encode(anyString())).thenAnswer(call -> "hashed-" + call.getArgument(0));
         DataSeeder seeder = new DataSeeder(users, branches, sales, medicines, batches, suppliers, passwordEncoder,
                 new BootstrapUsersProperties(List.of()));
+        ReflectionTestUtils.setField(seeder, "demoDataEnabled", true);
 
         seeder.run();
 
@@ -86,8 +86,6 @@ class DataSeederTest {
                 .pharmacistRegNo("KA-12345").active(true).build();
         Sale legacySale = Sale.builder().createdBy("pharmacist").pharmacistRegNo("KA-12345").build();
         when(users.findByUsernameIgnoreCase("pharmacist")).thenReturn(Optional.of(legacyUser));
-        when(users.count()).thenReturn(1L);
-        when(medicines.count()).thenReturn(1L);
         when(sales.findAllByCreatedByAndPharmacistRegNo("pharmacist", "KA-12345"))
                 .thenReturn(List.of(legacySale));
         DataSeeder seeder = new DataSeeder(users, branches, sales, medicines, batches, suppliers, passwordEncoder,
@@ -100,5 +98,19 @@ class DataSeederTest {
         assertNull(legacySale.getPharmacistRegNo());
         verify(users).save(legacyUser);
         verify(sales).saveAll(List.of(legacySale));
+    }
+
+    @Test
+    void productionModeDoesNotSeedDemoAccountsOrMedicines() {
+        DataSeeder seeder = new DataSeeder(users, branches, sales, medicines, batches, suppliers, passwordEncoder,
+                new BootstrapUsersProperties(List.of()));
+        ReflectionTestUtils.setField(seeder, "demoDataEnabled", false);
+
+        seeder.run();
+
+        verify(users, org.mockito.Mockito.never()).save(any(User.class));
+        verify(medicines, org.mockito.Mockito.never()).save(any());
+        verify(suppliers, org.mockito.Mockito.never()).save(any());
+        verify(batches, org.mockito.Mockito.never()).save(any());
     }
 }

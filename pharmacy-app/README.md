@@ -8,6 +8,9 @@
 3. **Frontend** (Node 18+)
    `cd frontend && npm install && npm run dev` → http://localhost:5173
 
+For a customer-machine installation, persistent MongoDB setup, production configuration and
+backup/restore steps, see [DEPLOYMENT.md](./DEPLOYMENT.md).
+
 ## Demo logins (created on first start, change before real use)
 | User | Password | Role |
 |---|---|---|

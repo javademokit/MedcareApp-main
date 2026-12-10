@@ -2,5 +2,7 @@ node_modules/
 dist/
 target/
 backend/application-local.properties
+frontend/.env*
+!frontend/.env.example
 .idea/
 .vscode/

@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,12 +33,14 @@ public class DataSeeder implements CommandLineRunner {
     private final SupplierRepository suppliers;
     private final PasswordEncoder enc;
     private final BootstrapUsersProperties bootstrapUsers;
+    @Value("${pharmacy.demo-data.enabled:true}")
+    private boolean demoDataEnabled;
 
     @Override
     public void run(String... args) {
         List<BootstrapUsersProperties.SeedUser> configuredUsers = bootstrapUsers.defaultUsers();
         removeLegacyDemoPharmacistRegistration();
-        if (users.count() == 0 && configuredUsers.isEmpty()) {
+        if (demoDataEnabled && users.count() == 0 && configuredUsers.isEmpty()) {
             user("admin", "Admin User", "Admin@12345", Set.of("ADMIN"), null);
             user("manager", "Store Manager", "Manager@12345", Set.of("MANAGER"), null);
             user("cashier", "Counter Cashier", "Cashier@12345", Set.of("CASHIER"), null);
@@ -45,7 +48,7 @@ public class DataSeeder implements CommandLineRunner {
         Set<String> seededUsernames = new HashSet<>();
         for (BootstrapUsersProperties.SeedUser configuredUser : configuredUsers)
             seedConfiguredUser(configuredUser, seededUsernames);
-        if (medicines.count() == 0) {
+        if (demoDataEnabled && medicines.count() == 0) {
             Supplier s = suppliers.save(Supplier.builder().name("Demo Pharma Distributors").gstin("29ABCDE1234F1Z5")
                     .drugLicenceNo("KA-WS-0001").phone("9999999999").address("Bengaluru").build());
             LocalDate now = LocalDate.now();
