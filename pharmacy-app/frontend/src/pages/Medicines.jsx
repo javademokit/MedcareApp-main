@@ -49,22 +49,6 @@ export default function Medicines() {
     return api.get('/medicines', { params: { q, patientGroup: patientGroup || undefined } })
       .then((r) => { if (sequence === medicineListSeq.current) setRows(r.data); });
   };
-  const downloadMedicineTemplate = async () => {
-    setCatalogError('');
-    try {
-      const { data } = await api.get('/medicines/import-template', { responseType: 'blob' });
-      const url = URL.createObjectURL(data);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'medicine-import-template.xlsx';
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch (error) {
-      setCatalogError(errMsg(error));
-    }
-  };
   const importMedicineExcel = async (event) => {
     const file = event.target.files?.[0];
     event.target.value = '';
@@ -232,7 +216,6 @@ export default function Medicines() {
           </select>
           {canEdit && <button className="btn" onClick={() => { setErr(''); setStockRequestReturn(null); setForm({ ...blank }); }}>Add medicine</button>}
           {hasRole('ADMIN') && <>
-            <button className="btn ghost" onClick={downloadMedicineTemplate}>Download medicine template</button>
             <button className="btn ghost" disabled={catalogImporting} onClick={() => catalogImportInput.current?.click()}>{catalogImporting ? 'Importing...' : 'Import medicines'}</button>
             <input ref={catalogImportInput} type="file" accept=".xlsx" hidden onChange={importMedicineExcel} />
           </>}

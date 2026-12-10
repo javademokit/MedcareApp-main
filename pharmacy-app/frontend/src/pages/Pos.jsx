@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import api, { errMsg } from '../api';
 import { useAuth } from '../auth';
 import { RESTRICTED } from '../config';
@@ -59,6 +60,8 @@ export default function Pos() {
   const { hasRole } = useAuth();
   const isAdmin = hasRole('ADMIN');
   const isPharmacist = hasRole('PHARMACIST');
+  const canAddMedicine = hasRole('ADMIN', 'MANAGER', 'PHARMACIST');
+  const canReceiveStock = hasRole('ADMIN', 'MANAGER', 'STOREKEEPER');
   const [q, setQ] = useState('');
   const [patientGroup, setPatientGroup] = useState('');
   const [patientType, setPatientType] = useState('');
@@ -298,6 +301,22 @@ export default function Pos() {
                   <ExpiryChip value={m.nearestExpiry} />
                 </button>
               ))}
+            </div>
+          )}
+          {hits.length === 0 && (
+            <div className="pos-empty">
+              <strong>{q.trim() ? 'No active medicine matches this search.' : 'No medicines with stock are available in this branch yet.'}</strong>
+              <p>Add or import the actual medicine, then receive an opening batch for the active branch. Only active, unexpired stock can be billed.</p>
+              <div className="pos-empty-actions">
+                {canAddMedicine && <Link className="btn sm" to="/medicines">Add/import medicine</Link>}
+                {canReceiveStock && <Link className="btn ghost sm" to="/purchases">Receive stock</Link>}
+              </div>
+            </div>
+          )}
+          {hits.length > 0 && hits.every((medicine) => medicine.stock <= 0) && (
+            <div className="pos-stock-note" role="status">
+              These medicines have no sellable stock in the active branch.
+              {canReceiveStock && <> <Link to="/purchases">Receive stock</Link> to make them available.</>}
             </div>
           )}
           <div className="scroll" style={{ marginTop: 14 }}>
