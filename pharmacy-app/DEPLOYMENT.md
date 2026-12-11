@@ -17,6 +17,48 @@ backup plan before entering real pharmacy data.
   frontend is built.
 - SMS and supplier email are optional and require the customer's provider credentials.
 
+## One-PC Windows install
+
+For a single Windows PC used locally (not staff PCs on a network), run
+`deploy-windows.ps1` from an elevated PowerShell window. It installs Node.js LTS,
+MongoDB Community/Shell, Temurin Java 17 and NSSM with `winget`; it installs Maven only
+when building from source. It configures a localhost-only, authenticated MongoDB replica
+set and installs the backend and frontend as Windows services. Node.js serves the built
+frontend locally; the IIS deployment below does not need Node.js on its web server.
+
+To build from source, run the script in the `pharmacy-app` source folder. To deploy artifacts
+you already built, pass the backend JAR file and the React build folder (the folder containing
+`index.html`):
+
+```powershell
+.\deploy-windows.ps1 `
+  -BackendJarPath "D:\releases\pharmacy-backend-1.0.0.jar" `
+  -FrontendBuildPath "D:\releases\frontend-dist"
+```
+
+The React build should use `VITE_API_BASE_URL=/api/v1` (the app default); the local frontend
+server proxies that path to the backend. Either mode creates a one-time Admin password and
+prompts for a MongoDB administrator password. Save the MongoDB password securely; the
+script does not retain it.
+
+Example (from the extracted source folder):
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\deploy-windows.ps1
+```
+
+Run PowerShell as Administrator and ensure Windows `winget` is available. The first run
+installs dependencies and prints the generated Admin password once. Keep it secure, sign in
+at `http://127.0.0.1:4173`, then change that password.
+
+The script refuses to alter an existing MongoDB service or a non-empty install directory.
+The app and database listen only on localhost, and the website uses HTTP. This is not a
+LAN/production deployment and must not be exposed to staff networks or the internet. For a
+pharmacy-wide deployment, follow the IIS/TLS, service-account, backup and hardening steps
+below before entering live pharmacy data. Re-running the script updates the app while
+preserving the database and local application properties.
+
 ## Build and copy the release
 
 From PowerShell in the `pharmacy-app` folder, using Java 17 and Node 18 or newer:
