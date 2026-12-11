@@ -40,6 +40,7 @@ public class Sale {
     private String cancelReason;
     private String cancelledBy;
     private String createdBy;
+    private String dispensedBy;
     private String pharmacistRegNo;
     private String pharmacyName;
     private String pharmacyAddress;

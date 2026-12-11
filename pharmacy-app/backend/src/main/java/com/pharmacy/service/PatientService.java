@@ -104,7 +104,7 @@ public class PatientService {
         return String.format(Locale.ROOT, "PT-%06d", counter.getSeq());
     }
 
-    private static String normalizePhone(String phone) {
+    static String normalizePhone(String phone) {
         String digits = phone == null ? "" : phone.replaceAll("\\D", "");
         if (digits.length() == 12 && digits.startsWith("91")) digits = digits.substring(2);
         if (digits.length() == 11 && digits.startsWith("0")) digits = digits.substring(1);

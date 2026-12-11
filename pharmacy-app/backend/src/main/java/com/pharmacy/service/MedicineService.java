@@ -53,10 +53,10 @@ public class MedicineService {
     private static final List<BigDecimal> GST_RATES = List.of(
             BigDecimal.ZERO, BigDecimal.valueOf(5), BigDecimal.valueOf(12), BigDecimal.valueOf(18), BigDecimal.valueOf(28));
     private static final List<String> IMPORT_HEADERS = List.of(
-            "Brand Name", "Generic Name", "Manufacturer", "Dosage Form", "Units Per Pack",
+            "Brand Name", "Salt / Generic Name", "Manufacturer", "Dosage Form", "Units Per Pack",
             "HSN Code", "GST Percent", "Schedule", "Storage", "Reorder Level", "Barcode", "Patient Group");
     private static final List<String> STOCK_IMPORT_HEADERS = List.of(
-            "Medicine Name", "Batch No", "Mfg Date", "Expiry Date", "Packs", "Free Packs",
+            "Medicine Name", "Salt / Generic Name", "Batch No", "Mfg Date", "Expiry Date", "Packs", "Free Packs",
             "Purchase Rate/Pack", "MRP/Pack");
     private static final Set<String> REQUIRED_IMPORT_HEADERS = Set.of("brandname", "unitsperpack", "gstpercent", "schedule");
     private static final int MAX_IMPORT_ROWS = 500;
@@ -122,7 +122,8 @@ public class MedicineService {
             medicines.createFreezePane(0, 1);
             DataValidationHelper validationHelper = medicines.getDataValidationHelper();
             DataValidationConstraint schedules = validationHelper.createExplicitListConstraint(
-                    SCHEDULES.stream().sorted().toArray(String[]::new));
+                    SCHEDULES.stream().map(schedule -> "OTC".equals(schedule) ? "Available" : schedule)
+                            .sorted().toArray(String[]::new));
             medicines.addValidationData(validationHelper.createValidation(schedules,
                     new CellRangeAddressList(1, MAX_IMPORT_ROWS, IMPORT_HEADERS.indexOf("Schedule"), IMPORT_HEADERS.indexOf("Schedule"))));
             DataValidationConstraint storageOptions = validationHelper.createExplicitListConstraint(
@@ -150,22 +151,22 @@ public class MedicineService {
             }
             var dateStyle = workbook.createCellStyle();
             dateStyle.setDataFormat(workbook.createDataFormat().getFormat("dd mmm yyyy"));
-            stock.setDefaultColumnStyle(2, dateStyle);
             stock.setDefaultColumnStyle(3, dateStyle);
+            stock.setDefaultColumnStyle(4, dateStyle);
             stock.createFreezePane(0, 1);
 
             Sheet instructions = workbook.createSheet("Instructions");
             String[] notes = {
                     "Enter one medicine per row on the Medicines sheet. Do not change the header row.",
                     "Required: Brand Name, Units Per Pack, GST Percent, and Schedule.",
-                    "Optional: Generic Name, Manufacturer, Dosage Form, HSN Code, Storage, Reorder Level, Barcode, and Patient Group.",
-                    "Allowed schedules: OTC, G, H, H1, X, NDPS.",
+                    "Optional: Salt / Generic Name (the active ingredient, not the brand), Manufacturer, Dosage Form, HSN Code, Storage, Reorder Level, Barcode, and Patient Group.",
+                    "Allowed schedules: Available (stored as OTC), G, H, H1, X, NDPS.",
                     "Allowed patient groups: PEDIATRIC, ADULT, BOTH. Leave Patient Group blank if it is not classified.",
                     "Allowed GST Percent: 0, 5, 12, 18, 28.",
                     "Allowed storage values: ROOM, COLD, PROTECT_LIGHT. Blank storage defaults to ROOM; blank reorder level defaults to 0.",
                     "The Stock sheet is for bulk supplier invoice imports. Use Purchases > Import stock Excel, select one supplier and enter the supplier invoice details.",
-                    "Stock sheet columns: Medicine Name, Batch No, Mfg Date, Expiry Date, Packs, Free Packs, Purchase Rate/Pack, MRP/Pack. Medicine Name must match an active catalogue brand or generic name.",
-                    "For stock imports, add new medicines to the Medicines sheet and import them first, then use the Stock sheet in the same workbook with Import stock Excel.",
+                    "Stock sheet columns: Medicine Name, Salt / Generic Name, Batch No, Mfg Date, Expiry Date, Packs, Free Packs, Purchase Rate/Pack, MRP/Pack. Salt / Generic Name is optional and is saved when a missing medicine is created.",
+                    "For stock imports, missing medicines can be created automatically by an Admin or Manager. New medicines default to OTC; review and set the correct schedule on Medicines before dispensing.",
                     "Import medicines reads the Medicines sheet only; Import stock Excel reads the Stock sheet only. Each import updates its own records.",
                     "Up to 500 rows per sheet. Medicine imports reject duplicate barcode or matching medicine details; stock imports reject the entire invoice if any row is invalid."
             };
@@ -288,7 +289,8 @@ public class MedicineService {
         String gstText = value(row, columns, "gstpercent", formatter, evaluator);
         if (gstText.isEmpty()) throw new IllegalArgumentException("GST Percent is required.");
         BigDecimal gstPercent = parseDecimal(gstText, "GST Percent");
-        String schedule = value(row, columns, "schedule", formatter, evaluator).toUpperCase(Locale.ROOT);
+        String scheduleText = value(row, columns, "schedule", formatter, evaluator).trim().toUpperCase(Locale.ROOT);
+        String schedule = "AVAILABLE".equals(scheduleText) ? "OTC" : scheduleText;
         String storageText = value(row, columns, "storage", formatter, evaluator);
         String storage = storageText.isEmpty() ? "ROOM" : storageText.toUpperCase(Locale.ROOT);
         String reorderText = value(row, columns, "reorderlevel", formatter, evaluator);

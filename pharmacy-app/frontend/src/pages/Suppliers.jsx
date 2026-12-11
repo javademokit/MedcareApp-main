@@ -168,6 +168,7 @@ export default function Suppliers() {
         </div>
         <div className="row">
           <button className="btn ghost" onClick={() => navigate('/purchases')}>View purchases</button>
+          <button className="btn ghost" onClick={() => navigate('/supplier-orders')}>Supplier order list</button>
           {canEdit && <button className="btn" onClick={() => openForm()}>Add supplier</button>}
         </div>
       </div>
@@ -205,6 +206,7 @@ export default function Suppliers() {
                     </span></td>
                     <td className="row">
                       <button className="link" onClick={() => viewInvoices(supplier)}>Invoices</button>
+                      <button className="link" onClick={() => navigate(`/supplier-orders?supplierId=${encodeURIComponent(supplier.id)}`)}>Orders</button>
                       {canEdit && <button className="link" onClick={() => openForm(supplier)}>Edit</button>}
                       {canDeactivate && supplier.active !== false
                         && <button className="link" onClick={() => deactivateSupplier(supplier)}>Deactivate</button>}

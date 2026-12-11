@@ -18,6 +18,7 @@ public class Branch {
     private String email;
     private String pharmacyAddress;
     private String drugLicenceNo;
+    private String pharmacistRegNo;
     private String gstin;
     private boolean active;
     private String createdBy;

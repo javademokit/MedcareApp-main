@@ -416,7 +416,7 @@ export default function Purchases() {
           {stockRequestResult ? (
             <p>
               Stock is recorded and the request is marked received.
-              {stockRequestResult.smsNotificationStatus === 'SUBMITTED' ? ' Availability SMS queued.' : stockRequestResult.smsNotificationStatus === 'NOT_CONFIGURED' ? ' SMS is not configured; stock is available in New bill.' : stockRequestResult.smsNotificationStatus === 'MISSING_PHONE' ? ' No mobile number was provided for SMS.' : stockRequestResult.smsNotificationStatus === 'FAILED' ? ' SMS delivery failed; retry it from the Dashboard.' : ''}
+              {stockRequestResult.smsNotificationStatus === 'SUBMITTED' ? ' Availability SMS queued.' : stockRequestResult.smsNotificationStatus === 'NOT_CONFIGURED' ? ' SMS is not configured; stock is available for invoice generation.' : stockRequestResult.smsNotificationStatus === 'MISSING_PHONE' ? ' No mobile number was provided for SMS.' : stockRequestResult.smsNotificationStatus === 'FAILED' ? ' SMS delivery failed; retry it from the Dashboard.' : ''}
             </p>
           ) : stockRequestStockSaved ? (
             <>
@@ -429,7 +429,7 @@ export default function Purchases() {
             </>
           ) : stockRequest.medicineId ? (
             <>
-              <p>Enter the supplier invoice, batch expiry, packs received, purchase rate, and MRP per pack. Saving creates the branch stock batch used by New bill and then sends the availability SMS.</p>
+              <p>Enter the supplier invoice, batch expiry, packs received, purchase rate, and MRP per pack. Saving creates the branch stock batch used for invoice generation and then sends the availability SMS.</p>
               <button className="btn sm" onClick={() => { setErr(''); setOpen(true); }}>Enter received stock</button>
             </>
           ) : (
@@ -640,12 +640,13 @@ export default function Purchases() {
                 </div>
                 {stockImportPreview.unmatchedMedicines.length > 0 && (
                   <>
-                    <p className="import-help">New records use the medicine name, detected GST and pack size where available. Schedule defaults to H (prescription required); review new records on Medicines after import.</p>
+                    <div className="alert warn">New records default to Available (OTC, without prescription restrictions) so the import can continue. Review and set each medicine's correct schedule on Medicines before dispensing; prescription rules apply after its schedule is updated.</div>
                     <ul className="import-new-medicine-list">
                       {stockImportPreview.unmatchedMedicines.map((item) => (
                         <li key={item.name}>
                           {item.name}
                           <small>
+                            {item.suggestedGenericName ? ` · Salt: ${item.suggestedGenericName}` : ''}
                             {item.suggestedUnitsPerPack ? ` · ${item.suggestedUnitsPerPack} units/pack` : ' · 1 unit/pack'}
                             {item.suggestedGstPercent != null ? ` · ${Number(item.suggestedGstPercent)}% GST` : ' · 0% GST'}
                           </small>

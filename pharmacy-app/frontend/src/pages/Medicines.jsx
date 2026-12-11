@@ -304,7 +304,10 @@ export default function Medicines() {
           </div>}
           <form className="form" onSubmit={save}>
             <Field label="Brand name"><input required value={form.brandName} onChange={set('brandName')} /></Field>
-            <Field label="Salt / generic name"><input value={form.genericName || ''} onChange={set('genericName')} /></Field>
+            <Field label="Salt / generic name (active ingredient)">
+              <input value={form.genericName || ''} onChange={set('genericName')} />
+              <small style={{ color: 'var(--muted)' }}>The ingredient in the medicine, not its brand name; optional. Example: paracetamol.</small>
+            </Field>
             <Field label="Manufacturer"><input value={form.manufacturer || ''} onChange={set('manufacturer')} /></Field>
             <Field label="Dosage form"><input value={form.dosageForm || ''} onChange={set('dosageForm')} /></Field>
             <Field label="Patient group (optional)">
@@ -316,7 +319,11 @@ export default function Medicines() {
             <Field label="HSN code"><input value={form.hsnCode || ''} onChange={set('hsnCode')} /></Field>
             <Field label="GST %"><select value={Number(form.gstPercent)} onChange={set('gstPercent')}>{[0, 5, 12, 18, 28].map((g) => <option key={g} value={g}>{g}</option>)}</select></Field>
             <Field label="Schedule">
-              <select value={form.schedule} onChange={set('schedule')}>{['OTC', 'G', 'H', 'H1', 'X', 'NDPS'].map((s) => <option key={s}>{s}</option>)}</select>
+              <select value={form.schedule} onChange={set('schedule')}>
+                {['OTC', 'G', 'H', 'H1', 'X', 'NDPS'].map((s) => (
+                  <option key={s} value={s}>{s === 'OTC' ? 'Available (OTC)' : s}</option>
+                ))}
+              </select>
             </Field>
             <Field label="Storage">
               <select value={form.storage || 'ROOM'} onChange={set('storage')}><option value="ROOM">Room temperature</option><option value="COLD">Cold chain (2 to 8 C)</option><option value="PROTECT_LIGHT">Protect from light</option></select>

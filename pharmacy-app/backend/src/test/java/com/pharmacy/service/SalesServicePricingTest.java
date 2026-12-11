@@ -2,16 +2,26 @@ package com.pharmacy.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.pharmacy.common.ApiException;
 import com.pharmacy.model.Batch;
 import com.pharmacy.model.Medicine;
 import com.pharmacy.model.PatientType;
 import com.pharmacy.model.Sale;
+import com.pharmacy.model.User;
+import com.pharmacy.repo.Repos.UserRepository;
 import com.pharmacy.web.Dto.PharmacyProfileResponse;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 
@@ -62,9 +72,27 @@ class SalesServicePricingTest {
     }
 
     @Test
-    void requiresPatientTypeAndAgeTogether() {
-        assertThrows(ApiException.class, () -> SalesService.validatePatientDetails(PatientType.PEDIATRIC, null));
-        assertThrows(ApiException.class, () -> SalesService.validatePatientDetails(null, 8));
+    void patientTypeAndAgeAreOptionalIndependently() {
+        assertDoesNotThrow(() -> SalesService.validatePatientDetails(PatientType.PEDIATRIC, null));
+        assertDoesNotThrow(() -> SalesService.validatePatientDetails(null, 8));
+    }
+
+    @Test
+    void patientAndDoctorNamesAreRequiredOnlyForStatutorySchedules() {
+        assertFalse(SalesService.requiresStatutoryDetails("H"));
+        assertTrue(SalesService.requiresStatutoryDetails("H1"));
+        assertTrue(SalesService.requiresStatutoryDetails("X"));
+        assertTrue(SalesService.requiresStatutoryDetails("NDPS"));
+        assertDoesNotThrow(() -> SalesService.validateStatutoryRegisterDetails(false, null, null));
+        assertThrows(ApiException.class, () -> SalesService.validateStatutoryRegisterDetails(true, null, "Doctor"));
+        assertDoesNotThrow(() -> SalesService.validateStatutoryRegisterDetails(true, "Patient", "Doctor"));
+    }
+
+    @Test
+    void validatesRequiredIndianMobileNumber() {
+        assertEquals("9876543210", PatientService.normalizePhone("+91 9876543210"));
+        assertThrows(ApiException.class, () -> PatientService.normalizePhone(""));
+        assertThrows(ApiException.class, () -> PatientService.normalizePhone("123"));
     }
 
     @Test
@@ -138,5 +166,30 @@ class SalesServicePricingTest {
         assertThrows(ApiException.class, () -> SalesService.validatePharmacistRegistration(null));
         assertThrows(ApiException.class, () -> SalesService.validatePharmacistRegistration("  "));
         assertDoesNotThrow(() -> SalesService.validatePharmacistRegistration("KA-861-249970"));
+    }
+
+    @Test
+    void adminCanSelectOnlyAnActivePharmacistFromTheSameBranchForDispensing() {
+        var admin = new TestingAuthenticationToken("admin", "", "ROLE_ADMIN");
+        User currentUser = User.builder().username("admin").roles(Set.of("ADMIN")).build();
+        User pharmacist = User.builder().username("pharmacist1").roles(Set.of("PHARMACIST"))
+                .branchId("branch-1").pharmacistRegNo("KA-861-249970").active(true).build();
+        UserRepository users = mock(UserRepository.class);
+        when(users.findByUsername("pharmacist1")).thenReturn(Optional.of(pharmacist));
+
+        assertSame(pharmacist, SalesService.resolveDispensingPharmacist(
+                admin, currentUser, "branch-1", "pharmacist1", users));
+        assertThrows(ApiException.class, () -> SalesService.resolveDispensingPharmacist(
+                admin, currentUser, "branch-2", "pharmacist1", users));
+    }
+
+    @Test
+    void adminCannotBillRestrictedMedicineWithoutSelectingRegisteredPharmacist() {
+        var admin = new TestingAuthenticationToken("admin", "", "ROLE_ADMIN");
+        User currentUser = User.builder().username("admin").roles(Set.of("ADMIN")).build();
+        UserRepository users = mock(UserRepository.class);
+
+        assertNull(SalesService.resolveDispensingPharmacist(
+                admin, currentUser, "branch-1", "", users));
     }
 }

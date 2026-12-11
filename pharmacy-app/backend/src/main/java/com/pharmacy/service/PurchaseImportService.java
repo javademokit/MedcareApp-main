@@ -75,7 +75,7 @@ public class PurchaseImportService {
 
     public byte[] stockImportTemplate() {
         List<String> headers = List.of("Supplier GSTIN", "Supplier Name", "Invoice No", "Invoice Date",
-                "Medicine Name", "Medicine Code / Barcode", "Batch No", "Expiry (MM/YYYY)",
+                "Medicine Name", "Salt / Generic Name", "Medicine Code / Barcode", "Batch No", "Expiry (MM/YYYY)",
                 "Qty", "Free Qty", "Purchase Rate (PTR)", "MRP", "GST %", "Discount %");
         try (XSSFWorkbook workbook = new XSSFWorkbook(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
             Sheet stock = workbook.createSheet("Stock");
@@ -91,7 +91,8 @@ public class PurchaseImportService {
                 stock.setColumnWidth(i, 22 * 256);
             }
             String[] example = {"29ABCDE1234F1Z5", "Example Distributor", "EXAMPLE-001", "31/12/2026",
-                    "Example Brand", "DELETE SAMPLE", "BATCH-001", "12/2027", "10", "0", "1.20", "2.00", "12", "0"};
+                    "Example Brand", "Example Salt", "DELETE SAMPLE", "BATCH-001", "12/2027",
+                    "10", "0", "1.20", "2.00", "12", "0"};
             Row exampleRow = stock.createRow(1);
             for (int i = 0; i < example.length; i++) exampleRow.createCell(i).setCellValue(example[i]);
             stock.createFreezePane(0, 1);
@@ -101,7 +102,7 @@ public class PurchaseImportService {
                     "Enter the supplier, invoice number, and invoice date in the import dialog; they apply to every row.",
                     "Supplier GSTIN: required when supplied; matches an existing supplier. Supplier Name: fallback match; required if GSTIN is blank.",
                     "Invoice No: required text. Invoice Date: required DD/MM/YYYY or Excel date; future dates are rejected.",
-                    "Medicine Name: required normalized catalogue match. Medicine Code / Barcode: optional, preferred match key.",
+                    "Medicine Name: required. Salt / Generic Name: optional active ingredient, not the brand; saved for newly created medicines only. Medicine Code / Barcode: optional, preferred match key.",
                     "Batch No: required. Expiry (MM/YYYY): required; expiry is stored as the last day of the month.",
                     "Qty: required positive whole number. Free Qty: optional whole number, defaults to 0. Both use the medicine's stock base unit.",
                     "Purchase Rate (PTR) and MRP are per stock base unit. GST %: required 0, 5, 12, 18, or 28. Discount %: optional 0-100.",
@@ -226,8 +227,8 @@ public class PurchaseImportService {
                 ? BigDecimal.ZERO : unmatched.suggestedGstPercent();
         Matcher dosageForm = DOSAGE_FORM.matcher(unmatched.name());
         String inferredDosageForm = dosageForm.find() ? dosageForm.group(1) : null;
-        return new MedicineRequest(unmatched.name().trim(), null, null, inferredDosageForm,
-                unitsPerPack, null, gstPercent, "H", "ROOM", 0, null, null, null);
+        return new MedicineRequest(unmatched.name().trim(), unmatched.suggestedGenericName(), null, inferredDosageForm,
+                unitsPerPack, null, gstPercent, "OTC", "ROOM", 0, null, null, null);
     }
 
     private static void validateMedicineToCreate(MedicineRequest medicine) {
@@ -265,6 +266,7 @@ public class PurchaseImportService {
             Map<String, Medicine> medicineBarcodes = medicineBarcodes(catalog);
             Map<String, List<Integer>> missingRows = new java.util.LinkedHashMap<>();
             Map<String, BigDecimal> suggestedGst = new HashMap<>();
+            Map<String, String> suggestedGenericNames = new HashMap<>();
             int totalRows = 0;
             for (int index = 1; index <= sheet.getLastRowNum(); index++) {
                 Row row = sheet.getRow(index);
@@ -284,6 +286,14 @@ public class PurchaseImportService {
                         String gstValue = value(row, columns, "gstpercent", formatter, evaluator);
                         if (!gstValue.isBlank()) suggestedGst.putIfAbsent(key, decimal(gstValue, "GST %"));
                     }
+                    String genericName = value(row, columns, "genericname", formatter, evaluator).trim();
+                    if (!genericName.isBlank()) {
+                        String previousGenericName = suggestedGenericNames.putIfAbsent(key, genericName);
+                        if (previousGenericName != null
+                                && !normalizeName(previousGenericName).equals(normalizeName(genericName)))
+                            throw ApiException.bad("Conflicting Salt / Generic Name values for unmatched medicine '"
+                                    + name + "'.");
+                    }
                 }
             }
             List<UnmatchedStockMedicine> unmatched = new ArrayList<>();
@@ -298,7 +308,7 @@ public class PurchaseImportService {
                 Matcher matcher = PACK_SIZE_SUFFIX.matcher(displayedName);
                 Integer unitsPerPack = matcher.find() ? Integer.valueOf(matcher.group(1)) : null;
                 unmatched.add(new UnmatchedStockMedicine(displayedName, entry.getValue(),
-                        suggestedGst.get(name), unitsPerPack));
+                        suggestedGst.get(name), unitsPerPack, suggestedGenericNames.get(name)));
             }
             return new StockImportPreview(totalRows, suggestedQuantityUnit(workbook), unmatched);
         } catch (IOException | EncryptedDocumentException | POIXMLException e) {
@@ -633,6 +643,7 @@ public class PurchaseImportService {
         String normalized = header.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
         return switch (normalized) {
             case "medicine", "brand", "brandname" -> "medicinename";
+            case "salt", "generic", "genericname", "saltgeneric", "saltgenericname" -> "genericname";
             case "medicinecode", "barcode", "medicinecodebarcode" -> "medicinecodebarcode";
             case "suppliergstin" -> "suppliergstin";
             case "suppliername" -> "suppliername";

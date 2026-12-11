@@ -11,6 +11,11 @@ export function AuthProvider({ children }) {
     const { data } = await api.post('/auth/login', { username, password });
     localStorage.setItem('token', data.token);
     localStorage.setItem('user', JSON.stringify(data));
+    if (data.roles?.includes('ADMIN') && data.branchId) {
+      localStorage.setItem('selectedBranchId', data.branchId);
+    } else {
+      localStorage.removeItem('selectedBranchId');
+    }
     setUser(data);
   };
   const logout = () => {

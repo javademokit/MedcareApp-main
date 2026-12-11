@@ -10,10 +10,13 @@ import static org.mockito.Mockito.when;
 import com.pharmacy.common.ApiException;
 import com.pharmacy.model.Branch;
 import com.pharmacy.model.Batch;
+import com.pharmacy.model.User;
 import com.pharmacy.repo.Repos.BranchRepository;
 import com.pharmacy.repo.Repos.PharmacySettingsRepository;
 import com.pharmacy.repo.Repos.UserRepository;
 import com.pharmacy.web.Dto.BranchRequest;
+import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -47,11 +50,13 @@ class BranchServiceTest {
         when(branches.count()).thenReturn(1L);
 
         var result = service.create(new BranchRequest("  Whitefield   Shop ", "Sri Sai Pharma",
-                "Whitefield\n560049", "KA -861-249970", "29BXBPR6933E1Z2", "shop@example.com"), "admin");
+                "Whitefield\n560049", "KA -861-249970", "29BXBPR6933E1Z2", "shop@example.com",
+                "KA-861-249970"), "admin");
 
         assertEquals("Whitefield Shop", result.branchName());
         assertEquals("Whitefield\n560049", result.pharmacyAddress());
         assertEquals("shop@example.com", result.email());
+        assertEquals("KA-861-249970", result.pharmacistRegNo());
         verify(users).findAll();
         verify(mongo).updateMulti(any(Query.class), any(Update.class), eq(Batch.class));
         verify(audit).log("BRANCH_CREATED", "Branch", "branch-1", "Whitefield Shop");
@@ -60,6 +65,41 @@ class BranchServiceTest {
     @Test
     void rejectsInvalidBranchLicenceBeforeSaving() {
         assertThrows(ApiException.class, () -> service.create(new BranchRequest("Main", "Sri Sai Pharma",
-                "Whitefield 560049", "x", "29BXBPR6933E1Z2", null), "admin"));
+                "Whitefield 560049", "x", "29BXBPR6933E1Z2", null, "KA-861-249970"), "admin"));
+    }
+
+    @Test
+    void requiresPharmacistRegistrationWhenCreatingBranch() {
+        assertThrows(ApiException.class, () -> service.create(new BranchRequest("Main", "Sri Sai Pharma",
+                "Whitefield 560049", "KA-861-249970", "29BXBPR6933E1Z2", null, "  "), "admin"));
+    }
+
+    @Test
+    void fillsExistingBranchRegistrationFromItsSingleActivePharmacist() {
+        Branch branch = Branch.builder().id("branch-1").build();
+        User pharmacist = User.builder().branchId("branch-1").roles(Set.of("PHARMACIST"))
+                .pharmacistRegNo("KA-861-249970").active(true).build();
+        when(branches.findAll()).thenReturn(List.of(branch));
+        when(users.findAll()).thenReturn(List.of(pharmacist));
+
+        service.migrateExistingPharmacistRegistrations();
+
+        assertEquals("KA-861-249970", branch.getPharmacistRegNo());
+        verify(branches).save(branch);
+    }
+
+    @Test
+    void leavesExistingBranchRegistrationBlankWhenPharmacistsDisagree() {
+        Branch branch = Branch.builder().id("branch-1").build();
+        User first = User.builder().branchId("branch-1").roles(Set.of("PHARMACIST"))
+                .pharmacistRegNo("KA-111").active(true).build();
+        User second = User.builder().branchId("branch-1").roles(Set.of("PHARMACIST"))
+                .pharmacistRegNo("KA-222").active(true).build();
+        when(branches.findAll()).thenReturn(List.of(branch));
+        when(users.findAll()).thenReturn(List.of(first, second));
+
+        service.migrateExistingPharmacistRegistrations();
+
+        assertEquals(null, branch.getPharmacistRegNo());
     }
 }

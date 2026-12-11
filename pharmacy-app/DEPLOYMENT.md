@@ -175,32 +175,10 @@ should go through IIS over HTTPS.
    Request Routing > Server Proxy Settings > Enable proxy**.
 2. Create an IIS site rooted at `C:\PharmaOne\frontend`, with a binding for the customer's
    DNS name and HTTPS certificate. Copy the contents of `frontend\dist\` there.
-3. Add this `web.config` in the site root. The first rule proxies API requests to the local
-   backend; the second sends React routes to `index.html`.
-
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<configuration>
-  <system.webServer>
-    <rewrite>
-      <rules>
-        <rule name="Proxy API" stopProcessing="true">
-          <match url="^api/(.*)" />
-          <action type="Rewrite" url="http://127.0.0.1:8080/api/{R:1}" />
-        </rule>
-        <rule name="React routes" stopProcessing="true">
-          <match url=".*" />
-          <conditions logicalGrouping="MatchAll">
-            <add input="{REQUEST_FILENAME}" matchType="IsFile" negate="true" />
-            <add input="{REQUEST_FILENAME}" matchType="IsDirectory" negate="true" />
-          </conditions>
-          <action type="Rewrite" url="/index.html" />
-        </rule>
-      </rules>
-    </rewrite>
-  </system.webServer>
-</configuration>
-```
+3. The production frontend build includes `web.config` from `frontend/public/web.config`.
+   Copy the contents of `frontend\dist\` to the IIS site root without removing this file.
+   It proxies API requests to the local backend and sends React routes to `index.html`.
+   URL Rewrite and ARR proxying must be enabled as above.
 
 The frontend's default `VITE_API_BASE_URL=/api/v1` uses this same-origin IIS proxy. That is
 the recommended configuration and requires no browser CORS exception. If connecting directly
@@ -229,7 +207,7 @@ Firewall. Do not allow inbound MongoDB 27017 or backend 8080 from staff PCs or t
    credentials from the properties file.
 4. Enter the customer's supplier, medicine catalogue and opening stock through the app's
    normal purchase/import workflow. Do not use demo stock.
-5. From a separate staff PC, verify HTTPS login, New bill lookup, a test bill and invoice
+5. From a separate staff PC, verify HTTPS login, Generate Invoice lookup, a test bill and invoice
    print. Void the test bill and verify stock is restored; do not use real customer data.
 6. Restart the backend and MongoDB Windows services and confirm the same branch, accounts,
    medicines and test data remain.

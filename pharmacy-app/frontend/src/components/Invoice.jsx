@@ -72,7 +72,9 @@ export default function Invoice({ sale, onClose }) {
         </div>
         <div className="sig">
           <div>
-            Dispensed by: {sale.createdBy}
+            Dispensed by: {sale.dispensedBy || sale.createdBy}
+            {sale.createdBy && sale.dispensedBy && sale.createdBy !== sale.dispensedBy
+              && <><br />Bill created by: {sale.createdBy}</>}
             {sale.pharmacistRegNo && <><br />Registered pharmacist Reg. No: {sale.pharmacistRegNo}</>}
           </div>
           <div>Authorised signatory</div>

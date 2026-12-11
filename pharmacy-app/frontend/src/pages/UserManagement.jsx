@@ -11,6 +11,7 @@ const EMPTY_BRANCH = {
   email: '',
   pharmacyAddress: '',
   drugLicenceNo: '',
+  pharmacistRegNo: '',
   gstin: '',
 };
 
@@ -93,6 +94,7 @@ export default function UserManagement() {
       email: branch.email || '',
       pharmacyAddress: branch.pharmacyAddress,
       drugLicenceNo: branch.drugLicenceNo,
+      pharmacistRegNo: branch.pharmacistRegNo || '',
       gstin: branch.gstin,
     });
     setBranchSaved('');
@@ -160,6 +162,10 @@ export default function UserManagement() {
                 <input required maxLength={30} value={branchForm.drugLicenceNo}
                   onChange={(e) => { setBranchSaved(''); setBranchForm({ ...branchForm, drugLicenceNo: e.target.value }); }} />
             </label>
+            <label className="f">Pharmacist registration no.
+              <input required maxLength={100} value={branchForm.pharmacistRegNo}
+                onChange={(e) => { setBranchSaved(''); setBranchForm({ ...branchForm, pharmacistRegNo: e.target.value }); }} />
+            </label>
             <label className="f full">Pharmacy address
                 <textarea required maxLength={500} rows={2} value={branchForm.pharmacyAddress}
                   onChange={(e) => { setBranchSaved(''); setBranchForm({ ...branchForm, pharmacyAddress: e.target.value }); }} />
@@ -193,7 +199,7 @@ export default function UserManagement() {
             <div className="scroll">
               <table className="tbl">
                 <thead>
-                  <tr><th>Branch</th><th>Pharmacy name</th><th>Email</th><th>Address</th><th>Drug licence no.</th><th>GSTIN</th><th>Actions</th></tr>
+                  <tr><th>Branch</th><th>Pharmacy name</th><th>Email</th><th>Address</th><th>Drug licence no.</th><th>Pharmacist registration</th><th>GSTIN</th><th>Actions</th></tr>
                 </thead>
                 <tbody>
                   {branches.map((branch) => (
@@ -203,6 +209,7 @@ export default function UserManagement() {
                       <td>{branch.email || '—'}</td>
                       <td>{branch.pharmacyAddress}</td>
                       <td>{branch.drugLicenceNo}</td>
+                      <td>{branch.pharmacistRegNo || '—'}</td>
                       <td>{branch.gstin}</td>
                       <td><button className="btn ghost sm" type="button" onClick={() => editBranch(branch)}>Edit</button></td>
                     </tr>
@@ -220,14 +227,14 @@ export default function UserManagement() {
           <div className="section-heading">
             <div>
               <h2>Login accounts</h2>
-              <p className="import-help">Users are linked to a branch when their account is created.</p>
+              <p className="import-help">Users are linked to a branch when their account is created. Pharmacy licences and branch pharmacist registration are shown here.</p>
             </div>
             <span className="user-count">{users.length} {users.length === 1 ? 'account' : 'accounts'}</span>
           </div>
           {loading ? <div className="empty">Loading user accounts...</div> : users.length ? (
             <div className="scroll">
               <table className="tbl">
-                <thead><tr><th>Full name</th><th>Username</th><th>Role</th><th>Branch</th><th>Pharmacist registration</th><th>Status</th></tr></thead>
+                <thead><tr><th>Full name</th><th>Username</th><th>Role</th><th>Branch</th><th>Pharmacy drug licence no.</th><th>Branch pharmacist registration</th><th>Status</th></tr></thead>
                 <tbody>
                   {users.map((user) => (
                     <tr key={user.id}>
@@ -235,7 +242,8 @@ export default function UserManagement() {
                       <td>{user.username}</td>
                       <td>{(user.roles || []).join(', ')}</td>
                       <td>{user.branchName || '—'}</td>
-                      <td>{user.pharmacistRegNo || '—'}</td>
+                      <td>{branches.find((branch) => branch.id === user.branchId)?.drugLicenceNo || '—'}</td>
+                      <td>{branches.find((branch) => branch.id === user.branchId)?.pharmacistRegNo || '—'}</td>
                       <td><span className={`badge ${user.active ? 'ACTIVE' : 'REJECTED'}`}>{user.active ? 'Active' : 'Inactive'}</span></td>
                     </tr>
                   ))}

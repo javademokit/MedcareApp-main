@@ -3,6 +3,30 @@ import { NavLink, Outlet } from 'react-router-dom';
 import api, { errMsg } from '../api';
 import { useAuth } from '../auth';
 
+const menuIcons = {
+  dashboard: ['M3 3h8v8H3z', 'M14 3h7v5h-7z', 'M14 11h7v10h-7z', 'M3 14h8v7H3z'],
+  invoice: ['M6 3h8l4 4v14H6z', 'M14 3v5h5', 'M9 12h6', 'M9 16h6'],
+  invoices: ['M5 5h14v16H5z', 'M8 3h8v4H8z', 'M8 11h8', 'M8 15h8'],
+  audit: ['M7 3h10v18H5V5h2', 'M9 9l2 2 4-4', 'M9 15h6'],
+  medicines: ['M8 4a4 4 0 0 1 5.7 0l6.3 6.3a4 4 0 0 1-5.7 5.7L8 9.7A4 4 0 0 1 8 4Z', 'm10 11 5-5', 'M4 19h5', 'M6.5 16.5v5'],
+  inventory: ['M3 7.5 12 3l9 4.5-9 4.5-9-4.5Z', 'M3 7.5v9L12 21l9-4.5v-9', 'M12 12v9', 'M7.5 5.25l9 4.5'],
+  purchases: ['M3 4h2l2.2 11.2a2 2 0 0 0 2 1.6h8.5a2 2 0 0 0 2-1.6L21 8H6', 'M10 21h.01', 'M18 21h.01', 'M8 11h9'],
+  suppliers: ['M3 7h11v10H3z', 'M14 10h4l3 3v4h-7z', 'M7 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z', 'M18 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z'],
+  supplierOrders: ['M6 3h12v18H6z', 'M9 8h6', 'M9 12h6', 'M9 16h3', 'M3 7v12'],
+  medicineOrders: ['M6 3h12v18H6z', 'M9 8h6', 'M12 11v6', 'M9 14h6'],
+  registers: ['M4 4.5A2.5 2.5 0 0 1 6.5 2H20v18H6.5A2.5 2.5 0 0 1 4 17.5z', 'M4 17.5A2.5 2.5 0 0 1 6.5 15H20', 'M8 6h8', 'M8 10h8'],
+  discounts: ['M19 5 5 19', 'M7 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z', 'M17 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z'],
+  users: ['M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2', 'M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z', 'M20 21v-2a4 4 0 0 0-3-3.87', 'M17 3.13a4 4 0 0 1 0 7.75'],
+};
+
+function MenuIcon({ name }) {
+  return (
+    <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true">
+      {menuIcons[name].map((path, index) => <path key={`${name}-${index}`} d={path} />)}
+    </svg>
+  );
+}
+
 export default function Layout() {
   const { user, logout, hasRole } = useAuth();
   const [branches, setBranches] = useState([]);
@@ -29,10 +53,11 @@ export default function Layout() {
     window.location.reload();
   };
 
-  const link = (to, label, show = true) =>
+  const link = (to, label, icon, show = true) =>
     show && (
       <NavLink to={to} end={to === '/'} className={({ isActive }) => (isActive ? 'active' : '')}>
-        {label}
+        <span className="nav-icon"><MenuIcon name={icon} /></span>
+        <span className="nav-label">{label}</span>
       </NavLink>
     );
   return (
@@ -42,17 +67,19 @@ export default function Layout() {
           PharmaOne 360
           <small>Dispensing and stock</small>
         </div>
-        {link('/', 'Dashboard')}
-        {link('/pos', 'New bill', hasRole('ADMIN', 'MANAGER', 'PHARMACIST', 'CASHIER'))}
-        {link('/sales', 'Invoices')}
-        {link('/medicines', 'Medicines')}
-        {link('/inventory', 'Stock and expiry')}
-        {link('/purchases', 'Purchases', hasRole('ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'))}
-        {link('/suppliers', 'Suppliers', hasRole('ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'))}
-        {link('/medicine-orders', 'Medicine orders', hasRole('ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'))}
-        {link('/registers', 'Registers', hasRole('ADMIN', 'MANAGER', 'PHARMACIST', 'AUDITOR'))}
-        {link('/discount-settings', 'Discount limits', hasRole('ADMIN'))}
-        {link('/users', 'User accounts', hasRole('ADMIN'))}
+        {link('/', 'Dashboard', 'dashboard')}
+        {link('/pos', 'Generate Invoice', 'invoice', hasRole('ADMIN', 'MANAGER', 'PHARMACIST', 'CASHIER'))}
+        {link('/sales', 'Invoices', 'invoices')}
+        {link('/audit-invoices', 'Audit invoices', 'audit', hasRole('ADMIN'))}
+        {link('/medicines', 'Medicines', 'medicines')}
+        {link('/inventory', 'Stock and expiry', 'inventory')}
+        {link('/purchases', 'Purchases', 'purchases', hasRole('ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'))}
+        {link('/suppliers', 'Suppliers', 'suppliers', hasRole('ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'))}
+        {link('/supplier-orders', 'Supplier order list', 'supplierOrders', hasRole('ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'))}
+        {link('/medicine-orders', 'Medicine orders', 'medicineOrders', hasRole('ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'))}
+        {link('/registers', 'Registers', 'registers', hasRole('ADMIN', 'MANAGER', 'PHARMACIST', 'AUDITOR'))}
+        {link('/discount-settings', 'Discount limits', 'discounts', hasRole('ADMIN'))}
+        {link('/users', 'User accounts', 'users', hasRole('ADMIN'))}
         <div className="who">
           {user.fullName}
           <br />

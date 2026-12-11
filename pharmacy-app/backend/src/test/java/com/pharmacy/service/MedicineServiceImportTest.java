@@ -38,7 +38,7 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 @ExtendWith(MockitoExtension.class)
 class MedicineServiceImportTest {
     private static final String[] HEADERS = {
-            "Brand Name", "Generic Name", "Manufacturer", "Dosage Form", "Units Per Pack",
+            "Brand Name", "Salt / Generic Name", "Manufacturer", "Dosage Form", "Units Per Pack",
             "HSN Code", "GST Percent", "Schedule", "Storage", "Reorder Level", "Barcode", "Patient Group"
     };
 
@@ -67,7 +67,7 @@ class MedicineServiceImportTest {
 
         var result = service.importExcel(workbook(row(
                 "Example Brand", "Example Salt", "Example Maker", "Tablet", "10",
-                "3004", "12", "otc", "", "", "0012345")));
+                "3004", "12", "Available", "", "", "0012345")));
 
         assertEquals(1, result.imported());
         assertEquals(0, result.rejected());
@@ -123,7 +123,8 @@ class MedicineServiceImportTest {
             assertEquals("Barcode", workbook.getSheet("Medicines").getRow(0).getCell(10).getStringCellValue());
             assertEquals("Patient Group", workbook.getSheet("Medicines").getRow(0).getCell(11).getStringCellValue());
             assertEquals("Medicine Name", workbook.getSheet("Stock").getRow(0).getCell(0).getStringCellValue());
-            assertEquals("MRP/Pack", workbook.getSheet("Stock").getRow(0).getCell(7).getStringCellValue());
+            assertEquals("Salt / Generic Name", workbook.getSheet("Stock").getRow(0).getCell(1).getStringCellValue());
+            assertEquals("MRP/Pack", workbook.getSheet("Stock").getRow(0).getCell(8).getStringCellValue());
         }
     }
 

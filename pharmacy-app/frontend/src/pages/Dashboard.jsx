@@ -167,7 +167,7 @@ export default function Dashboard() {
               }}>{refreshingRequests ? 'Refreshing...' : 'Refresh'}</button>
             </div>
           </div>
-          <p className="import-help">For an ordered request, select Record stock to enter the supplier invoice, package quantity, and MRP. This creates the batch used by New bill; the request is marked received and the availability SMS is sent after stock is saved.</p>
+          <p className="import-help">For an ordered request, select Record stock to enter the supplier invoice, package quantity, and MRP. This creates the batch used for invoice generation; the request is marked received and the availability SMS is sent after stock is saved.</p>
           {requestErr && <div className="alert err">{requestErr}</div>}
           {stockRequests.length ? (
             <div className="scroll">

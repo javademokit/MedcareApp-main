@@ -21,7 +21,7 @@ public class PharmacyProfileService {
         BranchResponse current = branches.getCurrent();
         BranchResponse updated = branches.updateCurrent(new BranchRequest(current.branchName(),
                 request.pharmacyName(), request.pharmacyAddress(), request.drugLicenceNo(), request.gstin(),
-                current.email()), admin);
+                current.email(), current.pharmacistRegNo()), admin);
         audit.log("PHARMACY_PROFILE_UPDATED", "Branch", updated.id(), "Pharmacy identity details updated");
         return response(updated);
     }

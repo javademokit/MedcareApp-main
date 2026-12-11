@@ -23,8 +23,9 @@ Default seed-account details are configured in the ignored `backend/application-
 file. The backend creates configured users on startup only if their usernames are not already
 assigned, and does not overwrite existing account details or passwords.
 
-Import the pharmacy's actual medicine catalogue before billing. Schedule H/H1/X medicines
-require an active Pharmacist account with a real registration number.
+Import the pharmacy's actual medicine catalogue before billing. Schedule H/H1/X/NDPS medicines
+require an active Pharmacist account with a real registration number. An Admin creating a
+prescription-medicine bill must select an active registered Pharmacist linked to that branch.
 
 ## What is built
 - JWT login with role-based access on every endpoint
@@ -37,24 +38,29 @@ require an active Pharmacist account with a real registration number.
   for an availability SMS when Admin marks the request received
 - POS billing: MRP cap, role-based discount cap, GST-inclusive MRP split into CGST/SGST or IGST,
   financial-year invoice numbers, atomic stock deduction inside a Mongo transaction
+- POS supports private branch/user-specific invoice drafts: save a cart, start another invoice, then reopen and edit the draft. Drafts do not reserve stock; availability and prices are checked again at checkout.
 - Admin-managed pharmacy branches in User Accounts. Branch setup and login-account creation are separate tabs.
-  Each branch has its own pharmacy name, optional contact email, address, drug licence number and GSTIN;
-  staff accounts are assigned to a branch and invoices snapshot that
+  Each branch has its own pharmacy name, optional contact email, address, drug licence number,
+  pharmacist registration number and GSTIN. Selecting a branch pre-fills the pharmacist number
+  during account creation; Admin accounts display the branch number without receiving a personal
+  pharmacist registration. Staff accounts are assigned to a branch and invoices snapshot that
   branch's identity. Admins can choose the active branch for operations. Existing single-branch data
   is assigned to a default Main Branch at startup.
 - Branch-specific inventory, purchases, billing, invoices, patient records, registers, stock requests,
   dashboards and purchase reports. Medicine and supplier master records are shared across branches.
 - POS sells tablets and capsules by pack or individual unit; syrups and other non-countable forms are sold only as complete bottles/packs
-- Customer name, mobile number and address are optional for regular bills; registered customer details can be found by entering a mobile number
+- A valid mobile number is required for every bill; customer name, address, patient type, age, and Schedule H prescriber details are optional. H1/X/NDPS bills still require patient and doctor names for statutory register entries. Registered customer details can be found by entering a mobile number.
 - Pharmacist discounts default to 50%; Admins can set the pharmacist limit from 0% up to the 50% maximum on the **Discount limits** page
 - Other non-admin staff remain capped at 30%, and Admins remain capped at 50%; pharmacists can bill within their configured limit without an approval workflow
 - Optional patient type (Pediatric or Adult) and age in completed years, saved with the sale and registered patient
-- Schedule H/H1/X rules: pharmacist-only, patient and doctor mandatory, H1 and X/NDPS register lines auto-created
+- Schedule H/H1/X/NDPS dispensing is pharmacist-only; Admins must select an active linked Pharmacist.
+  Patient and doctor names are required for H1/X/NDPS register entries, which are created automatically.
 - Statutory-register views filter and print H1 and X/NDPS dispensing lines generated from completed bills
 - Invoice print, cancel with stock restored (nothing is deleted), audit log, dashboard
+- Admin-only **Audit invoices** view: print any selection of a day's invoices with item/tax details and related audit events; the report also shows completed sales totals for that day.
 
 ## Purchases, stock import and reports
-The **Suppliers** page manages supplier records, search, purchase totals, supplier invoices and their full line/payment details, and (by role) supplier creation, editing and deactivation. The **Purchases** page supports manual stock entry, supplier invoice imports, payment recording, purchase details, filters, voiding with stock reversal, supplier balances and daily/monthly/vendor reports. Supplier selections remain available when entering or importing purchases. Its supplier-wise sales and purchases report compares invoice totals, paid/outstanding amounts, sales bills, units sold and billed sales for a selected month or year. Catalogue actions (add/import medicines and download the medicine template) are on **Medicines**.
+The **Suppliers** page manages supplier records, search, purchase totals, supplier invoices and their full line/payment details, and (by role) supplier creation, editing and deactivation. The **Supplier order list** page shows branch-scoped active purchase lines by supplier, including invoice and imported medicine details, with date/search filters and daily/monthly charts of received stock units. The **Purchases** page supports manual stock entry, supplier invoice imports, payment recording, purchase details, filters, voiding with stock reversal, supplier balances and daily/monthly/vendor reports. Supplier selections remain available when entering or importing purchases. Its supplier-wise sales and purchases report compares invoice totals, paid/outstanding amounts, sales bills, units sold and billed sales for a selected month or year. Catalogue actions (add/import medicines and download the medicine template) are on **Medicines**.
 
 The **Medicine orders** page keeps a branch-specific list of requested items, supports review, edit and removal, and exports an `.xlsx` order sheet. A supplier's email address is the recipient only; sending also needs an outgoing SMTP server and a sender address. Configure `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME` and `SPRING_MAIL_PASSWORD`, or add the equivalent settings to the ignored `backend/application-local.properties` file:
 
@@ -85,7 +91,7 @@ accepted the message; carrier delivery is not confirmed by the app.
 
 Supplier sales are attributed to the supplier recorded on each sold batch (new sales also snapshot the supplier on the sale line). Historical sales use the batch's current supplier. When stock from multiple suppliers is combined into one batch, supplier-level sales attribution cannot distinguish those stock layers. Billed sales include GST, and sales less purchases is a period comparison—not accounting profit.
 
-Use **Download stock template** from Purchases and upload an `.xlsx` file from **Import stock Excel**. This implementation accepts one supplier invoice per workbook; select the supplier and enter the invoice number/date in the import dialog. Stock `Qty`, `Free Qty`, PTR and MRP are per base unit. Medicine matching uses barcode/code and normalized brand or generic name. Unmatched medicines are created automatically during import using the workbook name, detected GST and pack size when available; other new-record defaults are schedule H, room-temperature storage and reorder level 0. Review newly created medicines on **Medicines**. Only Admins and Managers can import workbooks that create medicine records. The whole workbook is validated before any stock is posted; invalid rows reject the invoice. Imported quantities create normal purchase, batch and stock-movement records, so the inventory and POS share the same stock.
+Use **Download stock template** from Purchases and upload an `.xlsx` file from **Import stock Excel**. This implementation accepts one supplier invoice per workbook; select the supplier and enter the invoice number/date in the import dialog. Stock `Qty`, `Free Qty`, PTR and MRP are per base unit. Medicine matching uses barcode/code and normalized brand or generic name. Add an optional **Salt / Generic Name** value (the active ingredient, not the brand) to each stock row; it is saved when an unmatched medicine is created, but does not overwrite existing catalogue records. Unmatched medicines are created automatically during import using the workbook name, detected GST and pack size when available; they default to OTC, shown in the app as **Available (OTC)**, with room-temperature storage and reorder level 0. Review and set each new medicine's correct schedule on **Medicines** before dispensing; prescription rules apply after the schedule is updated. Only Admins and Managers can import workbooks that create medicine records. The whole workbook is validated before any stock is posted; invalid rows reject the invoice. Imported quantities create normal purchase, batch and stock-movement records, so the inventory and POS share the same stock.
 
 Current import limitations: one supplier invoice per workbook, multi-invoice grouping, persisted import audit batches, and downloadable row-level error reports are not implemented yet. Report exports, supplier ledger, and on-account payments are also not implemented yet.
 

@@ -1,9 +1,12 @@
 package com.pharmacy.web;
 
 import com.pharmacy.model.DoseType;
+import com.pharmacy.model.AuditLog;
 import com.pharmacy.model.Grn;
 import com.pharmacy.model.PatientGroup;
 import com.pharmacy.model.PatientType;
+import com.pharmacy.model.Sale;
+import com.pharmacy.model.SaleDraft;
 import com.pharmacy.model.SupplierPayment;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -36,9 +39,50 @@ public final class Dto {
     public record StockImportPreview(int totalRows, String quantityUnit,
                                      List<UnmatchedStockMedicine> unmatchedMedicines) {}
     public record UnmatchedStockMedicine(String name, List<Integer> rowNumbers,
-                                         BigDecimal suggestedGstPercent, Integer suggestedUnitsPerPack) {}
+                                         BigDecimal suggestedGstPercent, Integer suggestedUnitsPerPack,
+                                         String suggestedGenericName) {}
     public record StockImportMedicineResolution(String sourceName, String medicineId,
                                                 MedicineRequest createMedicine) {}
+    public record SalesAuditReport(LocalDate date, long invoiceCount, long completedCount, long cancelledCount,
+                                   BigDecimal totalSales, List<SalesAuditInvoice> invoices) {}
+    public record SalesAuditInvoice(Sale invoice, List<AuditLog> auditLogs) {}
+    public record SaleDraftItemRequest(
+            @NotBlank @Size(max = 100) String medicineId,
+            @Min(1) @Max(100000) int qty,
+            @NotBlank @Pattern(regexp = "PACK|UNIT") String saleUnit,
+            @NotNull @DecimalMin("0.0") BigDecimal discountAmountPerPack,
+            @Size(max = 20) String discountDraft,
+            @DecimalMin("0.0") @DecimalMax("100.0") BigDecimal appliedDiscountPercent,
+            @NotBlank @Size(max = 150) String brandName,
+            @Size(max = 150) String genericName,
+            @Size(max = 100) String dosageForm,
+            @NotBlank @Size(max = 20) String schedule,
+            @NotNull @DecimalMin("0.0") BigDecimal gstPercent,
+            @Min(1) @Max(10000) int unitsPerPack,
+            @Min(0) @Max(1000000) int stock,
+            @DecimalMin("0.0") BigDecimal mrp,
+            LocalDate nearestExpiry,
+            PatientGroup patientGroup) {}
+    public record SaleDraftRequest(
+            @Size(max = 120) String customerName,
+            @Size(max = 20) String customerPhone,
+            @Size(max = 500) String customerAddress,
+            PatientType patientType,
+            @Size(max = 10) String patientAge,
+            @Size(max = 120) String doctorName,
+            @Size(max = 100) String doctorRegNo,
+            @Size(max = 50) String dispensingPharmacistUsername,
+            boolean interState,
+            @Size(max = 30) String paymentMode,
+            @NotEmpty @Size(max = 100) List<@Valid SaleDraftItemRequest> items) {}
+    public record SaleDraftResponse(
+            String id, LocalDateTime createdAt, LocalDateTime updatedAt,
+            String customerName, String customerPhone, String customerAddress,
+            PatientType patientType, String patientAge, String doctorName, String doctorRegNo,
+            String dispensingPharmacistUsername, boolean interState, String paymentMode,
+            List<SaleDraftItemRequest> items) {}
+    public record SaleDraftSummary(String id, LocalDateTime updatedAt, String customerName,
+                                   String customerPhone, int itemCount) {}
     public record DosingRuleRequest(PatientGroup group, Integer minAgeMonths, Integer maxAgeMonths,
                                     Double minWeightKg, Double maxWeightKg, DoseType doseType,
                                     Double doseMgPerKg, Double fixedDoseMg, Double maxDailyDoseMg,
@@ -91,15 +135,32 @@ public final class Dto {
                                        long purchaseInvoices, BigDecimal purchased, BigDecimal paid,
                                        BigDecimal purchaseOutstanding, long salesBills, long unitsSold,
                                        BigDecimal salesRevenue, BigDecimal salesLessPurchases) {}
+    public record SupplierOrderOption(String id, String name, String gstin) {}
+    public record SupplierOrderRow(String invoiceId, String supplierId, String supplierName, String supplierGstin,
+                                   String invoiceNo, LocalDate invoiceDate, String medicineId, String medicineName,
+                                   String medicineCode, String batchNo, LocalDate mfgDate, LocalDate expiryDate,
+                                   String quantityUnit, int qty, int freeQty, int unitsPerPack,
+                                   BigDecimal purchaseRate, BigDecimal mrp, BigDecimal gstPercent,
+                                   BigDecimal discountPercent, BigDecimal lineTaxableAmount,
+                                   BigDecimal lineTaxAmount, BigDecimal lineTotal, String source) {}
+    public record SupplierOrderDailyReport(LocalDate date, long invoices, long medicineLines,
+                                           long units, BigDecimal value) {}
+    public record SupplierOrderMonthlyReport(String month, long invoices, long medicineLines,
+                                             long units, BigDecimal value) {}
+    public record SupplierOrderReport(List<SupplierOrderOption> suppliers, List<SupplierOrderRow> items,
+                                      int page, int pageSize, long total, long totalInvoices,
+                                      long totalLines, long totalMedicines, long totalUnits,
+                                      BigDecimal totalValue, List<SupplierOrderDailyReport> daily,
+                                      List<SupplierOrderMonthlyReport> monthly) {}
     public record PurchaseReportTotals(BigDecimal today, BigDecimal month, BigDecimal outstanding,
                                        long overdueInvoices) {}
 
     public record SaleItemReq(@NotBlank String medicineId, @Min(1) int qty,
                               @DecimalMin("0.0") BigDecimal discountAmountPerPack) {}
-    public record SaleRequest(@Size(max = 120) String customerName, @Size(max = 20) String customerPhone,
+    public record SaleRequest(@Size(max = 120) String customerName, @NotBlank @Size(max = 20) String customerPhone,
                               @Size(max = 500) String customerAddress, PatientType patientType,
                               @Min(0) @Max(120) Integer patientAge, @Size(max = 120) String doctorName,
-                              @Size(max = 100) String doctorRegNo,
+                              @Size(max = 100) String doctorRegNo, @Size(max = 50) String dispensingPharmacistUsername,
                               boolean interState, @NotBlank String paymentMode,
                               @NotEmpty @Valid List<SaleItemReq> items) {}
     public record DiscountSettingsUpdateRequest(@Min(0) @Max(100) int pharmacistDiscountPercent) {}
@@ -118,10 +179,12 @@ public final class Dto {
                                 @NotBlank @Size(max = 500) String pharmacyAddress,
                                 @NotBlank @Size(max = 30) String drugLicenceNo,
                                 @NotBlank @Size(max = 15) String gstin,
-                                @Email @Size(max = 254) String email) {}
+                                @Email @Size(max = 254) String email,
+                                @Size(max = 100) String pharmacistRegNo) {}
     public record BranchResponse(String id, String branchName, String pharmacyName, String pharmacyAddress,
                                  String drugLicenceNo, String gstin, boolean active,
-                                 String updatedBy, LocalDateTime updatedAt, String email) {}
+                                 String updatedBy, LocalDateTime updatedAt, String email,
+                                 String pharmacistRegNo) {}
     public record PatientLookupResponse(boolean registered, String patientRegNo, String name, String phone,
                                         String address,
                                         PatientType patientType, Integer patientAge) {}

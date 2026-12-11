@@ -19,7 +19,12 @@ export default function CreateUser({ embedded = false, onCreated }) {
       .then(({ data }) => {
         setBranches(data);
         const selectedBranchId = localStorage.getItem('selectedBranchId');
-        setForm((current) => ({ ...current, branchId: selectedBranchId || data[0]?.id || '' }));
+        const selectedBranch = data.find((branch) => branch.id === selectedBranchId) || data[0];
+        setForm((current) => ({
+          ...current,
+          branchId: selectedBranch?.id || '',
+          pharmacistRegNo: selectedBranch?.pharmacistRegNo || '',
+        }));
       })
       .catch((e) => setError(errMsg(e)))
       .finally(() => setLoadingBranches(false));
@@ -40,7 +45,12 @@ export default function CreateUser({ embedded = false, onCreated }) {
       if (onCreated) {
         await onCreated();
         setSuccess(`Login account "${request.username}" created.`);
-        setForm({ ...blank, branchId: form.branchId });
+        const selectedBranch = branches.find((branch) => branch.id === form.branchId);
+        setForm({
+          ...blank,
+          branchId: form.branchId,
+          pharmacistRegNo: selectedBranch?.pharmacistRegNo || '',
+        });
       } else {
         navigate('/users', { replace: true });
       }
@@ -83,22 +93,33 @@ export default function CreateUser({ embedded = false, onCreated }) {
             <small>Use letters, numbers, dots, underscores, or hyphens.</small>
           </Field>
           <Field label="Role">
-            <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value, pharmacistRegNo: '' })}>
+            <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
               <option value="PHARMACIST">Pharmacist</option>
               <option value="ADMIN">Admin</option>
             </select>
           </Field>
           <Field label="Branch">
-            <select required value={form.branchId} onChange={(e) => setForm({ ...form, branchId: e.target.value })}>
+            <select required value={form.branchId} onChange={(e) => {
+              const branchId = e.target.value;
+              const branch = branches.find((item) => item.id === branchId);
+              setForm({ ...form, branchId, pharmacistRegNo: branch?.pharmacistRegNo || '' });
+            }}>
               <option value="">Select a branch</option>
               {branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.branchName}</option>)}
             </select>
             {!loadingBranches && branches.length === 0 && <small>Create a branch before creating accounts.</small>}
           </Field>
-          {form.role === 'PHARMACIST' && (
+          {form.role === 'PHARMACIST' ? (
             <Field label="Pharmacist registration number">
               <input required maxLength="100" value={form.pharmacistRegNo}
                 onChange={(e) => setForm({ ...form, pharmacistRegNo: e.target.value })} />
+              <small>Prefilled from the branch. Verify or edit it for this pharmacist.</small>
+            </Field>
+          ) : (
+            <Field label="Branch pharmacist registration number">
+              <input readOnly value={branches.find((branch) => branch.id === form.branchId)?.pharmacistRegNo || ''}
+                placeholder="Set this in branch details" />
+              <small>This branch registration is available for Admin accounts too.</small>
             </Field>
           )}
           <Field label="Password">

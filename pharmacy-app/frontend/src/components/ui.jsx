@@ -8,7 +8,9 @@ export function ExpiryChip({ value }) {
   return <span className={`exp ${cls}`} title={d < 0 ? 'Expired' : `${d} days left`}>{label}</span>;
 }
 
-export const ScheduleBadge = ({ value }) => <span className={`badge ${value}`}>{value === 'OTC' ? 'OTC' : `Sch. ${value}`}</span>;
+export const ScheduleBadge = ({ value }) => (
+  <span className={`badge ${value}`}>{value === 'OTC' ? 'Available (OTC)' : `Sch. ${value}`}</span>
+);
 
 export function Modal({ title, onClose, wide, children }) {
   return (

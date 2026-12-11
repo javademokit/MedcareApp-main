@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api, { errMsg } from '../api';
 import { useAuth } from '../auth';
-import { RESTRICTED } from '../config';
-import { money } from '../fmt';
+import { RESTRICTED, STATUTORY_REGISTER_SCHEDULES } from '../config';
+import { dateTime, money } from '../fmt';
 import Invoice from '../components/Invoice';
 import { ExpiryChip, ScheduleBadge } from '../components/ui';
 
@@ -57,7 +57,7 @@ const searchStockDescription = (item) => {
 };
 
 export default function Pos() {
-  const { hasRole } = useAuth();
+  const { hasRole, user } = useAuth();
   const isAdmin = hasRole('ADMIN');
   const isPharmacist = hasRole('PHARMACIST');
   const canAddMedicine = hasRole('ADMIN', 'MANAGER', 'PHARMACIST');
@@ -76,11 +76,22 @@ export default function Pos() {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [invoice, setInvoice] = useState(null);
+  const [drafts, setDrafts] = useState([]);
+  const [draftError, setDraftError] = useState('');
+  const [draftMessage, setDraftMessage] = useState('');
+  const [draftLoading, setDraftLoading] = useState(false);
+  const [draftSaving, setDraftSaving] = useState(false);
+  const [openingDraftId, setOpeningDraftId] = useState('');
+  const [activeDraftId, setActiveDraftId] = useState('');
   const [discountSettings, setDiscountSettings] = useState(null);
   const [discountSettingsError, setDiscountSettingsError] = useState('');
+  const [branchPharmacists, setBranchPharmacists] = useState([]);
+  const [branchPharmacistsError, setBranchPharmacistsError] = useState('');
+  const [selectedDispensingPharmacist, setSelectedDispensingPharmacist] = useState('');
   const searchRef = useRef();
   const patientLookupSeq = useRef(0);
   const medicineLookupSeq = useRef(0);
+  const draftLoadSeq = useRef(0);
 
   const loadDiscountSettings = useCallback(async () => {
     try {
@@ -97,6 +108,62 @@ export default function Pos() {
     const interval = window.setInterval(loadDiscountSettings, 30000);
     return () => window.clearInterval(interval);
   }, [loadDiscountSettings]);
+
+  const activeBranchId = isAdmin
+    ? localStorage.getItem('selectedBranchId') || user?.branchId
+    : user?.branchId;
+
+  const loadDrafts = useCallback(async () => {
+    const sequence = ++draftLoadSeq.current;
+    if (!activeBranchId) {
+      setDrafts([]);
+      setDraftLoading(false);
+      return;
+    }
+    setDraftLoading(true);
+    try {
+      const { data } = await api.get('/sales/drafts');
+      if (sequence === draftLoadSeq.current) {
+        setDrafts(data);
+        setDraftError('');
+      }
+    } catch (e) {
+      if (sequence === draftLoadSeq.current) setDraftError(errMsg(e));
+    } finally {
+      if (sequence === draftLoadSeq.current) setDraftLoading(false);
+    }
+  }, [activeBranchId]);
+
+  useEffect(() => {
+    setDrafts([]);
+    setDraftError('');
+    loadDrafts();
+  }, [loadDrafts]);
+
+  useEffect(() => {
+    if (!isAdmin || isPharmacist) return undefined;
+    let active = true;
+    api.get('/users')
+      .then(({ data }) => {
+        if (!active) return;
+        const eligible = data.filter((candidate) =>
+          candidate.active && candidate.branchId === activeBranchId
+          && candidate.roles?.includes('PHARMACIST') && candidate.pharmacistRegNo?.trim());
+        setBranchPharmacists(eligible);
+        setSelectedDispensingPharmacist((current) =>
+          eligible.some((candidate) => candidate.username === current)
+            ? current
+            : eligible.length === 1 ? eligible[0].username : '');
+        setBranchPharmacistsError('');
+      })
+      .catch((e) => {
+        if (!active) return;
+        setBranchPharmacists([]);
+        setSelectedDispensingPharmacist('');
+        setBranchPharmacistsError(errMsg(e));
+      });
+    return () => { active = false; };
+  }, [activeBranchId, isAdmin, isPharmacist]);
 
   useEffect(() => {
     const query = q.trim();
@@ -156,7 +223,9 @@ export default function Pos() {
   }, [cust.phone]);
 
   const needsRx = cart.some((i) => RESTRICTED.includes(i.schedule));
-  const canRx = hasRole('PHARMACIST');
+  const needsStatutoryDetails = cart.some((i) => STATUTORY_REGISTER_SCHEDULES.includes(i.schedule));
+  const canRx = isPharmacist || (isAdmin && branchPharmacists.some(
+    (candidate) => candidate.username === selectedDispensingPharmacist));
   const lineAmt = (i) => {
     const unitPrice = roundHalfUp(Number(i.mrp) / Number(i.unitsPerPack), 6);
     const units = Number(i.qty) * (i.saleUnit === 'PACK' ? Number(i.unitsPerPack) : 1);
@@ -182,6 +251,12 @@ export default function Pos() {
     const draftPercent = value === '' ? Number.NaN : Number(value);
     return !Number.isFinite(draftPercent) || draftPercent !== (i.appliedDiscountPercent ?? 0);
   });
+  const exceedsAvailableStock = cart.some((item) => {
+    const units = Number(item.qty) * (item.saleUnit === 'PACK' ? Number(item.unitsPerPack) : 1);
+    return units > Number(item.stock);
+  });
+  const hasCurrentWork = cart.length > 0 || cust.name.trim() || cust.phone.trim() || cust.address.trim()
+    || patientType || patientAge || doc.name.trim() || doc.regNo.trim() || inter || pay !== 'CASH';
 
   const add = (m) => {
     if (m.stock <= 0) return;
@@ -203,6 +278,21 @@ export default function Pos() {
   };
   const patch = (id, p) => setCart((c) => c.map((i) => (i.medicineId === id ? { ...i, ...p } : i)));
   const remove = (id) => setCart((c) => c.filter((i) => i.medicineId !== id));
+  const resetCurrentInvoice = () => {
+    patientLookupSeq.current += 1;
+    setCart([]);
+    setCust(EMPTY_CUSTOMER);
+    setPatientType('');
+    setPatientAge('');
+    setPatientLookup({ status: 'idle', message: '' });
+    setDoc({ name: '', regNo: '' });
+    setPay('CASH');
+    setInter(false);
+    setSelectedDispensingPharmacist(branchPharmacists.length === 1 ? branchPharmacists[0].username : '');
+    setActiveDraftId('');
+    setQ('');
+    setErr('');
+  };
   const discountButtonLabel = (item) => {
     const wasApplied = item.appliedDiscountPercent !== null;
     const value = String(item.discountDraft).trim();
@@ -230,16 +320,18 @@ export default function Pos() {
     customerName: cust.name, customerPhone: cust.phone, customerAddress: cust.address,
     patientType: patientType || null, patientAge: patientAge.trim() === '' ? null : Number(patientAge),
     doctorName: doc.name, doctorRegNo: doc.regNo,
+    dispensingPharmacistUsername: needsRx && isAdmin && !isPharmacist
+      ? selectedDispensingPharmacist || null : null,
     interState: inter, paymentMode: pay,
     items: cartItems,
   });
 
   const validatePatient = () => {
-    const age = patientAge.trim() === '' ? null : Number(patientAge);
-    if ((patientType === '') !== (age === null)) {
-      setErr('Enter both patient type and age, or leave both blank.');
+    if (!normalizeMobileForLookup(cust.phone)) {
+      setErr('Enter a valid 10-digit Indian mobile number.');
       return false;
     }
+    const age = patientAge.trim() === '' ? null : Number(patientAge);
     if (age !== null && (!Number.isInteger(age) || age < 0 || age > 120)) {
       setErr('Patient age must be a whole number between 0 and 120 years.');
       return false;
@@ -255,8 +347,132 @@ export default function Pos() {
     return true;
   };
 
+  const saveDraft = async () => {
+    if (!cart.length || busy || draftSaving) return;
+    setDraftSaving(true);
+    setErr('');
+    setDraftError('');
+    setDraftMessage('');
+    const request = {
+      customerName: cust.name || null,
+      customerPhone: cust.phone || null,
+      customerAddress: cust.address || null,
+      patientType: patientType || null,
+      patientAge: patientAge || null,
+      doctorName: doc.name || null,
+      doctorRegNo: doc.regNo || null,
+      dispensingPharmacistUsername: selectedDispensingPharmacist || null,
+      interState: inter,
+      paymentMode: pay,
+      items: cart.map((item) => ({
+        medicineId: item.medicineId,
+        qty: Number(item.qty),
+        saleUnit: item.saleUnit || 'PACK',
+        discountAmountPerPack: Number(item.discountAmountPerPack) || 0,
+        discountDraft: String(item.discountDraft ?? '0'),
+        appliedDiscountPercent: item.appliedDiscountPercent == null ? null : Number(item.appliedDiscountPercent),
+        brandName: item.brandName,
+        genericName: item.genericName || null,
+        dosageForm: item.dosageForm || null,
+        schedule: item.schedule,
+        gstPercent: Number(item.gstPercent) || 0,
+        unitsPerPack: Number(item.unitsPerPack),
+        stock: Number(item.stock),
+        mrp: item.mrp == null ? null : Number(item.mrp),
+        nearestExpiry: item.nearestExpiry || null,
+        patientGroup: item.patientGroup || null,
+      })),
+    };
+    try {
+      if (activeDraftId) await api.put(`/sales/drafts/${activeDraftId}`, request);
+      else await api.post('/sales/drafts', request);
+      setActiveDraftId('');
+      resetCurrentInvoice();
+      setDraftMessage('Draft saved. You can start another invoice or reopen it from Saved drafts.');
+      await loadDrafts();
+    } catch (e) {
+      setErr(errMsg(e));
+    } finally {
+      setDraftSaving(false);
+    }
+  };
+
+  const openDraft = async (id) => {
+    if (hasCurrentWork && !window.confirm('This invoice has unsaved changes. Discard them and open the saved draft?')) return;
+    setOpeningDraftId(id);
+    setDraftError('');
+    setErr('');
+    setDraftMessage('');
+    try {
+      const { data: draft } = await api.get(`/sales/drafts/${id}`);
+      const restoredCart = await Promise.all(draft.items.map(async (item) => {
+        try {
+          const { data: medicine } = await api.get(`/sales/lookup/${encodeURIComponent(item.medicineId)}`);
+          return {
+            ...item,
+            ...medicine,
+            qty: item.qty,
+            saleUnit: item.saleUnit,
+            discountAmountPerPack: item.discountAmountPerPack,
+            discountDraft: item.discountDraft,
+            appliedDiscountPercent: item.appliedDiscountPercent,
+            mrp: medicine.mrp ?? item.mrp,
+            stock: Number(medicine.stock ?? 0),
+            nearestExpiry: medicine.nearestExpiry ?? item.nearestExpiry,
+          };
+        } catch (e) {
+          if (e.response?.status !== 404) throw e;
+          return { ...item, stock: 0, nearestExpiry: null };
+        }
+      }));
+      setCart(restoredCart);
+      setCust({
+        patientRegNo: '',
+        name: draft.customerName || '',
+        phone: draft.customerPhone || '',
+        address: draft.customerAddress || '',
+      });
+      setPatientType(draft.patientType || '');
+      setPatientAge(draft.patientAge || '');
+      setPatientLookup({ status: 'idle', message: '' });
+      setDoc({ name: draft.doctorName || '', regNo: draft.doctorRegNo || '' });
+      setSelectedDispensingPharmacist(draft.dispensingPharmacistUsername || '');
+      setPay(draft.paymentMode || 'CASH');
+      setInter(Boolean(draft.interState));
+      setActiveDraftId(draft.id);
+      setQ('');
+      setDraftMessage('Draft opened. Stock and prices are refreshed and will be checked again when the invoice is generated.');
+    } catch (e) {
+      setErr(errMsg(e));
+    } finally {
+      setOpeningDraftId('');
+    }
+  };
+
+  const deleteDraft = async (draft) => {
+    if (!window.confirm(`Delete the saved draft for ${draft.customerName || draft.customerPhone || 'this customer'}?`)) return;
+    setOpeningDraftId(draft.id);
+    setDraftError('');
+    try {
+      await api.delete(`/sales/drafts/${draft.id}`);
+      if (activeDraftId === draft.id) {
+        setActiveDraftId('');
+        setDraftMessage('Draft deleted. The current invoice remains open as an unsaved invoice.');
+      }
+      await loadDrafts();
+    } catch (e) {
+      setDraftError(errMsg(e));
+    } finally {
+      setOpeningDraftId('');
+    }
+  };
+
   const submit = async () => {
-    if (!cart.length || busy || exceedsDiscountLimit) return;
+    if (!cart.length || busy || draftSaving || exceedsDiscountLimit || exceedsAvailableStock) return;
+    if (needsRx && !canRx) {
+      setErr('Select an active registered Pharmacist linked to this branch to dispense prescription medicines.');
+      return;
+    }
     if (hasUnappliedDiscount) {
       setErr('Apply the edited discount before completing the bill.');
       return;
@@ -265,9 +481,18 @@ export default function Pos() {
     setBusy(true); setErr('');
     try {
       const { data } = await api.post('/sales', checkoutPayload());
-      setInvoice(data); setCart([]); setCust(EMPTY_CUSTOMER);
-      setPatientType(''); setPatientAge('');
-      setPatientLookup({ status: 'idle', message: '' }); setDoc({ name: '', regNo: '' });
+      setInvoice(data);
+      const completedDraftId = activeDraftId;
+      resetCurrentInvoice();
+      if (completedDraftId) {
+        try {
+          await api.delete(`/sales/drafts/${completedDraftId}`);
+          setDraftMessage('Invoice generated. Its saved draft was removed.');
+        } catch (draftDeleteError) {
+          setDraftMessage(`Invoice generated, but its saved draft could not be removed (${errMsg(draftDeleteError)}). Delete it from Saved drafts to avoid using it again.`);
+        }
+        await loadDrafts();
+      }
     } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
   };
 
@@ -282,8 +507,33 @@ export default function Pos() {
 
   return (
     <>
-      <div className="head"><h1>New bill</h1><span style={{ color: 'var(--muted)' }}>F2 search | F8 complete bill</span></div>
+      <div className="head"><h1>Generate Invoice</h1><span style={{ color: 'var(--muted)' }}>F2 search | F8 complete bill</span></div>
       {err && <div className="alert err">{err}</div>}
+      {draftMessage && <div className="alert ok" role="status">{draftMessage}</div>}
+      {draftError && <div className="alert err" role="alert">{draftError}</div>}
+      <details className="panel sale-drafts" open={drafts.length > 0}>
+        <summary>Saved drafts ({drafts.length})</summary>
+        <p className="checkout-help">Drafts are private to your login and active branch. Stock is not reserved; availability and prices are refreshed when you reopen a draft and checked again at checkout.</p>
+        {draftLoading && <p className="checkout-help" role="status">Loading saved drafts...</p>}
+        {!draftLoading && !drafts.length && <p className="checkout-help">No saved drafts for this branch.</p>}
+        {drafts.map((draft) => (
+          <div className="sale-draft-row" key={draft.id}>
+            <div className="sale-draft-summary">
+              <strong>{draft.customerName || draft.customerPhone || 'Customer not added'}</strong>
+              <span>{draft.customerName && draft.customerPhone ? `${draft.customerPhone} · ` : ''}{draft.itemCount} {draft.itemCount === 1 ? 'item' : 'items'} · saved {dateTime(draft.updatedAt)}</span>
+              {activeDraftId === draft.id && <small>Currently open</small>}
+            </div>
+            <div className="row">
+              <button className="btn ghost sm" disabled={Boolean(openingDraftId) || draftSaving || busy}
+                onClick={() => openDraft(draft.id)}>
+                {openingDraftId === draft.id ? 'Opening...' : 'Open'}
+              </button>
+              <button className="link" disabled={Boolean(openingDraftId) || draftSaving || busy}
+                onClick={() => deleteDraft(draft)}>Delete</button>
+            </div>
+          </div>
+        ))}
+      </details>
       <div className="pos">
         <div>
           <select aria-label="Filter medicines by patient group" value={patientGroup} onChange={(e) => setPatientGroup(e.target.value)}>
@@ -380,7 +630,7 @@ export default function Pos() {
           <section className="checkout-section">
             <div className="checkout-section-heading">
               <span className="checkout-step">01</span>
-              <div><h3>Customer details</h3><p>Optional contact details for this bill</p></div>
+              <div><h3>Customer details</h3><p>Mobile number is required; other details are optional</p></div>
             </div>
             <div className="checkout-fields">
               <label className="f">Patient type
@@ -395,14 +645,14 @@ export default function Pos() {
                   onChange={(e) => setPatientAge(e.target.value)} />
               </label>
             </div>
-            <small className="checkout-help">Enter both together. Pediatric: under 18; adult: 18+. Use 0 for under one year.</small>
+            <small className="checkout-help">Patient type and age are optional. If entered, pediatric is under 18 and adult is 18 or older; use 0 for under one year.</small>
             <div className="checkout-fields">
-              <label className="f">Customer name{needsRx ? ' (required for prescription medicines)' : ''}
-                <input maxLength={120} placeholder="Customer name (optional)" value={cust.name} readOnly={Boolean(cust.patientRegNo)}
+              <label className="f">Customer name{needsStatutoryDetails ? ' (required for H1/X/NDPS register entries)' : ''}
+                <input required={needsStatutoryDetails} maxLength={120} placeholder="Customer name (optional)" value={cust.name} readOnly={Boolean(cust.patientRegNo)}
                   onChange={(e) => setCust({ ...cust, name: e.target.value })} />
               </label>
-              <label className="f">Mobile number
-                <input maxLength={20} placeholder="Mobile number (optional)" value={cust.phone}
+              <label className="f">Mobile number (required)
+                <input required type="tel" maxLength={20} placeholder="10-digit mobile number" value={cust.phone}
                   onChange={(e) => {
                     const phone = e.target.value;
                     if (cust.phone !== phone) { setPatientType(''); setPatientAge(''); }
@@ -422,19 +672,42 @@ export default function Pos() {
             {patientLookup.status === 'new' && (
               <div className="alert warn checkout-status">{cust.name.trim()
                 ? 'New patient will be registered when you complete the bill.'
-                : 'No registered patient found. Enter a name to register them at checkout.'}</div>
+                : 'No registered patient found. Enter a name if you want to register this customer.'}</div>
             )}
             {patientLookup.status === 'error' && <div className="alert err checkout-status" role="alert">{patientLookup.message}</div>}
           </section>
 
           {needsRx && <section className="checkout-section">
             <div className="checkout-section-heading">
-              <div><h3>Prescription information</h3><p>Required only for prescription medicines</p></div>
+              <div><h3>Prescription information</h3><p>Patient and prescriber names are required only for H1/X/NDPS register entries.</p></div>
             </div>
-            {needsRx && !canRx && <div className="alert warn checkout-status">Only a registered pharmacist can complete a bill with prescription-only medicines.</div>}
+            {needsRx && isAdmin && !isPharmacist && (
+              <>
+                {branchPharmacistsError && <div className="alert err checkout-status" role="alert">{branchPharmacistsError}</div>}
+                {branchPharmacists.length ? (
+                  <label className="f">Dispensing pharmacist
+                    <select required value={selectedDispensingPharmacist}
+                      onChange={(event) => setSelectedDispensingPharmacist(event.target.value)}>
+                      <option value="">Select a registered Pharmacist</option>
+                      {branchPharmacists.map((candidate) => (
+                        <option key={candidate.id} value={candidate.username}>
+                          {candidate.fullName} ({candidate.pharmacistRegNo})
+                        </option>
+                      ))}
+                    </select>
+                    <small>The Admin creates this bill; the selected registered Pharmacist is recorded as dispenser.</small>
+                  </label>
+                ) : !branchPharmacistsError ? (
+                  <div className="alert warn checkout-status">
+                    No active registered Pharmacist is linked to this branch. Create or activate a Pharmacist account before billing prescription medicines.
+                  </div>
+                ) : null}
+              </>
+            )}
+            {needsRx && !canRx && <div className="alert warn checkout-status">A registered Pharmacist must dispense prescription-only medicines. Admins must select an active Pharmacist linked to this branch.</div>}
             <div className="checkout-fields">
-              <label className="f">Doctor name{needsRx ? ' (required)' : ''}
-                <input placeholder="Doctor name" value={doc.name} onChange={(e) => setDoc({ ...doc, name: e.target.value })} />
+              <label className="f">Doctor name{needsStatutoryDetails ? ' (required)' : ' (optional)'}
+                <input required={needsStatutoryDetails} placeholder="Doctor name" value={doc.name} onChange={(e) => setDoc({ ...doc, name: e.target.value })} />
               </label>
               <label className="f">Doctor registration no.
                 <input placeholder="Registration number" value={doc.regNo} onChange={(e) => setDoc({ ...doc, regNo: e.target.value })} />
@@ -477,6 +750,11 @@ export default function Pos() {
               Apply the edited discount before completing the bill.
             </div>
           )}
+          {exceedsAvailableStock && (
+            <div className="alert warn checkout-status" role="status">
+              Stock changed since this draft was saved. Reduce or remove affected quantities before generating the invoice.
+            </div>
+          )}
           <label className="checkout-checkbox">
             <input type="checkbox" checked disabled />
             <span>
@@ -485,8 +763,12 @@ export default function Pos() {
             </span>
           </label>
           <button className="btn checkout-submit" disabled={!cart.length || busy || (needsRx && !canRx)
-            || exceedsDiscountLimit || hasUnappliedDiscount} onClick={submit}>
+            || draftSaving || exceedsDiscountLimit || hasUnappliedDiscount || exceedsAvailableStock} onClick={submit}>
             {busy ? 'Saving bill...' : 'Complete bill'}
+          </button>
+          <button className="btn ghost checkout-submit" disabled={!cart.length || busy || draftSaving || Boolean(openingDraftId)}
+            onClick={saveDraft}>
+            {draftSaving ? 'Saving draft...' : 'Save draft & start next invoice'}
           </button>
         </aside>
       </div>

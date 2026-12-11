@@ -39,7 +39,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class PurchaseImportServiceTest {
     private static final String[] HEADERS = {
             "Medicine Name", "Batch No", "Mfg Date", "Expiry Date", "Packs", "Free Packs",
-            "Purchase Rate/Pack", "MRP/Pack"
+            "Purchase Rate/Pack", "MRP/Pack", "Salt / Generic Name"
     };
 
     @Mock private SupplierRepository suppliers;
@@ -160,7 +160,7 @@ class PurchaseImportServiceTest {
         when(medicines.findAll()).thenReturn(List.of(medicine));
         var service = new PurchaseImportService(suppliers, medicines, grns, purchases, medicineService);
         var file = workbook(row("Unknown Tablet 15s", "b-101", "", LocalDate.now().plusYears(2).toString(),
-                "5", "0", "12", "20"));
+                "5", "0", "12", "20", "Example Salt"));
 
         var preview = service.previewStock("supplier-1", "INV-101", LocalDate.now(), file);
 
@@ -168,6 +168,7 @@ class PurchaseImportServiceTest {
         assertEquals("BASE_UNIT", preview.quantityUnit());
         assertEquals(1, preview.unmatchedMedicines().size());
         assertEquals("Unknown Tablet 15s", preview.unmatchedMedicines().get(0).name());
+        assertEquals("Example Salt", preview.unmatchedMedicines().get(0).suggestedGenericName());
         assertEquals(List.of(2), preview.unmatchedMedicines().get(0).rowNumbers());
         assertEquals(15, preview.unmatchedMedicines().get(0).suggestedUnitsPerPack());
         verify(medicineService, never()).create(any(MedicineRequest.class));
@@ -188,7 +189,7 @@ class PurchaseImportServiceTest {
         when(purchases.createGrn(any(GrnRequest.class), any(String.class))).thenReturn(expected);
         var service = new PurchaseImportService(suppliers, medicines, grns, purchases, medicineService);
         var file = customerTemplateWorkbook("Unknown Tablet 15s", "NEW-101", "b-101",
-                LocalDate.now().plusYears(2).toString(), "5", "0", "12", "20", "12", "0");
+                LocalDate.now().plusYears(2).toString(), "5", "0", "12", "20", "12", "0", "Example Salt");
 
         Grn result = service.importStock("supplier-1", "INV-200", LocalDate.now(), file);
 
@@ -196,10 +197,11 @@ class PurchaseImportServiceTest {
         ArgumentCaptor<MedicineRequest> medicineRequest = ArgumentCaptor.forClass(MedicineRequest.class);
         verify(medicineService).create(medicineRequest.capture());
         assertEquals("Unknown Tablet 15s", medicineRequest.getValue().brandName());
+        assertEquals("Example Salt", medicineRequest.getValue().genericName());
         assertEquals(15, medicineRequest.getValue().unitsPerPack());
         assertEquals(new BigDecimal("12"), medicineRequest.getValue().gstPercent());
         assertEquals("Tablet", medicineRequest.getValue().dosageForm());
-        assertEquals("H", medicineRequest.getValue().schedule());
+        assertEquals("OTC", medicineRequest.getValue().schedule());
         ArgumentCaptor<GrnRequest> grnRequest = ArgumentCaptor.forClass(GrnRequest.class);
         verify(purchases).createGrn(grnRequest.capture(), org.mockito.ArgumentMatchers.eq("EXCEL_IMPORT"));
         assertEquals("medicine-new", grnRequest.getValue().items().get(0).medicineId());
@@ -255,6 +257,37 @@ class PurchaseImportServiceTest {
         assertTrue(error.getMessage().contains("Enter 'INV-200' in the dialog."));
     }
 
+    @Test
+    void generatedStockTemplateIncludesSaltGenericNameColumn() throws IOException {
+        var service = new PurchaseImportService(suppliers, medicines, grns, purchases, medicineService);
+
+        try (var workbook = WorkbookFactory.create(new ByteArrayInputStream(service.stockImportTemplate()))) {
+            assertEquals("Salt / Generic Name",
+                    workbook.getSheet("Stock").getRow(0).getCell(5).getStringCellValue());
+        }
+    }
+
+    @Test
+    void rejectsConflictingGenericNamesForSameUnmatchedMedicine() throws IOException {
+        Medicine medicine = Medicine.builder().id("medicine-1").brandName("Example Brand")
+                .unitsPerPack(10).active(true).build();
+        Supplier supplier = Supplier.builder().id("supplier-1").name("Example Supplier").build();
+        when(suppliers.findById("supplier-1")).thenReturn(Optional.of(supplier));
+        when(grns.existsBySupplierIdAndSupplierInvoiceNo("supplier-1", "INV-101")).thenReturn(false);
+        when(medicines.findAll()).thenReturn(List.of(medicine));
+        var service = new PurchaseImportService(suppliers, medicines, grns, purchases, medicineService);
+        var file = workbook(
+                row("Unknown Brand", "b-101", "", LocalDate.now().plusYears(2).toString(),
+                        "5", "0", "12", "20", "Salt A"),
+                row("Unknown Brand", "b-102", "", LocalDate.now().plusYears(2).toString(),
+                        "5", "0", "12", "20", "Salt B"));
+
+        ApiException error = assertThrows(ApiException.class, () -> service.previewStock(
+                "supplier-1", "INV-101", LocalDate.now(), file));
+
+        assertTrue(error.getMessage().contains("Conflicting Salt / Generic Name"));
+    }
+
     private static MockMultipartFile workbook(String[]... rows) throws IOException {
         try (XSSFWorkbook workbook = new XSSFWorkbook(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
             var sheet = workbook.createSheet("Stock");
@@ -274,11 +307,18 @@ class PurchaseImportServiceTest {
                                                                String expiry, String qty, String freeQty,
                                                                String rate, String mrp, String gst,
                                                                String discount) throws IOException {
+        return customerTemplateWorkbook(medicine, code, batch, expiry, qty, freeQty, rate, mrp, gst, discount, "");
+    }
+
+    private static MockMultipartFile customerTemplateWorkbook(String medicine, String code, String batch,
+                                                               String expiry, String qty, String freeQty,
+                                                               String rate, String mrp, String gst,
+                                                               String discount, String genericName) throws IOException {
         String[] headers = {"Supplier GSTIN", "Supplier Name", "Invoice No", "Invoice Date",
-                "Medicine Name", "Medicine Code / Barcode", "Batch No", "Expiry (MM/YYYY)", "Qty",
+                "Medicine Name", "Salt / Generic Name", "Medicine Code / Barcode", "Batch No", "Expiry (MM/YYYY)", "Qty",
                 "Free Qty", "Purchase Rate (PTR)", "MRP", "GST %", "Discount %"};
         String[] values = {"29ABCDE1234F1Z5", "Example Distributor", "INV-200", LocalDate.now().toString(),
-                medicine, code, batch, expiry, qty, freeQty, rate, mrp, gst, discount};
+                medicine, genericName, code, batch, expiry, qty, freeQty, rate, mrp, gst, discount};
         try (XSSFWorkbook workbook = new XSSFWorkbook(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
             var sheet = workbook.createSheet("Stock");
             var header = sheet.createRow(0);

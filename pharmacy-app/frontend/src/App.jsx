@@ -9,7 +9,9 @@ import Inventory from './pages/Inventory';
 import Purchases from './pages/Purchases';
 import MedicineOrders from './pages/MedicineOrders';
 import Suppliers from './pages/Suppliers';
+import SupplierOrders from './pages/SupplierOrders';
 import Sales from './pages/Sales';
+import AuditInvoices from './pages/AuditInvoices';
 import Registers from './pages/Registers';
 import UserManagement from './pages/UserManagement';
 import CreateUser from './pages/CreateUser';
@@ -39,10 +41,12 @@ export default function App() {
             <Route index element={<Dashboard />} />
             <Route path="pos" element={<Pos />} />
             <Route path="sales" element={<Sales />} />
+            <Route path="audit-invoices" element={<AdminOnly><AuditInvoices /></AdminOnly>} />
             <Route path="medicines" element={<Medicines />} />
             <Route path="inventory" element={<Inventory />} />
             <Route path="purchases" element={<Purchases />} />
             <Route path="suppliers" element={<Suppliers />} />
+            <Route path="supplier-orders" element={<SupplierOrders />} />
             <Route path="medicine-orders" element={<MedicineOrders />} />
             <Route path="registers" element={<Registers />} />
             <Route path="discount-settings" element={<AdminOnly><DiscountSettings /></AdminOnly>} />

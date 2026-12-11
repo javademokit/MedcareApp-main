@@ -234,6 +234,23 @@ public final class Controllers {
         }
     }
 
+    @RestController @RequestMapping("/api/v1/supplier-orders") @RequiredArgsConstructor
+    @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER','AUDITOR')")
+    public static class SupplierOrderController {
+        private final SupplierOrderService svc;
+
+        @GetMapping
+        public SupplierOrderReport list(
+                @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+                @RequestParam(required = false) String supplierId,
+                @RequestParam(required = false) String q,
+                @RequestParam(defaultValue = "0") int page,
+                @RequestParam(defaultValue = "25") int pageSize) {
+            return svc.list(from, to, supplierId, q, page, pageSize);
+        }
+    }
+
     @RestController @RequestMapping("/api/v1/reports/purchases") @RequiredArgsConstructor
     @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER','AUDITOR')")
     public static class PurchaseReportsController {
@@ -284,13 +301,40 @@ public final class Controllers {
     @RestController @RequestMapping("/api/v1/sales") @RequiredArgsConstructor
     public static class SalesController {
         private final SalesService svc;
+        private final SalesAuditService auditService;
+        private final SaleDraftService draftService;
         @GetMapping("/lookup") public List<LookupRow> lookup(@RequestParam(defaultValue = "") String q,
                                                              @RequestParam(required = false) PatientGroup patientGroup) {
             return svc.lookup(q, patientGroup);
         }
+        @GetMapping("/lookup/{medicineId}") @PreAuthorize("hasAnyRole('ADMIN','MANAGER','PHARMACIST','CASHIER')")
+        public LookupRow lookupMedicine(@PathVariable String medicineId) { return svc.lookupById(medicineId); }
         @PostMapping @ResponseStatus(HttpStatus.CREATED) @PreAuthorize("hasAnyRole('ADMIN','MANAGER','PHARMACIST','CASHIER')")
         public Sale create(@Valid @RequestBody SaleRequest r, Authentication a) { return svc.create(r, a); }
         @GetMapping public List<Sale> recent(@RequestParam(defaultValue = "50") int limit) { return svc.recent(Math.min(limit, 200)); }
+        @GetMapping("/drafts") @PreAuthorize("hasAnyRole('ADMIN','MANAGER','PHARMACIST','CASHIER')")
+        public List<SaleDraftSummary> drafts(Authentication a) { return draftService.list(a.getName()); }
+        @PostMapping("/drafts") @ResponseStatus(HttpStatus.CREATED)
+        @PreAuthorize("hasAnyRole('ADMIN','MANAGER','PHARMACIST','CASHIER')")
+        public SaleDraftResponse createDraft(@Valid @RequestBody SaleDraftRequest request, Authentication a) {
+            return draftService.create(request, a.getName());
+        }
+        @GetMapping("/drafts/{id}") @PreAuthorize("hasAnyRole('ADMIN','MANAGER','PHARMACIST','CASHIER')")
+        public SaleDraftResponse getDraft(@PathVariable String id, Authentication a) {
+            return draftService.get(id, a.getName());
+        }
+        @PutMapping("/drafts/{id}") @PreAuthorize("hasAnyRole('ADMIN','MANAGER','PHARMACIST','CASHIER')")
+        public SaleDraftResponse updateDraft(@PathVariable String id, @Valid @RequestBody SaleDraftRequest request,
+                                             Authentication a) {
+            return draftService.update(id, request, a.getName());
+        }
+        @DeleteMapping("/drafts/{id}") @ResponseStatus(HttpStatus.NO_CONTENT)
+        @PreAuthorize("hasAnyRole('ADMIN','MANAGER','PHARMACIST','CASHIER')")
+        public void deleteDraft(@PathVariable String id, Authentication a) { draftService.delete(id, a.getName()); }
+        @GetMapping("/audit") @PreAuthorize("hasRole('ADMIN')")
+        public SalesAuditReport audit(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+            return auditService.forDay(date);
+        }
         @GetMapping("/{id}") public Sale get(@PathVariable String id) { return svc.get(id); }
         @PostMapping("/{id}/cancel") @PreAuthorize("hasAnyRole('ADMIN','MANAGER','PHARMACIST')")
         public Sale cancel(@PathVariable String id, @Valid @RequestBody CancelRequest r) { return svc.cancel(id, r.reason()); }

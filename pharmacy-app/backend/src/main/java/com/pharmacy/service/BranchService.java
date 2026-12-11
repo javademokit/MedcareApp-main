@@ -51,6 +51,7 @@ public class BranchService {
                 new Document("branchId", 1).append("medicineId", 1).append("batchNo", 1));
         ensureCompoundIndex(Grn.class, "branch_supplier_invoice",
                 new Document("branchId", 1).append("supplierId", 1).append("supplierInvoiceNo", 1));
+        migrateExistingPharmacistRegistrations();
     }
 
     public List<BranchResponse> list() {
@@ -75,6 +76,9 @@ public class BranchService {
         Branch existing = branches.findById(id).filter(Branch::isActive)
                 .orElseThrow(() -> ApiException.notFound("Branch not found"));
         Branch updated = validatedBranch(request, id, actor);
+        if (updated.getPharmacistRegNo() == null) {
+            updated.setPharmacistRegNo(existing.getPharmacistRegNo());
+        }
         updated.setId(existing.getId());
         updated.setCreatedBy(existing.getCreatedBy());
         updated.setCreatedAt(existing.getCreatedAt());
@@ -99,11 +103,14 @@ public class BranchService {
         String name = clean(request.pharmacyName());
         String address = request.pharmacyAddress().trim();
         String licence = SupplierValidation.normalizeLicence(request.drugLicenceNo());
+        String pharmacistRegNo = request.pharmacistRegNo() == null ? "" : request.pharmacistRegNo().trim();
         String gstin = SupplierValidation.normalizeGstin(request.gstin());
         String email = clean(request.email());
         if (branchName.isBlank()) throw ApiException.bad("Branch name is required.");
         if (name.isBlank()) throw ApiException.bad("Pharmacy name is required.");
         if (address.isBlank()) throw ApiException.bad("Pharmacy address is required.");
+        if (existingId == null && pharmacistRegNo.isBlank())
+            throw ApiException.bad("Pharmacist registration number is required.");
         String licenceError = SupplierValidation.licenceError(licence);
         if (licenceError != null) throw ApiException.bad(licenceError);
         String gstinError = SupplierValidation.gstinError(gstin);
@@ -114,7 +121,8 @@ public class BranchService {
         if (duplicate) throw ApiException.conflict("A branch with this name already exists.");
         LocalDateTime now = LocalDateTime.now(InventoryService.IST);
         return Branch.builder().branchName(branchName).pharmacyName(name).pharmacyAddress(address)
-                .email(email.isBlank() ? null : email).drugLicenceNo(licence).gstin(gstin)
+                .email(email.isBlank() ? null : email).drugLicenceNo(licence)
+                .pharmacistRegNo(pharmacistRegNo.isBlank() ? null : pharmacistRegNo).gstin(gstin)
                 .updatedBy(actor).updatedAt(now).build();
     }
 
@@ -132,6 +140,29 @@ public class BranchService {
         migrateCollection(StockRequest.class, branchId);
         migrateCollection(RegisterEntry.class, branchId);
         migrateCollection(StockMovement.class, branchId);
+    }
+
+    void migrateExistingPharmacistRegistrations() {
+        List<User> pharmacists = users.findAll().stream()
+                .filter(User::isActive)
+                .filter(user -> user.getRoles() != null && user.getRoles().contains("PHARMACIST"))
+                .filter(user -> user.getBranchId() != null && !user.getBranchId().isBlank())
+                .filter(user -> user.getPharmacistRegNo() != null && !user.getPharmacistRegNo().isBlank())
+                .toList();
+
+        branches.findAll().stream()
+                .filter(branch -> branch.getPharmacistRegNo() == null || branch.getPharmacistRegNo().isBlank())
+                .forEach(branch -> {
+                    List<String> registrations = pharmacists.stream()
+                            .filter(user -> branch.getId().equals(user.getBranchId()))
+                            .map(User::getPharmacistRegNo)
+                            .distinct()
+                            .toList();
+                    if (registrations.size() == 1) {
+                        branch.setPharmacistRegNo(registrations.get(0));
+                        branches.save(branch);
+                    }
+                });
     }
 
     private void dropLegacyIndex(Class<?> type, String name) {
@@ -161,6 +192,7 @@ public class BranchService {
     private static BranchResponse response(Branch branch) {
         return new BranchResponse(branch.getId(), branch.getBranchName(), branch.getPharmacyName(),
                 branch.getPharmacyAddress(), branch.getDrugLicenceNo(), branch.getGstin(),
-                branch.isActive(), branch.getUpdatedBy(), branch.getUpdatedAt(), branch.getEmail());
+                branch.isActive(), branch.getUpdatedBy(), branch.getUpdatedAt(), branch.getEmail(),
+                branch.getPharmacistRegNo());
     }
 }

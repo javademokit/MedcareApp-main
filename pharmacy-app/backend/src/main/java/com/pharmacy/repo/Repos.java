@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.mongodb.repository.MongoRepository;
+import org.springframework.data.mongodb.repository.Query;
 
 public final class Repos {
     private Repos() {}
@@ -33,6 +34,7 @@ public final class Repos {
     public interface GrnRepository extends MongoRepository<Grn, String> {
         boolean existsBySupplierIdAndSupplierInvoiceNo(String supplierId, String invoiceNo);
         List<Grn> findAllByOrderByCreatedAtDesc(Pageable p);
+        List<Grn> findAllByBranchId(String branchId);
         List<Grn> findAllByBranchIdOrderByCreatedAtDesc(String branchId, Pageable p);
     }
     public interface SupplierPaymentRepository extends MongoRepository<SupplierPayment, String> {
@@ -42,7 +44,15 @@ public final class Repos {
     public interface SaleRepository extends MongoRepository<Sale, String> {
         List<Sale> findAllByOrderByInvoiceDateDesc(Pageable p);
         List<Sale> findAllByBranchIdOrderByInvoiceDateDesc(String branchId, Pageable p);
+        @Query(value = "{ 'branchId': ?0, 'invoiceDate': { '$gte': ?1, '$lt': ?2 } }",
+                sort = "{ 'invoiceDate': -1 }")
+        List<Sale> findAllForBranchAndInvoiceDateRange(
+                String branchId, LocalDateTime from, LocalDateTime to);
         List<Sale> findAllByCreatedByAndPharmacistRegNo(String username, String pharmacistRegNo);
+    }
+    public interface SaleDraftRepository extends MongoRepository<SaleDraft, String> {
+        List<SaleDraft> findAllByBranchIdAndCreatedByOrderByUpdatedAtDesc(String branchId, String createdBy);
+        Optional<SaleDraft> findByIdAndBranchIdAndCreatedBy(String id, String branchId, String createdBy);
     }
     public interface StockRequestRepository extends MongoRepository<StockRequest, String> {
         List<StockRequest> findAllByOrderByRequestedAtDesc();
@@ -65,5 +75,6 @@ public final class Repos {
     }
     public interface AuditRepository extends MongoRepository<AuditLog, String> {
         List<AuditLog> findAllByOrderByAtDesc(Pageable p);
+        List<AuditLog> findAllByEntityAndEntityIdInOrderByAtDesc(String entity, Collection<String> entityIds);
     }
 }

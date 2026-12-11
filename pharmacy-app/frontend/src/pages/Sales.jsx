@@ -40,7 +40,7 @@ export default function Sales() {
             ))}
           </tbody>
         </table>
-        {!rows.length && <Empty>No invoices yet. Create the first one from New bill.</Empty>}
+        {!rows.length && <Empty>No invoices yet. Create the first one from Generate Invoice.</Empty>}
       </div>
       {open && <Invoice sale={open} onClose={() => setOpen(null)} />}
     </>

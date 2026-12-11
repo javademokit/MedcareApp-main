@@ -27,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class SalesService {
     static final Set<String> RESTRICTED = Set.of("H", "H1", "X", "NDPS");
+    private static final Set<String> STATUTORY_REGISTER_SCHEDULES = Set.of("H1", "X", "NDPS");
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
     private final MedicineRepository medicines;
@@ -45,6 +46,18 @@ public class SalesService {
 
     static boolean has(Authentication a, String role) {
         return a.getAuthorities().stream().anyMatch(g -> g.getAuthority().equals("ROLE_" + role));
+    }
+
+    static User resolveDispensingPharmacist(Authentication auth, User currentUser, String branchId,
+                                             String selectedUsername, UserRepository users) {
+        if (has(auth, "PHARMACIST") && branchId.equals(currentUser.getBranchId())) return currentUser;
+        if (!has(auth, "ADMIN") || isBlank(selectedUsername)) return null;
+        return users.findByUsername(selectedUsername)
+                .filter(User::isActive)
+                .filter(user -> user.getRoles() != null && user.getRoles().contains("PHARMACIST"))
+                .filter(user -> branchId.equals(user.getBranchId()))
+                .orElseThrow(() -> ApiException.forbidden(
+                        "Select an active registered Pharmacist linked to this branch"));
     }
 
     static boolean supportsLooseUnitSale(String dosageForm) {
@@ -104,6 +117,19 @@ public class SalesService {
         return rows;
     }
 
+    public LookupRow lookupById(String medicineId) {
+        Medicine medicine = medicines.findById(medicineId).filter(Medicine::isActive)
+                .orElseThrow(() -> ApiException.notFound("Medicine not found"));
+        List<Batch> batches = sellableBatches(medicineId);
+        int stock = batches.stream().mapToInt(batch -> sellableUnitsForBatch(medicine, batch)).sum();
+        Batch first = batches.stream().filter(batch -> sellableUnitsForBatch(medicine, batch) > 0)
+                .findFirst().orElse(null);
+        return new LookupRow(medicine.getId(), medicine.getBrandName(), medicine.getGenericName(),
+                medicine.getDosageForm(), medicine.getSchedule(), medicine.getGstPercent(),
+                medicine.getUnitsPerPack(), stock, first == null ? null : first.getMrp(),
+                first == null ? null : first.getExpiryDate(), medicine.getPatientGroup());
+    }
+
     private List<Batch> sellableBatches(String medicineId) {
         return mongo.find(query(where("branchId").is(BranchContext.requireBranchId())
                 .and("medicineId").is(medicineId).and("status").is("ACTIVE")
@@ -114,27 +140,33 @@ public class SalesService {
     @Transactional
     public Sale create(SaleRequest req, Authentication auth) {
         validatePatientDetails(req.patientType(), req.patientAge());
+        String customerPhone = PatientService.normalizePhone(req.customerPhone());
         String user = auth.getName();
         String branchId = BranchContext.requireBranchId();
         PharmacyProfileResponse profile = pharmacyProfile.get();
         boolean pharmacist = has(auth, "PHARMACIST");
+        User currentUser = users.findByUsername(user).orElseThrow();
+        User dispensingPharmacist = resolveDispensingPharmacist(
+                auth, currentUser, branchId, req.dispensingPharmacistUsername(), users);
         int pharmacistCap = pharmacist && !has(auth, "ADMIN")
                 ? discountSettings.get().pharmacistDiscountPercent() : maxDiscount;
         int cap = discountCap(auth, maxDiscount, pharmacistCap, adminMaxDiscount);
-        User dispenser = users.findByUsername(user).orElseThrow();
         List<Sale.Line> lines = new ArrayList<>();
         List<StockMovement> movements = new ArrayList<>();
-        boolean needsRx = false;
+        boolean needsStatutoryDetails = false;
+        boolean needsPharmacistDispensing = false;
 
         for (SaleItemReq it : req.items()) {
             Medicine m = medicines.findById(it.medicineId()).filter(Medicine::isActive)
                     .orElseThrow(() -> ApiException.notFound("Medicine not found"));
             boolean restricted = RESTRICTED.contains(m.getSchedule());
+            if (requiresStatutoryDetails(m.getSchedule())) needsStatutoryDetails = true;
             if (restricted) {
-                needsRx = true;
-                if (!pharmacist) throw ApiException.forbidden(m.getBrandName() + " (Schedule " + m.getSchedule()
-                        + ") can only be sold by a registered pharmacist");
-                validatePharmacistRegistration(dispenser.getPharmacistRegNo());
+                if (dispensingPharmacist == null)
+                    throw ApiException.forbidden(m.getBrandName() + " (Schedule " + m.getSchedule()
+                            + ") requires a registered Pharmacist to dispense it");
+                validatePharmacistRegistration(dispensingPharmacist.getPharmacistRegNo());
+                needsPharmacistDispensing = true;
             }
             validateSaleQuantity(m, it.qty());
             BigDecimal discountAmountPerPack = it.discountAmountPerPack() == null
@@ -166,18 +198,17 @@ public class SalesService {
                         .branchId(branchId).refType("SALE").at(LocalDateTime.now()).by(user).build());
             }
         }
-        Patient patient = patients.resolveOrRegister(req.customerName(), req.customerPhone(), req.customerAddress(),
+        Patient patient = patients.resolveOrRegister(req.customerName(), customerPhone, req.customerAddress(),
                 req.patientType(), req.patientAge());
         String patientName = patient == null ? req.customerName() : patient.getName();
-        String patientPhone = patient == null ? req.customerPhone() : patient.getPhone();
+        String patientPhone = patient == null ? customerPhone : patient.getPhone();
         String patientAddress = patient == null || isBlank(patient.getAddress())
                 ? req.customerAddress() : patient.getAddress();
         PatientType patientType = patient != null && patient.getPatientType() != null
                 ? patient.getPatientType() : req.patientType();
         Integer patientAge = patient != null && patient.getPatientAge() != null
                 ? patient.getPatientAge() : req.patientAge();
-        if (needsRx && (isBlank(patientName) || isBlank(req.doctorName())))
-            throw ApiException.bad("Patient name and doctor name are required for prescription medicines");
+        validateStatutoryRegisterDetails(needsStatutoryDetails, patientName, req.doctorName());
 
         BigDecimal taxable = sum(lines, Sale.Line::getTaxable), cgst = sum(lines, Sale.Line::getCgst),
                 sgst = sum(lines, Sale.Line::getSgst), igst = sum(lines, Sale.Line::getIgst), gross = sum(lines, Sale.Line::getTotal);
@@ -190,7 +221,11 @@ public class SalesService {
                 .patientType(patientType).patientAge(patientAge).doctorName(req.doctorName())
                 .doctorRegNo(req.doctorRegNo()).interState(req.interState()).items(lines).taxable(taxable).cgst(cgst)
                 .sgst(sgst).igst(igst).roundOff(grand.subtract(gross)).grandTotal(grand).paymentMode(req.paymentMode())
-                .status("COMPLETED").createdBy(user).pharmacistRegNo(pharmacist ? dispenser.getPharmacistRegNo() : null)
+                .status("COMPLETED").createdBy(user)
+                .dispensedBy(pharmacist || needsPharmacistDispensing
+                        ? dispensingPharmacist.getUsername() : null)
+                .pharmacistRegNo(pharmacist || needsPharmacistDispensing
+                        ? dispensingPharmacist.getPharmacistRegNo() : null)
                 .pharmacyName(profile.pharmacyName()).pharmacyAddress(profile.pharmacyAddress())
                 .pharmacyDrugLicenceNo(profile.drugLicenceNo()).pharmacyGstin(profile.gstin()).build());
 
@@ -201,7 +236,8 @@ public class SalesService {
                     .saleId(sale.getId()).invoiceNo(sale.getInvoiceNo())
                     .medicineId(l.getMedicineId()).medicineName(l.getName()).batchNo(l.getBatchNo()).qty(l.getQty())
                     .patientName(patientName).doctorName(req.doctorName()).doctorRegNo(req.doctorRegNo())
-                    .dispensedBy(user).pharmacistRegNo(dispenser.getPharmacistRegNo()).at(saleAt).build());
+                    .dispensedBy(dispensingPharmacist.getUsername())
+                    .pharmacistRegNo(dispensingPharmacist.getPharmacistRegNo()).at(saleAt).build());
         }
         audit.log("SALE", "Sale", sale.getId(), sale.getInvoiceNo() + " Rs." + grand);
         return sale;
@@ -246,9 +282,16 @@ public class SalesService {
     }
     private static boolean isBlank(String s) { return s == null || s.isBlank(); }
 
+    static boolean requiresStatutoryDetails(String schedule) {
+        return STATUTORY_REGISTER_SCHEDULES.contains(schedule);
+    }
+
+    static void validateStatutoryRegisterDetails(boolean required, String patientName, String doctorName) {
+        if (required && (isBlank(patientName) || isBlank(doctorName)))
+            throw ApiException.bad("Patient name and doctor name are required for Schedule H1/X/NDPS register entries");
+    }
+
     static void validatePatientDetails(PatientType patientType, Integer patientAge) {
-        if ((patientType == null) != (patientAge == null))
-            throw ApiException.bad("Enter both patient type and age, or leave both blank");
         if (patientAge == null) return;
         if (patientAge < 0 || patientAge > 120)
             throw ApiException.bad("Patient age must be between 0 and 120 years");
