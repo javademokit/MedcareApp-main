@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet } from 'react-router-dom';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import api, { errMsg } from '../api';
 import { useAuth } from '../auth';
 
@@ -29,10 +29,17 @@ function MenuIcon({ name }) {
 
 export default function Layout() {
   const { user, logout, hasRole } = useAuth();
+  const location = useLocation();
   const [branches, setBranches] = useState([]);
   const [branchError, setBranchError] = useState('');
   const [selectedBranchId, setSelectedBranchId] = useState(localStorage.getItem('selectedBranchId') || '');
+  const isSalesRoute = location.pathname.startsWith('/pos') || location.pathname.startsWith('/sales');
+  const [salesOpen, setSalesOpen] = useState(isSalesRoute);
   const isAdmin = user?.roles?.includes('ADMIN');
+
+  useEffect(() => {
+    if (isSalesRoute) setSalesOpen(true);
+  }, [isSalesRoute]);
 
   useEffect(() => {
     if (!isAdmin) return;
@@ -68,11 +75,27 @@ export default function Layout() {
           <small>Dispensing and stock</small>
         </div>
         {link('/', 'Dashboard', 'dashboard')}
-        {link('/pos', 'Generate Invoice', 'invoice', hasRole('ADMIN', 'MANAGER', 'PHARMACIST', 'CASHIER'))}
-        {link('/sales', 'Invoices', 'invoices')}
         {link('/audit-invoices', 'Audit invoices', 'audit', hasRole('ADMIN'))}
         {link('/medicines', 'Medicines', 'medicines')}
         {link('/inventory', 'Stock and expiry', 'inventory')}
+        <div className="nav-section">
+          <button
+            type="button"
+            className={`nav-section-toggle${isSalesRoute ? ' active' : ''}`}
+            aria-expanded={salesOpen}
+            aria-controls="sales-billing-items"
+            onClick={() => setSalesOpen((open) => !open)}
+          >
+            <span>Sales &amp; Billing</span>
+            <svg className="nav-chevron" viewBox="0 0 16 16" focusable="false" aria-hidden="true">
+              <path d="m4 6 4 4 4-4" />
+            </svg>
+          </button>
+          <div className="nav-section-items" id="sales-billing-items" hidden={!salesOpen}>
+            {link('/pos', 'Generate Invoice', 'invoice', hasRole('ADMIN', 'MANAGER', 'PHARMACIST', 'CASHIER'))}
+            {link('/sales', 'Invoices', 'invoices')}
+          </div>
+        </div>
         {link('/purchases', 'Purchases', 'purchases', hasRole('ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'))}
         {link('/suppliers', 'Suppliers', 'suppliers', hasRole('ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'))}
         {link('/supplier-orders', 'Supplier order list', 'supplierOrders', hasRole('ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'))}
