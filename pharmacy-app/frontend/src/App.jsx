@@ -30,33 +30,37 @@ function AdminOnly({ children }) {
   return hasRole('ADMIN') ? children : <Navigate to="/" replace />;
 }
 
-export default function App() {
+function LoginPage() {
   return (
     <div className="site-frame">
       <SiteHeader />
-      <div className="site-route-content">
-        <Routes>
-          <Route path="/login" element={<Login />} />
-          <Route element={<Protected><Layout /></Protected>}>
-            <Route index element={<Dashboard />} />
-            <Route path="pos" element={<Pos />} />
-            <Route path="sales" element={<Sales />} />
-            <Route path="audit-invoices" element={<AdminOnly><AuditInvoices /></AdminOnly>} />
-            <Route path="medicines" element={<Medicines />} />
-            <Route path="inventory" element={<Inventory />} />
-            <Route path="purchases" element={<Purchases />} />
-            <Route path="suppliers" element={<Suppliers />} />
-            <Route path="supplier-orders" element={<SupplierOrders />} />
-            <Route path="medicine-orders" element={<MedicineOrders />} />
-            <Route path="registers" element={<Registers />} />
-            <Route path="discount-settings" element={<AdminOnly><DiscountSettings /></AdminOnly>} />
-            <Route path="users" element={<AdminOnly><UserManagement /></AdminOnly>} />
-            <Route path="users/create" element={<AdminOnly><CreateUser /></AdminOnly>} />
-          </Route>
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </div>
+      <main className="site-route-content"><Login /></main>
       <SiteFooter />
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route element={<Protected><Layout /></Protected>}>
+        <Route index element={<Dashboard />} />
+        <Route path="pos" element={<Pos />} />
+        <Route path="sales" element={<Sales />} />
+        <Route path="audit-invoices" element={<AdminOnly><AuditInvoices /></AdminOnly>} />
+        <Route path="medicines" element={<Medicines />} />
+        <Route path="inventory" element={<Inventory />} />
+        <Route path="purchases" element={<Purchases />} />
+        <Route path="suppliers" element={<Suppliers />} />
+        <Route path="supplier-orders" element={<SupplierOrders />} />
+        <Route path="medicine-orders" element={<MedicineOrders />} />
+        <Route path="registers" element={<Registers />} />
+        <Route path="discount-settings" element={<AdminOnly><DiscountSettings /></AdminOnly>} />
+        <Route path="users" element={<AdminOnly><UserManagement /></AdminOnly>} />
+        <Route path="users/create" element={<AdminOnly><CreateUser /></AdminOnly>} />
+      </Route>
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
   );
 }

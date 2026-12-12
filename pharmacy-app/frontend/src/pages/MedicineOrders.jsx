@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api, { errMsg } from '../api';
 import { useAuth } from '../auth';
+import { money } from '../fmt';
 import { Empty, Field } from '../components/ui';
 
 const blankItem = () => ({
@@ -23,6 +24,7 @@ export default function MedicineOrders() {
   const canView = hasRole('ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR');
   const [items, setItems] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
+  const [purchaseOrderMedicines, setPurchaseOrderMedicines] = useState([]);
   const [form, setForm] = useState(blankItem);
   const [editingId, setEditingId] = useState(null);
   const [search, setSearch] = useState('');
@@ -34,6 +36,7 @@ export default function MedicineOrders() {
   const [busyItem, setBusyItem] = useState('');
   const [error, setError] = useState('');
   const [supplierError, setSupplierError] = useState('');
+  const [medicineOptionsError, setMedicineOptionsError] = useState('');
   const [toast, setToast] = useState('');
   const [toastBad, setToastBad] = useState(false);
   const toastTimer = useRef(null);
@@ -62,10 +65,50 @@ export default function MedicineOrders() {
     }
   }, []);
 
+  const loadPurchaseOrderMedicines = useCallback(async () => {
+    try {
+      const pageSize = 100;
+      const { data: firstPage } = await api.get('/supplier-orders', {
+        params: { page: 0, pageSize },
+      });
+      const pageCount = Math.ceil(firstPage.total / firstPage.pageSize);
+      const remainingPages = await Promise.all(
+        Array.from({ length: Math.max(0, pageCount - 1) }, (_, index) =>
+          api.get('/supplier-orders', {
+            params: { page: index + 1, pageSize: firstPage.pageSize },
+          })),
+      );
+      const reports = [firstPage, ...remainingPages.map(({ data }) => data)];
+      const medicinesByName = new Map();
+      reports.flatMap((report) => report.items).forEach((item) => {
+        const medicineName = item.medicineName?.trim();
+        if (!medicineName) return;
+        const key = medicineName.toLocaleLowerCase();
+        const current = medicinesByName.get(key);
+        if (!current || (item.invoiceDate || '') > (current.invoiceDate || '')) {
+          medicinesByName.set(key, {
+            medicineName,
+            mrp: item.mrp,
+            quantityUnit: item.quantityUnit,
+            invoiceDate: item.invoiceDate,
+          });
+        }
+      });
+      setPurchaseOrderMedicines(
+        [...medicinesByName.values()].sort((first, second) =>
+          first.medicineName.localeCompare(second.medicineName)),
+      );
+      setMedicineOptionsError('');
+    } catch (e) {
+      setMedicineOptionsError(errMsg(e));
+    }
+  }, []);
+
   useEffect(() => {
     loadOrders();
     if (canSend) loadSuppliers();
-  }, [canSend, loadOrders, loadSuppliers]);
+    if (canView) loadPurchaseOrderMedicines();
+  }, [canSend, canView, loadOrders, loadPurchaseOrderMedicines, loadSuppliers]);
 
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
 
@@ -78,11 +121,19 @@ export default function MedicineOrders() {
 
   const filteredItems = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return items.filter((item) => !query || item.medicineName.toLowerCase().includes(query));
+    return items.filter((item) => !query || item.medicineName?.toLowerCase().includes(query));
   }, [items, search]);
   const pendingCount = items.filter((item) => !item.reviewed).length;
   const urgentCount = items.filter((item) => item.priority === 'URGENT').length;
   const selectedSupplier = suppliers.find((supplier) => supplier.id === supplierId);
+  const purchaseOrderMedicineByName = useMemo(() => new Map(
+    purchaseOrderMedicines
+      .filter((medicine) => medicine?.medicineName)
+      .map((medicine) => [medicine.medicineName.trim().toLocaleLowerCase(), medicine]),
+  ), [purchaseOrderMedicines]);
+  const selectedPurchaseOrderMedicine = purchaseOrderMedicineByName.get(
+    form.medicineName.trim().toLocaleLowerCase(),
+  );
 
   const resetForm = () => {
     setForm(blankItem());
@@ -213,6 +264,11 @@ export default function MedicineOrders() {
       {supplierError && canSend && (
         <div className="alert err" role="alert">{supplierError}</div>
       )}
+      {medicineOptionsError && canView && (
+        <div className="alert err" role="alert">
+          Could not load medicine suggestions from Purchase orders: {medicineOptionsError}
+        </div>
+      )}
 
       {canEdit && (
         <section className="panel medicine-order-section">
@@ -221,11 +277,25 @@ export default function MedicineOrders() {
             <Field label="Medicine name" full>
               <input required maxLength={150} value={form.medicineName}
                 placeholder="e.g. Paracetamol"
+                list="purchase-order-medicine-options"
                 onChange={(event) => setForm((current) => ({ ...current, medicineName: event.target.value }))} />
+              <datalist id="purchase-order-medicine-options">
+                {purchaseOrderMedicines.map((medicine) => (
+                  <option key={medicine.medicineName} value={medicine.medicineName} />
+                ))}
+              </datalist>
+              <small className="medicine-order-hint">
+                Suggestions come from Purchase orders. You can also enter a new medicine.
+              </small>
             </Field>
             <Field label="Strength / pack">
               <input maxLength={120} value={form.strength} placeholder="500 mg"
                 onChange={(event) => setForm((current) => ({ ...current, strength: event.target.value }))} />
+            </Field>
+            <Field label="Latest purchase MRP">
+              <input readOnly value={selectedPurchaseOrderMedicine
+                ? `${money(selectedPurchaseOrderMedicine.mrp)} / ${selectedPurchaseOrderMedicine.quantityUnit === 'PACK' ? 'pack' : 'unit'}`
+                : 'Not found in Purchase orders'} />
             </Field>
             <Field label="Quantity">
               <input type="number" min="1" max="100000" required value={form.quantity}
@@ -267,31 +337,39 @@ export default function MedicineOrders() {
           <div className="scroll">
             <table className="tbl medicine-order-table">
               <thead><tr>
-                <th>Reviewed</th><th>Medicine</th><th>Strength</th><th>Quantity</th><th>Priority</th><th>Note</th><th />
+                <th>Reviewed</th><th>Medicine</th><th>Latest MRP</th><th>Strength</th><th>Quantity</th><th>Priority</th><th>Note</th><th />
               </tr></thead>
               <tbody>
-                {filteredItems.map((item) => (
-                  <tr key={item.id} className={item.reviewed ? 'order-reviewed' : ''}>
-                    <td>
-                      <input type="checkbox" checked={item.reviewed} disabled={!canEdit || busyItem === item.id}
-                        onChange={() => setReviewed(item)} aria-label={`Mark ${item.medicineName} reviewed`} />
-                    </td>
-                    <td className="order-medicine-name">{item.medicineName}</td>
-                    <td>{item.strength || '—'}</td>
-                    <td>{item.quantity} {item.unit}</td>
-                    <td><span className={`order-tag ${item.priority === 'URGENT' ? 'urgent' : ''}`}>
-                      {item.priority === 'URGENT' ? 'Urgent' : 'Normal'}
-                    </span></td>
-                    <td className="order-note">{item.note || '—'}</td>
-                    <td className="order-actions">
-                      {canEdit && <>
-                        <button className="link" disabled={busyItem === item.id} onClick={() => editItem(item)}>Edit</button>
-                        <button className="link danger" disabled={busyItem === item.id} onClick={() => removeItem(item)}>Remove</button>
-                      </>}
-                    </td>
-                  </tr>
-                ))}
-                {!filteredItems.length && <tr><td colSpan="7"><Empty>
+                {filteredItems.map((item) => {
+                  const medicine = purchaseOrderMedicineByName.get(
+                    item.medicineName?.trim().toLocaleLowerCase(),
+                  );
+                  return (
+                    <tr key={item.id} className={item.reviewed ? 'order-reviewed' : ''}>
+                      <td>
+                        <input type="checkbox" checked={item.reviewed} disabled={!canEdit || busyItem === item.id}
+                          onChange={() => setReviewed(item)} aria-label={`Mark ${item.medicineName} reviewed`} />
+                      </td>
+                      <td className="order-medicine-name">{item.medicineName}</td>
+                      <td>{medicine
+                        ? `${money(medicine.mrp)} / ${medicine.quantityUnit === 'PACK' ? 'pack' : 'unit'}`
+                        : 'No purchase record'}</td>
+                      <td>{item.strength || '—'}</td>
+                      <td>{item.quantity} {item.unit}</td>
+                      <td><span className={`order-tag ${item.priority === 'URGENT' ? 'urgent' : ''}`}>
+                        {item.priority === 'URGENT' ? 'Urgent' : 'Normal'}
+                      </span></td>
+                      <td className="order-note">{item.note || '—'}</td>
+                      <td className="order-actions">
+                        {canEdit && <>
+                          <button className="link" disabled={busyItem === item.id} onClick={() => editItem(item)}>Edit</button>
+                          <button className="link danger" disabled={busyItem === item.id} onClick={() => removeItem(item)}>Remove</button>
+                        </>}
+                      </td>
+                    </tr>
+                  );
+                })}
+                {!filteredItems.length && <tr><td colSpan="8"><Empty>
                   {search ? 'No medicines match this search.' : 'No medicines yet. Add the first one above.'}
                 </Empty></td></tr>}
               </tbody>

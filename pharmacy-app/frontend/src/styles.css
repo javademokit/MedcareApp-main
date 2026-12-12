@@ -2,6 +2,7 @@
   --ink: #143b2a;
   --ink-2: #1d5639;
   --paper: #f1f4f3;
+  --app-background: linear-gradient(165deg, #d4f1f5 0%, #c2e8ef 42%, #d9f3ee 100%);
   --surface: #ffffff;
   --line: #d8dfdd;
   --text: #1b2a35;
@@ -17,7 +18,7 @@
   --radius: 6px;
 }
 * { box-sizing: border-box; }
-body { margin: 0; font-family: 'Public Sans', system-ui, sans-serif; background: var(--paper); color: var(--text); font-size: 14px; line-height: 1.45; font-variant-numeric: tabular-nums; }
+body { margin: 0; font-family: 'Public Sans', system-ui, sans-serif; background: var(--app-background) fixed; color: var(--text); font-size: 14px; line-height: 1.45; font-variant-numeric: tabular-nums; }
 h1 { font-size: 22px; margin: 0; font-weight: 700; letter-spacing: -0.01em; }
 h2 { font-size: 15px; margin: 0 0 10px; font-weight: 600; }
 button, input, select, textarea { font: inherit; color: inherit; }
