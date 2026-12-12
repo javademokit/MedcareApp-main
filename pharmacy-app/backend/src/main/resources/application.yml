@@ -17,6 +17,13 @@ app:
     # Change in production and load from an environment variable / vault
     secret: ${JWT_SECRET:change-this-secret-to-a-long-random-string-of-32+chars}
     expiry-minutes: 480
+  default-users:
+    - username: admin
+      full-name: Admin User
+      password: ${APP_ADMIN_PASSWORD:Arthur_1}
+      roles:
+        - ADMIN
+      active: true
   cors-origin: http://localhost:5173
   sms:
     twilio:

@@ -262,7 +262,8 @@
 }
 
 .site-frame .side {
-  height: calc(100vh - 94px);
+  height: auto;
+  min-height: calc(100vh - 94px);
 }
 
 .site-frame .site-route-content > .login {
@@ -290,6 +291,7 @@
 
   .site-frame .side {
     height: auto;
+    min-height: 0;
   }
 }
 
