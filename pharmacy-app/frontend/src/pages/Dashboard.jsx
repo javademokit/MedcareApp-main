@@ -4,9 +4,73 @@ import api, { errMsg } from '../api';
 import { useAuth } from '../auth';
 import { dateTime, money, stockRequestPatientRange, stockRequestStatusLabel } from '../fmt';
 import { Empty, ExpiryChip } from '../components/ui';
+import DemoDashboard from '../components/DemoDashboard';
 
 const PAYMENT_LABELS = { CASH: 'Cash', UPI: 'UPI', CARD: 'Card', CREDIT: 'Customer credit', OTHER: 'Other' };
 const billLabel = (count) => `${count} ${count === 1 ? 'bill' : 'bills'}`;
+
+function AdminStockRequestsPanel({
+  stockRequests, requestErr, requestBusy, refreshingRequests, onRefresh, onUpdate, onRecordStock,
+}) {
+  return (
+    <section className="panel admin-stock-requests">
+      <div className="head">
+        <h2>Staff stock requests</h2>
+        <div className="row">
+          <span className="badge OPEN">{stockRequests.filter((item) => item.status === 'OPEN').length} awaiting order</span>
+          <button className="btn ghost sm" disabled={refreshingRequests} onClick={onRefresh}>
+            {refreshingRequests ? 'Refreshing...' : 'Refresh'}
+          </button>
+        </div>
+      </div>
+      <p className="import-help">For an ordered request, select Record stock to enter the supplier invoice, package quantity, and MRP. This creates the batch used for invoice generation; the request is marked received and the availability SMS is sent after stock is saved.</p>
+      {requestErr && <div className="alert err">{requestErr}</div>}
+      {stockRequests.length ? (
+        <div className="scroll">
+          <table className="tbl">
+            <thead><tr><th>Medicine</th><th className="num">Units</th><th>Patient group / age</th><th>Requested by</th><th>Requested</th><th>Mobile / SMS</th><th>Notes</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody>
+              {stockRequests.map((item) => (
+                <tr key={item.id}>
+                  <td><b>{item.medicineName}</b></td><td className="num">{item.requestedUnits}</td>
+                  <td>{stockRequestPatientRange(item)}</td>
+                  <td>{item.requestedBy}</td><td>{dateTime(item.requestedAt)}</td>
+                  <td>
+                    <div>{item.mobileNo || '—'}</div>
+                    {item.smsNotificationStatus && <small>{({
+                      SUBMITTED: 'SMS queued',
+                      NOT_CONFIGURED: 'SMS not configured',
+                      FAILED: 'SMS failed',
+                      MISSING_PHONE: 'No mobile number',
+                    })[item.smsNotificationStatus] || item.smsNotificationStatus}</small>}
+                  </td>
+                  <td>{item.notes || item.adminNote || '—'}</td>
+                  <td><span className={`badge ${item.status}`}>{stockRequestStatusLabel(item.status)}</span></td>
+                  <td className="row">
+                    {item.status === 'OPEN' && <>
+                      <button className="link" disabled={requestBusy === item.id} onClick={() => onUpdate(item, 'ORDERED')}>Order placed</button>
+                      <button className="link" disabled={requestBusy === item.id} onClick={() => onUpdate(item, 'REJECTED')}>Reject</button>
+                    </>}
+                    {item.status === 'ORDERED' && <>
+                      <button className="link" disabled={requestBusy === item.id} onClick={() => onRecordStock(item)}>Record stock</button>
+                      {item.medicineId && <button className="link" disabled={requestBusy === item.id} onClick={() => onUpdate(item, 'FULFILLED')}>Mark received</button>}
+                      <button className="link" disabled={requestBusy === item.id} onClick={() => onUpdate(item, 'REJECTED')}>Reject</button>
+                    </>}
+                    {item.status === 'FULFILLED' && item.smsNotificationStatus !== 'SUBMITTED' && item.mobileNo && (
+                      <button className="link" disabled={requestBusy === item.id}
+                        onClick={() => onUpdate(item, 'FULFILLED')}>Retry SMS</button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : !requestErr && <Empty>No staff stock requests.</Empty>}
+    </section>
+  );
+}
+
 export default function Dashboard() {
   const { hasRole } = useAuth();
   const navigate = useNavigate();
@@ -56,9 +120,37 @@ export default function Dashboard() {
     }
   };
 
+  const refreshRequests = async () => {
+    setRefreshingRequests(true);
+    try {
+      await loadStockRequests();
+    } finally {
+      setRefreshingRequests(false);
+    }
+  };
+  const stockRequestsPanel = isAdmin && (
+    <AdminStockRequestsPanel
+      stockRequests={stockRequests}
+      requestErr={requestErr}
+      requestBusy={requestBusy}
+      refreshingRequests={refreshingRequests}
+      onRefresh={refreshRequests}
+      onUpdate={updateStockRequest}
+      onRecordStock={(item) => navigate('/purchases', { state: { stockRequest: item } })}
+    />
+  );
+
   const salesTrend = d.salesTrend || [];
   const paymentBreakdown = d.paymentBreakdown || [];
   const lowStock = d.lowStock || [];
+  const hasPurchaseActivity = Object.values(d.purchaseTotals || {}).some((value) => Number(value) > 0);
+  const hasLiveActivity = Number(d.todaySales) > 0 || Number(d.todayBills) > 0
+    || salesTrend.some((day) => Number(day.sales || 0) > 0 || Number(day.bills || 0) > 0)
+    || paymentBreakdown.some((method) => Number(method.sales || 0) > 0)
+    || lowStock.length > 0 || Number(d.expiringSoon) > 0 || Number(d.expired) > 0
+    || exp.length > 0 || hasPurchaseActivity;
+  if (!hasLiveActivity) return <><DemoDashboard />{stockRequestsPanel}</>;
+
   const salesTotal = salesTrend.reduce((sum, day) => sum + Number(day.sales || 0), 0);
   const billsTotal = salesTrend.reduce((sum, day) => sum + Number(day.bills || 0), 0);
   const maxDaySales = Math.max(1, ...salesTrend.map((day) => Number(day.sales || 0)));
@@ -154,65 +246,7 @@ export default function Dashboard() {
           </div>
         ) : <Empty>No medicines are below their reorder levels.</Empty>}
       </section>
-      {isAdmin && (
-        <section className="panel admin-stock-requests">
-          <div className="head">
-            <h2>Staff stock requests</h2>
-            <div className="row">
-              <span className="badge OPEN">{stockRequests.filter((item) => item.status === 'OPEN').length} awaiting order</span>
-              <button className="btn ghost sm" disabled={refreshingRequests} onClick={async () => {
-                setRefreshingRequests(true);
-                await loadStockRequests();
-                setRefreshingRequests(false);
-              }}>{refreshingRequests ? 'Refreshing...' : 'Refresh'}</button>
-            </div>
-          </div>
-          <p className="import-help">For an ordered request, select Record stock to enter the supplier invoice, package quantity, and MRP. This creates the batch used for invoice generation; the request is marked received and the availability SMS is sent after stock is saved.</p>
-          {requestErr && <div className="alert err">{requestErr}</div>}
-          {stockRequests.length ? (
-            <div className="scroll">
-              <table className="tbl">
-                <thead><tr><th>Medicine</th><th className="num">Units</th><th>Patient group / age</th><th>Requested by</th><th>Requested</th><th>Mobile / SMS</th><th>Notes</th><th>Status</th><th>Action</th></tr></thead>
-                <tbody>
-                  {stockRequests.map((item) => (
-                    <tr key={item.id}>
-                      <td><b>{item.medicineName}</b></td><td className="num">{item.requestedUnits}</td>
-                      <td>{stockRequestPatientRange(item)}</td>
-                      <td>{item.requestedBy}</td><td>{dateTime(item.requestedAt)}</td>
-                      <td>
-                        <div>{item.mobileNo || '—'}</div>
-                        {item.smsNotificationStatus && <small>{({
-                          SUBMITTED: 'SMS queued',
-                          NOT_CONFIGURED: 'SMS not configured',
-                          FAILED: 'SMS failed',
-                          MISSING_PHONE: 'No mobile number',
-                        })[item.smsNotificationStatus] || item.smsNotificationStatus}</small>}
-                      </td>
-                      <td>{item.notes || item.adminNote || '—'}</td>
-                      <td><span className={`badge ${item.status}`}>{stockRequestStatusLabel(item.status)}</span></td>
-                      <td className="row">
-                        {item.status === 'OPEN' && <>
-                          <button className="link" disabled={requestBusy === item.id} onClick={() => updateStockRequest(item, 'ORDERED')}>Order placed</button>
-                          <button className="link" disabled={requestBusy === item.id} onClick={() => updateStockRequest(item, 'REJECTED')}>Reject</button>
-                        </>}
-                        {item.status === 'ORDERED' && <>
-                          <button className="link" disabled={requestBusy === item.id} onClick={() => navigate('/purchases', { state: { stockRequest: item } })}>Record stock</button>
-                          {item.medicineId && <button className="link" disabled={requestBusy === item.id} onClick={() => updateStockRequest(item, 'FULFILLED')}>Mark received</button>}
-                          <button className="link" disabled={requestBusy === item.id} onClick={() => updateStockRequest(item, 'REJECTED')}>Reject</button>
-                        </>}
-                        {item.status === 'FULFILLED' && item.smsNotificationStatus !== 'SUBMITTED' && item.mobileNo && (
-                          <button className="link" disabled={requestBusy === item.id}
-                            onClick={() => updateStockRequest(item, 'FULFILLED')}>Retry SMS</button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : !requestErr && <Empty>No staff stock requests.</Empty>}
-        </section>
-      )}
+      {stockRequestsPanel}
       <div className="grid2">
         <div>
           <h2>Expiring or expired</h2>
