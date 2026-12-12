@@ -152,6 +152,7 @@ public final class Controllers {
     @RestController @RequestMapping("/api/v1/purchases") @RequiredArgsConstructor
     public static class PurchaseController {
         private final PurchaseService svc; private final PurchaseImportService imports;
+        private final SupplierPdfImportService pdfImports;
         private final ObjectMapper objectMapper;
         @PostMapping("/grn") @ResponseStatus(HttpStatus.CREATED) @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")
         public Grn grn(@Valid @RequestBody GrnRequest r) { return svc.createGrn(r); }
@@ -165,9 +166,9 @@ public final class Controllers {
         }
         @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
         @ResponseStatus(HttpStatus.CREATED) @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")
-        public Grn importStock(@RequestParam("supplierId") String supplierId,
-                              @RequestParam("supplierInvoiceNo") String supplierInvoiceNo,
-                              @RequestParam("invoiceDate") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate invoiceDate,
+        public Grn importStock(@RequestParam String supplierId,
+                              @RequestParam(required = false) String supplierInvoiceNo,
+                              @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate invoiceDate,
                               @RequestParam("file") MultipartFile file,
                               @RequestParam(defaultValue = "BASE_UNIT") String quantityUnit,
                               @RequestParam(required = false) String medicineResolutions,
@@ -182,11 +183,22 @@ public final class Controllers {
         }
         @PostMapping(value = "/import/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
         @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")
-        public StockImportPreview previewStock(@RequestParam("supplierId") String supplierId,
-                                               @RequestParam("supplierInvoiceNo") String supplierInvoiceNo,
-                                               @RequestParam("invoiceDate") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate invoiceDate,
+        public StockImportPreview previewStock(@RequestParam String supplierId,
+                                               @RequestParam(required = false) String supplierInvoiceNo,
+                                               @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate invoiceDate,
                                                @RequestParam("file") MultipartFile file) {
             return imports.previewStock(supplierId, supplierInvoiceNo, invoiceDate, file);
+        }
+        @PostMapping(value = "/import/pdf/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+        @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")
+        public SupplierPdfPreview previewSupplierPdf(@RequestParam String supplierId,
+                                                     @RequestParam("file") MultipartFile file) {
+            return pdfImports.preview(supplierId, file);
+        }
+        @PostMapping("/import/pdf") @ResponseStatus(HttpStatus.CREATED)
+        @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")
+        public Grn importSupplierPdf(@Valid @RequestBody SupplierPdfImportRequest request) {
+            return pdfImports.importReviewed(request);
         }
         @GetMapping @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER','AUDITOR')")
         public PurchasePage list(@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,

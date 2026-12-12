@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import api, { errMsg } from '../api';
 import { useAuth } from '../auth';
-import { dateTime, stockRequestPatientRange, stockRequestStatusLabel } from '../fmt';
+import { dateTime, money, stockRequestPatientRange, stockRequestStatusLabel } from '../fmt';
 import { Empty, Field, Modal, ScheduleBadge } from '../components/ui';
 
 const blank = { brandName: '', genericName: '', manufacturer: '', dosageForm: 'Tablet', unitsPerPack: 10, hsnCode: '', gstPercent: 12, schedule: 'OTC', storage: 'ROOM', reorderLevel: 0, barcode: '', patientGroup: '', dosingRules: [] };
@@ -13,6 +13,8 @@ export default function Medicines() {
   const navigate = useNavigate();
   const canEdit = hasRole('ADMIN', 'MANAGER', 'PHARMACIST');
   const [rows, setRows] = useState([]);
+  const [mrpByMedicineId, setMrpByMedicineId] = useState({});
+  const [mrpError, setMrpError] = useState('');
   const [catalogImporting, setCatalogImporting] = useState(false);
   const [catalogError, setCatalogError] = useState('');
   const [catalogResult, setCatalogResult] = useState(null);
@@ -49,6 +51,31 @@ export default function Medicines() {
     return api.get('/medicines', { params: { q, patientGroup: patientGroup || undefined } })
       .then((r) => { if (sequence === medicineListSeq.current) setRows(r.data); });
   };
+  useEffect(() => {
+    let cancelled = false;
+    api.get('/inventory/batches').then(({ data }) => {
+      const now = new Date();
+      const today = [
+        now.getFullYear(),
+        String(now.getMonth() + 1).padStart(2, '0'),
+        String(now.getDate()).padStart(2, '0'),
+      ].join('-');
+      const currentMrps = {};
+      data.forEach((batch) => {
+        if (batch.status !== 'ACTIVE' || batch.qtyAvailable <= 0
+          || !batch.expiryDate || batch.expiryDate <= today
+          || batch.mrp == null || currentMrps[batch.medicineId] != null) return;
+        currentMrps[batch.medicineId] = batch.mrp;
+      });
+      if (!cancelled) {
+        setMrpByMedicineId(currentMrps);
+        setMrpError('');
+      }
+    }).catch((error) => {
+      if (!cancelled) setMrpError(errMsg(error));
+    });
+    return () => { cancelled = true; };
+  }, []);
   const importMedicineExcel = async (event) => {
     const file = event.target.files?.[0];
     event.target.value = '';
@@ -223,6 +250,7 @@ export default function Medicines() {
         </div>
       </div>
       {catalogError && <div className="alert err" role="alert">{catalogError}</div>}
+      {mrpError && <div className="alert err" role="alert">Could not load current medicine MRP: {mrpError}</div>}
       {catalogResult && <div className={`alert ${catalogResult.rejected ? 'warn' : 'ok'}`} role="status">
         <b>Imported {catalogResult.imported}; rejected {catalogResult.rejected}.</b>
         {!!catalogResult.errors?.length && <ul className="import-errors">{catalogResult.errors.map((message, index) => <li key={index}>{message}</li>)}</ul>}
@@ -230,11 +258,14 @@ export default function Medicines() {
       {err && !form && <div className="alert err">{err}</div>}
       <div className="scroll">
         <table className="tbl">
-          <thead><tr><th>Brand</th><th>Salt / generic</th><th>Patient group</th><th>Schedule</th><th className="num">Units/pack</th><th className="num">GST %</th><th>HSN</th><th className="num">Reorder at</th><th /></tr></thead>
+          <thead><tr><th>Brand</th><th className="num" title="From the first active, unexpired batch with stock">Current MRP / pack</th><th>Salt / generic</th><th>Patient group</th><th>Schedule</th><th className="num">Units/pack</th><th className="num">GST %</th><th>HSN</th><th className="num">Reorder at</th><th /></tr></thead>
           <tbody>
             {rows.map((m) => (
               <tr key={m.id}>
                 <td><b>{m.brandName}</b><br /><small style={{ color: 'var(--muted)' }}>{m.manufacturer}</small></td>
+                <td className="num" title={mrpByMedicineId[m.id] == null ? 'No active batch with available stock' : undefined}>
+                  {mrpByMedicineId[m.id] == null ? '—' : money(mrpByMedicineId[m.id])}
+                </td>
                 <td>{m.genericName}</td><td>{m.patientGroup || 'Not set'}</td><td><ScheduleBadge value={m.schedule} /></td>
                 <td className="num">{m.unitsPerPack}</td><td className="num">{Number(m.gstPercent)}</td><td>{m.hsnCode}</td><td className="num">{m.reorderLevel}</td>
                 <td>{canEdit && <button className="link" onClick={() => { setErr(''); setStockRequestReturn(null); setForm({ ...m }); }}>Edit</button>}</td>

@@ -3,6 +3,7 @@ package com.pharmacy.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verify;
 
 import com.pharmacy.model.Batch;
 import com.pharmacy.model.Grn;
@@ -17,6 +18,7 @@ import com.pharmacy.repo.Repos.SupplierRepository;
 import com.pharmacy.web.Dto.GrnItemReq;
 import com.pharmacy.web.Dto.GrnRequest;
 import com.pharmacy.web.Dto.PurchaseFilters;
+import com.pharmacy.web.Dto.SupplierPdfFooter;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -27,6 +29,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.ArgumentCaptor;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -83,6 +86,49 @@ class PurchaseServiceTest {
         assertEquals(2, purchase.getItems().get(0).getFreeQty());
         assertEquals(new BigDecimal("1.25"), purchase.getItems().get(0).getPurchaseRate());
         assertEquals(new BigDecimal("12.50"), purchase.getItems().get(0).getRate());
+    }
+
+    @Test
+    void createsPdfPurchaseWithFreeStockAndBatchAuditPrices() {
+        Supplier supplier = Supplier.builder().id("supplier-1").name("Avenues Pharma Distributors")
+                .gstin("29BXBPR6933E1Z7").active(true).build();
+        Medicine medicine = Medicine.builder().id("medicine-1").brandName("PAN 40MG INJ")
+                .unitsPerPack(10).gstPercent(new BigDecimal("12")).active(true).build();
+        when(suppliers.findById("supplier-1")).thenReturn(Optional.of(supplier));
+        when(medicines.findById("medicine-1")).thenReturn(Optional.of(medicine));
+        when(grns.findAll()).thenReturn(List.of());
+        when(batches.findByBranchIdAndMedicineIdAndBatchNo("branch-1", "medicine-1", "B-1"))
+                .thenReturn(Optional.empty());
+        when(batches.save(any(Batch.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(grns.save(any(Grn.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        PurchaseService service = new PurchaseService(suppliers, medicines, batches, grns, payments, mongo, audit);
+        ReflectionTestUtils.setField(service, "pharmacyStateCode", "29");
+        LocalDate expiry = LocalDate.now().plusYears(2);
+        var item = new GrnItemReq("medicine-1", "B-1", null, expiry, 2, 3,
+                new BigDecimal("41.33"), new BigDecimal("54.24"), BigDecimal.ZERO,
+                null, null, new BigDecimal("12"), new BigDecimal("3.20"), new BigDecimal("100.00"),
+                new BigDecimal("22.00"), new BigDecimal("20.000000"), BigDecimal.ZERO,
+                "R-1", "M-22", "PAN 40MG INJ", "30049099", "VIAL");
+        var footer = new SupplierPdfFooter(new BigDecimal("100.00"), BigDecimal.ZERO,
+                new BigDecimal("3.20"), new BigDecimal("0.17"), new BigDecimal("100.17"), 2, 3);
+
+        Grn purchase = service.createAvenuesGrn(new GrnRequest("supplier-1", "INV-1", LocalDate.now(),
+                List.of(item), LocalDate.now().plusDays(30)), footer, "15979", "29BXBPR6933E1Z7");
+
+        assertEquals(new BigDecimal("100.17"), purchase.getTotal());
+        assertEquals("15979", purchase.getCustomerCode());
+        assertEquals(20, purchase.getItems().get(0).getQty());
+        assertEquals(30, purchase.getItems().get(0).getFreeQty());
+        assertEquals(new BigDecimal("54.24"), purchase.getItems().get(0).getMrp());
+        assertEquals(new BigDecimal("22.00"), purchase.getItems().get(0).getOldMrp());
+        assertEquals(new BigDecimal("20.000000"), purchase.getItems().get(0).getEffectiveUnitCost());
+        assertEquals("VIAL", purchase.getItems().get(0).getPack());
+        ArgumentCaptor<Batch> batch = ArgumentCaptor.forClass(Batch.class);
+        verify(batches).save(batch.capture());
+        assertEquals(50, batch.getValue().getQtyAvailable());
+        assertEquals(new BigDecimal("54.24"), batch.getValue().getMrp());
+        assertEquals(new BigDecimal("22.00"), batch.getValue().getOldMrp());
+        assertEquals(new BigDecimal("20.000000"), batch.getValue().getPurchaseRate());
     }
 
     @Test

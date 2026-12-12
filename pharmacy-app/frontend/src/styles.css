@@ -207,6 +207,20 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; colo
 .purchase-invoice-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .import-resolution-panel { display: grid; gap: 12px; }
 .import-resolution-panel > .alert { margin-bottom: 0; }
+.pdf-footer-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.pdf-import-checks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.pdf-import-checks .alert { margin: 0; }
+.pdf-import-table-scroll { max-height: 430px; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); }
+.pdf-import-table { min-width: 2500px; }
+.pdf-import-table th { position: sticky; top: 0; z-index: 1; }
+.pdf-import-table td { min-width: 90px; padding: 5px; }
+.pdf-import-table td:nth-child(2) { min-width: 210px; }
+.pdf-import-table td:nth-child(3) { min-width: 220px; }
+.pdf-import-table input, .pdf-import-table select { min-width: 88px; padding: 6px; }
+.pdf-import-table td:nth-child(2) input, .pdf-import-table td:nth-child(3) select { min-width: 200px; }
+.pdf-import-table .pdf-ocr-low-confidence { border-color: #d98a18; background: #fff8e9; }
+.pdf-review-confirm { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.pdf-review-confirm input { width: auto; }
 .import-new-medicine-list { margin: 0; padding: 10px 24px; border: 1px solid var(--line); border-radius: var(--radius); }
 .import-new-medicine-list li { padding: 3px 0; }
 .import-new-medicine-list small { color: var(--muted); }
@@ -501,6 +515,7 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; colo
   .user-management-panel .pharmacy-profile-list { padding: 14px; }
   .user-management-panel .section-heading { align-items: flex-start; }
   .supplier-info { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pdf-footer-fields, .pdf-import-checks { grid-template-columns: minmax(0, 1fr); }
   .medicine-order-grid { grid-template-columns: minmax(0, 1fr); }
   .medicine-order-grid .f.full { grid-column: auto; }
   .head > .row { width: 100%; }

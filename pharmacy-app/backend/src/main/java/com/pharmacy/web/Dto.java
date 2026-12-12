@@ -14,6 +14,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 public final class Dto {
     private Dto() {}
@@ -37,7 +38,14 @@ public final class Dto {
             @NotBlank String schedule, String storage, @Min(0) int reorderLevel, String barcode,
             PatientGroup patientGroup, @Valid List<DosingRuleRequest> dosingRules) {}
     public record StockImportPreview(int totalRows, String quantityUnit,
-                                     List<UnmatchedStockMedicine> unmatchedMedicines) {}
+                                     List<UnmatchedStockMedicine> unmatchedMedicines,
+                                     String supplierId, String supplierName, String supplierInvoiceNo,
+                                     LocalDate invoiceDate, boolean duplicateInvoice) {
+        public StockImportPreview(int totalRows, String quantityUnit,
+                                  List<UnmatchedStockMedicine> unmatchedMedicines) {
+            this(totalRows, quantityUnit, unmatchedMedicines, null, null, null, null, false);
+        }
+    }
     public record UnmatchedStockMedicine(String name, List<Integer> rowNumbers,
                                          BigDecimal suggestedGstPercent, Integer suggestedUnitsPerPack,
                                          String suggestedGenericName) {}
@@ -94,11 +102,20 @@ public final class Dto {
                                  boolean allowDuplicate) {}
 
     public record GrnItemReq(@NotBlank String medicineId, @NotBlank String batchNo, LocalDate mfgDate,
-                             @NotNull LocalDate expiryDate, @Min(1) Integer packs, @Min(0) Integer freePacks,
+                             @NotNull LocalDate expiryDate, @Min(0) Integer packs, @Min(0) Integer freePacks,
                              @NotNull @DecimalMin("0.0") BigDecimal rate, @NotNull @DecimalMin("0.0") BigDecimal mrp,
                              @DecimalMin("0.0") @DecimalMax("100.0") BigDecimal discountPercent,
                              @Min(1) Integer qty, @Min(0) Integer freeQty,
-                             @DecimalMin("0.0") @DecimalMax("100.0") BigDecimal gstPercent) {
+                             @DecimalMin("0.0") @DecimalMax("100.0") BigDecimal gstPercent,
+                             BigDecimal invoiceGstAmount, BigDecimal invoiceLineTotal, BigDecimal oldMrp,
+                             BigDecimal effectiveUnitCost, BigDecimal schemePercent, String rackCode,
+                             String mfrCode, String supplierItemName, String hsnCode, String pack) {
+        public GrnItemReq(String medicineId, String batchNo, LocalDate mfgDate, LocalDate expiryDate,
+                          Integer packs, Integer freePacks, BigDecimal rate, BigDecimal mrp,
+                          BigDecimal discountPercent, Integer qty, Integer freeQty, BigDecimal gstPercent) {
+            this(medicineId, batchNo, mfgDate, expiryDate, packs, freePacks, rate, mrp, discountPercent,
+                    qty, freeQty, gstPercent, null, null, null, null, null, null, null, null, null, null);
+        }
         public GrnItemReq(String medicineId, String batchNo, LocalDate mfgDate, LocalDate expiryDate,
                           int packs, int freePacks, BigDecimal rate, BigDecimal mrp) {
             this(medicineId, batchNo, mfgDate, expiryDate, packs, freePacks, rate, mrp, null, null, null, null);
@@ -115,6 +132,35 @@ public final class Dto {
             this(supplierId, supplierInvoiceNo, invoiceDate, items, null);
         }
     }
+    public record SupplierPdfLine(
+            Integer lineNumber, String rackCode, String mfrCode, Integer qty, Integer freeQty,
+            String supplierItemName, BigDecimal oldMrp, String pack, String batchNo, LocalDate expiryDate,
+            BigDecimal mrp, String hsnCode, BigDecimal saleRate, BigDecimal schemePercent,
+            BigDecimal discountPercent, BigDecimal gstPercent, BigDecimal gstAmount, BigDecimal lineTotal,
+            String medicineId, Map<String, Double> fieldConfidence, List<String> lowConfidenceFields) {}
+    public record SupplierPdfFooter(
+            BigDecimal goodsValue, BigDecimal discountValue, BigDecimal gstValue, BigDecimal rounding,
+            BigDecimal invoiceAmount, Integer totalQty, Integer totalFreeQty) {}
+    public record SupplierPdfInvoice(
+            String invoiceNo, LocalDate invoiceDate, LocalDate dueDate, String customerCode, String supplierGstin,
+            String supplierName, String supplierDrugLicenceNo, String supplierPhone,
+            String supplierEmail, String supplierAddress,
+            List<SupplierPdfLine> lines, SupplierPdfFooter footer, List<String> ocrWarnings,
+            boolean reviewConfirmed) {
+        public SupplierPdfInvoice(String invoiceNo, LocalDate invoiceDate, LocalDate dueDate, String customerCode,
+                                  String supplierGstin, List<SupplierPdfLine> lines, SupplierPdfFooter footer,
+                                  List<String> ocrWarnings, boolean reviewConfirmed) {
+            this(invoiceNo, invoiceDate, dueDate, customerCode, supplierGstin, null, null, null, null, null,
+                    lines, footer, ocrWarnings, reviewConfirmed);
+        }
+    }
+    public record SupplierPdfPreview(
+            String supplierId, String supplierName, SupplierPdfInvoice invoice,
+            boolean duplicateInvoice, boolean amountMatches,
+            boolean qtyMatches, boolean freeQtyMatches, BigDecimal amountDifference,
+            Integer qtyDifference, Integer freeQtyDifference) {}
+    public record SupplierPdfImportRequest(@NotBlank String supplierId,
+                                          @NotNull @Valid SupplierPdfInvoice invoice) {}
     public record PurchaseDetail(Grn purchase, List<SupplierPayment> payments) {}
     public record PurchaseFilters(LocalDate from, LocalDate to, String supplierId, String paymentStatus,
                                   String source, String q, int page, int pageSize, String sort, String direction) {}

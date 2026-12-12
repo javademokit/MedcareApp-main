@@ -9,6 +9,7 @@ backup plan before entering real pharmacy data.
 
 - A supported 64-bit Windows 10/11 Pro or Windows Server machine with a static LAN address.
 - Java 17 runtime on the server. Install Maven only on the build machine.
+- Tesseract OCR 5 on the backend host if staff will use scanned supplier PDF import. PDF rendering is bundled in the backend.
 - MongoDB 7 Community or a compatible managed MongoDB service, configured as a replica set.
   The replica set is required for transactional billing and purchase operations.
 - IIS with Static Content, URL Rewrite and Application Request Routing (ARR); enable ARR
@@ -160,6 +161,8 @@ pharmacy.demo-data.enabled=false
 app.jwt.secret=<at-least-32-random-bytes-from-a-secret-manager>
 app.cors-origin=https://pharmacy.customer.example
 pharmacy.state-code=29
+# Optional custom path when Tesseract is not available on PATH.
+pharmacy.ocr.tesseract-command=C:\\Program Files\\Tesseract-OCR\\tesseract.exe
 
 # Bootstrap one initial administrator on the first run only.
 app.default-users[0].username=pharmacy-admin
@@ -193,6 +196,8 @@ app.sms.twilio.from-number=<enabled-sender-number>
 ```
 
 SMS and SMTP are not required for billing or inventory.
+
+Scanned Avenues Pharma invoice import runs Tesseract locally on the backend host and does not send supplier PDFs to an OCR service. Install Tesseract 5, make it executable by the backend service account, and either add it to that account's `PATH` or set `pharmacy.ocr.tesseract-command` to the full executable path. The feature currently accepts one-page PDFs up to 15 MB. Test OCR and the manual review flow with a non-production invoice before importing live stock; OCR output is never posted until a user reviews and confirms it.
 
 ## Run the backend as a Windows service
 

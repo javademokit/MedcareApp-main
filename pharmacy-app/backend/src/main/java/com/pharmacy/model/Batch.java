@@ -22,6 +22,10 @@ public class Batch {
     @Indexed private LocalDate expiryDate;
     @Field(targetType = FieldType.DECIMAL128) private BigDecimal purchaseRate; // per pack
     @Field(targetType = FieldType.DECIMAL128) private BigDecimal mrp;          // per pack
+    @Field(targetType = FieldType.DECIMAL128) private BigDecimal oldMrp;
+    @Field(targetType = FieldType.DECIMAL128) private BigDecimal saleRate;
+    @Field(targetType = FieldType.DECIMAL128) private BigDecimal effectiveUnitCost;
+    @Field(targetType = FieldType.DECIMAL128) private BigDecimal gstPercent;
     /** Quantity in loose units */
     private int qtyAvailable;
     private String supplierId;

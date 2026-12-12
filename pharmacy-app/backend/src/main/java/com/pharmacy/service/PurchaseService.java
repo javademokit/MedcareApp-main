@@ -50,10 +50,23 @@ public class PurchaseService {
 
     @Transactional
     public Grn createGrn(GrnRequest request, String source) {
+        return createGrn(request, source, null, null, null);
+    }
+
+    @Transactional
+    public Grn createAvenuesGrn(
+            GrnRequest request, SupplierPdfFooter footer, String customerCode, String supplierGstin) {
+        return createGrn(request, "PDF_IMPORT", footer, customerCode, supplierGstin);
+    }
+
+    private Grn createGrn(
+            GrnRequest request, String source, SupplierPdfFooter invoiceFooter, String customerCode,
+            String invoiceSupplierGstin) {
         String branchId = BranchContext.requireBranchId();
         Supplier supplier = suppliers.findById(request.supplierId())
                 .orElseThrow(() -> ApiException.notFound("Supplier not found"));
         if (Boolean.FALSE.equals(supplier.getActive())) throw ApiException.bad("This supplier is inactive.");
+        String supplierGstin = invoiceSupplierGstin == null ? supplier.getGstin() : invoiceSupplierGstin;
         LocalDate today = LocalDate.now(InventoryService.IST);
         if (request.invoiceDate() == null) throw ApiException.bad("Invoice date is required.");
         if (request.invoiceDate().isAfter(today)) throw ApiException.bad("Invoice date cannot be in the future.");
@@ -87,7 +100,8 @@ public class PurchaseService {
             int itemQty = item.qty() == null ? 0 : item.qty();
             int itemFreeQty = item.freeQty() == null ? 0 : item.freeQty();
             if ((unitQuantities && (itemQty < 1 || itemFreeQty < 0))
-                    || (!unitQuantities && (packs < 1 || freePacks < 0)) || medicine.getUnitsPerPack() < 1)
+                    || (!unitQuantities && (packs < 0 || freePacks < 0 || packs + freePacks < 1))
+                    || medicine.getUnitsPerPack() < 1)
                 throw ApiException.bad("Quantity must be positive and free quantity cannot be negative.");
             if (item.rate() == null || item.rate().signum() < 0 || item.mrp() == null || item.mrp().signum() < 0)
                 throw ApiException.bad("Purchase rate and MRP must be zero or more.");
@@ -120,8 +134,11 @@ public class PurchaseService {
             if (!List.of("0", "5", "12", "18", "28").contains(gstPercent.stripTrailingZeros().toPlainString()))
                 throw ApiException.bad("GST for " + medicine.getBrandName() + " must be 0, 5, 12, 18, or 28.");
             BigDecimal tax = taxable.multiply(gstPercent).divide(HUNDRED, 2, RoundingMode.HALF_UP);
-            boolean interState = supplier.getGstin() != null && supplier.getGstin().length() >= 2
-                    && !supplier.getGstin().substring(0, 2).equals(pharmacyStateCode);
+            if (item.invoiceGstAmount() != null) tax = item.invoiceGstAmount().setScale(2, RoundingMode.HALF_UP);
+            if (item.invoiceLineTotal() != null && item.invoiceGstAmount() != null)
+                taxable = item.invoiceLineTotal().subtract(tax).setScale(2, RoundingMode.HALF_UP);
+            boolean interState = supplierGstin != null && supplierGstin.length() >= 2
+                    && !supplierGstin.substring(0, 2).equals(pharmacyStateCode);
             BigDecimal lineCgst = interState ? ZERO : tax.divide(BigDecimal.valueOf(2), 2, RoundingMode.HALF_UP);
             BigDecimal lineSgst = interState ? ZERO : tax.subtract(lineCgst);
             BigDecimal lineIgst = interState ? tax : ZERO;
@@ -137,26 +154,49 @@ public class PurchaseService {
                     : item.rate();
             BigDecimal packMrp = unitQuantities ? item.mrp().multiply(BigDecimal.valueOf(medicine.getUnitsPerPack()))
                     : item.mrp();
+            BigDecimal effectiveUnitCost = item.effectiveUnitCost() == null ? unitRate : item.effectiveUnitCost();
+            BigDecimal lineTotal = item.invoiceLineTotal() == null
+                    ? taxable.add(tax).setScale(2, RoundingMode.HALF_UP)
+                    : item.invoiceLineTotal().setScale(2, RoundingMode.HALF_UP);
             Grn.Item grnItem = Grn.Item.builder().medicineId(medicine.getId()).medicineName(medicine.getBrandName())
                     .batchNo(batchNo).mfgDate(item.mfgDate()).expiryDate(item.expiryDate())
                     .packs(unitQuantities ? 0 : packs).freePacks(unitQuantities ? 0 : freePacks)
-                    .rate(packRate).mrp(packMrp).qty(qty).freeQty(freeQty).purchaseRate(unitRate).gstPercent(gstPercent)
+                    .rate(packRate).mrp(packMrp).qty(qty).freeQty(freeQty).purchaseRate(effectiveUnitCost).gstPercent(gstPercent)
                     .discountPercent(discountPercent)
-                    .lineTaxableAmount(taxable).lineTaxAmount(tax).lineTotal(taxable.add(tax).setScale(2, RoundingMode.HALF_UP))
+                    .lineTaxableAmount(taxable).lineTaxAmount(tax).lineTotal(lineTotal)
+                    .oldMrp(item.oldMrp()).saleRate(item.rate()).effectiveUnitCost(effectiveUnitCost)
+                    .schemePercent(item.schemePercent()).rackCode(item.rackCode()).mfrCode(item.mfrCode())
+                    .supplierItemName(item.supplierItemName()).hsnCode(item.hsnCode()).pack(item.pack())
                     .build();
             grnItems.add(grnItem);
             prepared.add(new PreparedItem(medicine, existing, stockUnits));
         }
 
-        BigDecimal net = subtotal.subtract(discountAmount).add(cgst).add(sgst).add(igst).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal roundOff = ZERO;
+        BigDecimal net;
+        if (invoiceFooter != null) {
+            subtotal = invoiceFooter.goodsValue();
+            discountAmount = invoiceFooter.discountValue();
+            BigDecimal invoiceGst = invoiceFooter.gstValue();
+            boolean interState = supplierGstin != null && supplierGstin.length() >= 2
+                    && !supplierGstin.substring(0, 2).equals(pharmacyStateCode);
+            cgst = interState ? ZERO : invoiceGst.divide(BigDecimal.valueOf(2), 2, RoundingMode.HALF_UP);
+            sgst = interState ? ZERO : invoiceGst.subtract(cgst).setScale(2, RoundingMode.HALF_UP);
+            igst = interState ? invoiceGst : ZERO;
+            roundOff = invoiceFooter.rounding();
+            net = invoiceFooter.invoiceAmount();
+        } else {
+            net = subtotal.subtract(discountAmount).add(cgst).add(sgst).add(igst).setScale(2, RoundingMode.HALF_UP);
+        }
         String user = AuditService.currentUser();
         LocalDateTime now = LocalDateTime.now(InventoryService.IST);
         Grn grn = grns.save(Grn.builder().branchId(branchId)
                 .supplierId(supplier.getId()).supplierName(supplier.getName())
-                .supplierGstin(supplier.getGstin()).supplierDrugLicenceNo(supplier.getDrugLicenceNo())
+                .supplierGstin(supplierGstin).supplierDrugLicenceNo(supplier.getDrugLicenceNo())
                 .supplierEmail(supplier.getEmail()).supplierInvoiceNo(invoiceNo).invoiceDate(request.invoiceDate())
-                .receivedDate(today).dueDate(request.dueDate()).items(grnItems).subtotal(subtotal).discountAmount(discountAmount)
-                .cgstAmount(cgst).sgstAmount(sgst).igstAmount(igst).roundOff(ZERO)
+                .customerCode(customerCode).receivedDate(today).dueDate(request.dueDate()).items(grnItems)
+                .subtotal(subtotal).discountAmount(discountAmount)
+                .cgstAmount(cgst).sgstAmount(sgst).igstAmount(igst).roundOff(roundOff)
                 .total(net).amountPaid(ZERO).paymentStatus("UNPAID").source(source)
                 .status("ACTIVE").createdAt(now).createdBy(user).build());
 
@@ -166,16 +206,24 @@ public class PurchaseService {
             String batchId;
             if (p.existing() != null) {
                 Batch existing = p.existing();
+                Update batchUpdate = new Update().inc("qtyAvailable", p.stockUnits())
+                        .set("mrp", new Decimal128(item.getMrp()))
+                        .set("purchaseRate", new Decimal128(item.getPurchaseRate()));
+                if (item.getOldMrp() != null) batchUpdate.set("oldMrp", new Decimal128(item.getOldMrp()));
+                if (item.getSaleRate() != null) batchUpdate.set("saleRate", new Decimal128(item.getSaleRate()));
+                if (item.getEffectiveUnitCost() != null)
+                    batchUpdate.set("effectiveUnitCost", new Decimal128(item.getEffectiveUnitCost()));
+                if (item.getGstPercent() != null) batchUpdate.set("gstPercent", new Decimal128(item.getGstPercent()));
                 mongo.updateFirst(query(where("id").is(existing.getId()).and("branchId").is(branchId)),
-                        new Update().inc("qtyAvailable", p.stockUnits())
-                                .set("mrp", new Decimal128(item.getMrp()))
-                                .set("purchaseRate", new Decimal128(item.getRate())), Batch.class);
+                        batchUpdate, Batch.class);
                 batchId = existing.getId();
             } else {
                 batchId = batches.save(Batch.builder().branchId(branchId)
                         .medicineId(p.medicine().getId()).batchNo(item.getBatchNo())
-                        .mfgDate(item.getMfgDate()).expiryDate(item.getExpiryDate()).purchaseRate(item.getRate())
-                        .mrp(item.getMrp()).qtyAvailable(p.stockUnits()).supplierId(supplier.getId()).status("ACTIVE").build()).getId();
+                        .mfgDate(item.getMfgDate()).expiryDate(item.getExpiryDate()).purchaseRate(item.getPurchaseRate())
+                        .mrp(item.getMrp()).oldMrp(item.getOldMrp()).saleRate(item.getSaleRate())
+                        .effectiveUnitCost(item.getEffectiveUnitCost()).gstPercent(item.getGstPercent())
+                        .qtyAvailable(p.stockUnits()).supplierId(supplier.getId()).status("ACTIVE").build()).getId();
             }
             mongo.insert(StockMovement.builder().branchId(branchId).batchId(batchId)
                     .medicineId(p.medicine().getId()).type("PURCHASE")

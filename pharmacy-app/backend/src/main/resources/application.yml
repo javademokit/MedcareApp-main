@@ -7,8 +7,8 @@ spring:
     import: optional:file:./application-local.properties
   servlet:
     multipart:
-      max-file-size: 10MB
-      max-request-size: 11MB
+      max-file-size: 15MB
+      max-request-size: 16MB
   data:
     mongodb:
       uri: mongodb://localhost:27017/pharmacy?replicaSet=rs0

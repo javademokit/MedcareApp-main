@@ -1,0 +1,250 @@
+package com.pharmacy.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.pharmacy.common.ApiException;
+import com.pharmacy.model.Grn;
+import com.pharmacy.model.Medicine;
+import com.pharmacy.model.Supplier;
+import com.pharmacy.model.SupplierItemMap;
+import com.pharmacy.repo.Repos.GrnRepository;
+import com.pharmacy.repo.Repos.MedicineRepository;
+import com.pharmacy.repo.Repos.SupplierItemMapRepository;
+import com.pharmacy.repo.Repos.SupplierRepository;
+import com.pharmacy.web.Dto.GrnRequest;
+import com.pharmacy.web.Dto.SupplierPdfFooter;
+import com.pharmacy.web.Dto.SupplierPdfImportRequest;
+import com.pharmacy.web.Dto.SupplierPdfInvoice;
+import com.pharmacy.web.Dto.SupplierPdfLine;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.mock.web.MockMultipartFile;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.mongodb.core.MongoTemplate;
+
+@ExtendWith(MockitoExtension.class)
+class SupplierPdfImportServiceTest {
+    private static final String SUPPLIER_ID = "supplier-1";
+    private static final String MEDICINE_ID = "medicine-1";
+    @Mock private AvenuesInvoiceOcrService ocr;
+    @Mock private SupplierRepository suppliers;
+    @Mock private MedicineRepository medicines;
+    @Mock private SupplierItemMapRepository itemMaps;
+    @Mock private GrnRepository grns;
+    @Mock private PurchaseService purchases;
+    @Mock private MongoTemplate mongo;
+    private SupplierPdfImportService service;
+
+    @BeforeEach
+    void setUp() {
+        service = new SupplierPdfImportService(ocr, suppliers, medicines, itemMaps, grns, purchases, mongo);
+        lenient().when(suppliers.findById(SUPPLIER_ID)).thenReturn(Optional.of(Supplier.builder()
+                .id(SUPPLIER_ID).name("Avenues Pharma Distributors").gstin("29BXBPR6933E1Z7").build()));
+        lenient().when(grns.existsBySupplierIdAndSupplierInvoiceNoIgnoreCase(SUPPLIER_ID, "INV-1"))
+                .thenReturn(false);
+        lenient().when(itemMaps.findBySupplierIdAndNormalizedSupplierItemName(eq(SUPPLIER_ID), any()))
+                .thenReturn(Optional.empty());
+        lenient().when(medicines.findAll()).thenReturn(List.of(Medicine.builder().id(MEDICINE_ID)
+                .brandName("PAN 40MG INJ").unitsPerPack(1).active(true).build()));
+    }
+
+    @Test
+    void importsFreeQuantityAndCalculatesEffectiveCostFromPaidAndFreePacks() {
+        when(purchases.createAvenuesGrn(any(GrnRequest.class), any(SupplierPdfFooter.class),
+                eq("15979"), eq("29BXBPR6933E1Z7")))
+                .thenReturn(Grn.builder().supplierInvoiceNo("INV-1").build());
+
+        service.importReviewed(new SupplierPdfImportRequest(SUPPLIER_ID, invoice(line(), footer(), true)));
+
+        ArgumentCaptor<GrnRequest> request = ArgumentCaptor.forClass(GrnRequest.class);
+        verify(purchases).createAvenuesGrn(request.capture(), eq(footer()), eq("15979"), eq("29BXBPR6933E1Z7"));
+        var importedLine = request.getValue().items().get(0);
+        assertEquals(2, importedLine.packs());
+        assertEquals(3, importedLine.freePacks());
+        assertEquals(new BigDecimal("20.000000"), importedLine.effectiveUnitCost());
+        assertEquals(new BigDecimal("54.24"), importedLine.mrp());
+        assertEquals("VIAL", importedLine.pack());
+        ArgumentCaptor<SupplierItemMap> mapping = ArgumentCaptor.forClass(SupplierItemMap.class);
+        verify(itemMaps).save(mapping.capture());
+        assertEquals(MEDICINE_ID, mapping.getValue().getMedicineId());
+        assertEquals("PAN40MGINJ", mapping.getValue().getNormalizedSupplierItemName());
+    }
+
+    @Test
+    void blocksDuplicateInvoiceBeforeStockIsCreated() {
+        when(grns.existsBySupplierIdAndSupplierInvoiceNoIgnoreCase(SUPPLIER_ID, "INV-1")).thenReturn(true);
+
+        ApiException error = assertThrows(ApiException.class, () -> service.importReviewed(
+                new SupplierPdfImportRequest(SUPPLIER_ID, invoice(line(), footer(), true))));
+
+        assertEquals("This supplier invoice number has already been imported.", error.getMessage());
+        verify(purchases, never()).createAvenuesGrn(any(), any(), any(), any());
+    }
+
+    @Test
+    void blocksDuplicateBySupplierGstinForSelectedSupplier() {
+        when(grns.existsBySupplierGstinAndSupplierInvoiceNoIgnoreCase("29BXBPR6933E1Z7", "INV-1"))
+                .thenReturn(true);
+
+        ApiException error = assertThrows(ApiException.class, () -> service.importReviewed(
+                new SupplierPdfImportRequest(SUPPLIER_ID, invoice(line(), footer(), true))));
+
+        assertEquals("This supplier invoice number has already been imported.", error.getMessage());
+        verify(purchases, never()).createAvenuesGrn(any(), any(), any(), any());
+    }
+
+    @Test
+    void blocksImportWhenFooterFreeQuantityDoesNotMatchLines() {
+        SupplierPdfFooter wrongFooter = new SupplierPdfFooter(bd("100.00"), bd("0"), bd("0"),
+                bd("0.17"), bd("100.17"), 2, 2);
+
+        ApiException error = assertThrows(ApiException.class, () -> service.importReviewed(
+                new SupplierPdfImportRequest(SUPPLIER_ID, invoice(line(), wrongFooter, true))));
+
+        assertEquals("Free quantity check failed: medicine FQty values must equal footer Total F.Qty.", error.getMessage());
+        verify(purchases, never()).createAvenuesGrn(any(), any(), any(), any());
+    }
+
+    @Test
+    void blocksImportWhenLineTotalsDoNotMatchInvoiceAmount() {
+        SupplierPdfFooter wrongFooter = new SupplierPdfFooter(bd("100.00"), bd("0"), bd("0"),
+                bd("0.17"), bd("100.18"), 2, 3);
+
+        ApiException error = assertThrows(ApiException.class, () -> service.importReviewed(
+                new SupplierPdfImportRequest(SUPPLIER_ID, invoice(line(), wrongFooter, true))));
+
+        assertEquals("Invoice amount check failed: sum of line totals plus rounding must equal invoice amount.", error.getMessage());
+        verify(purchases, never()).createAvenuesGrn(any(), any(), any(), any());
+    }
+
+    @Test
+    void blocksImportWhenPaidQuantityDoesNotMatchFooter() {
+        SupplierPdfFooter wrongFooter = new SupplierPdfFooter(bd("100.00"), bd("0"), bd("0"),
+                bd("0.17"), bd("100.17"), 3, 3);
+
+        ApiException error = assertThrows(ApiException.class, () -> service.importReviewed(
+                new SupplierPdfImportRequest(SUPPLIER_ID, invoice(line(), wrongFooter, true))));
+
+        assertEquals("Quantity check failed: medicine Qty values must equal footer Total Qty.", error.getMessage());
+        verify(purchases, never()).createAvenuesGrn(any(), any(), any(), any());
+    }
+
+    @Test
+    void blocksUnmatchedMedicineLine() {
+        SupplierPdfLine unmatched = new SupplierPdfLine(1, "R-1", "M-22", 2, 3, "PAN 40MG INJ",
+                bd("22"), "VIAL", "B-1", LocalDate.now().plusYears(2), bd("54.24"), "30049099",
+                bd("20"), bd("0"), bd("0"), bd("0"), bd("0"), bd("100"), null, null, null);
+
+        ApiException error = assertThrows(ApiException.class, () -> service.importReviewed(
+                new SupplierPdfImportRequest(SUPPLIER_ID, invoice(unmatched, footer(), true))));
+
+        assertEquals("Invoice line 1 must be matched to a medicine.", error.getMessage());
+        verify(purchases, never()).createAvenuesGrn(any(), any(), any(), any());
+    }
+
+    @Test
+    void previewPrefersRackAndManufacturerMappingOverNameFallback() {
+        SupplierPdfLine extractedLine = new SupplierPdfLine(1, "r-1", "m-22", 2, 3, "PAN 40MG INJ",
+                bd("22"), "VIAL", "B-1", LocalDate.now().plusYears(2), bd("54.24"), "30049099",
+                bd("20"), bd("0"), bd("0"), bd("0"), bd("0"), bd("100"), null, null, null);
+        when(ocr.extract(any())).thenReturn(invoice(extractedLine, footer(), false));
+        when(itemMaps.findBySupplierIdAndRackCodeAndMfrCode(SUPPLIER_ID, "R1", "M22"))
+                .thenReturn(Optional.of(SupplierItemMap.builder().medicineId(MEDICINE_ID).build()));
+
+        var preview = service.preview(SUPPLIER_ID,
+                new MockMultipartFile("file", "invoice.pdf", "application/pdf", new byte[] {1}));
+
+        assertEquals(MEDICINE_ID, preview.invoice().lines().get(0).medicineId());
+        verify(itemMaps, never()).findBySupplierIdAndNormalizedSupplierItemName(any(), any());
+    }
+
+    @Test
+    void previewFallsBackToSavedNormalizedSupplierItemName() {
+        SupplierPdfLine extractedLine = new SupplierPdfLine(1, "R-1", "M-22", 2, 3, "PAN 40MG INJ",
+                bd("22"), "VIAL", "B-1", LocalDate.now().plusYears(2), bd("54.24"), "30049099",
+                bd("20"), bd("0"), bd("0"), bd("0"), bd("0"), bd("100"), null, null, null);
+        when(ocr.extract(any())).thenReturn(invoice(extractedLine, footer(), false));
+        when(itemMaps.findBySupplierIdAndNormalizedSupplierItemName(SUPPLIER_ID, "PAN40MGINJ"))
+                .thenReturn(Optional.of(SupplierItemMap.builder().medicineId(MEDICINE_ID).build()));
+
+        var preview = service.preview(SUPPLIER_ID,
+                new MockMultipartFile("file", "invoice.pdf", "application/pdf", new byte[] {1}));
+
+        assertEquals(MEDICINE_ID, preview.invoice().lines().get(0).medicineId());
+        verify(itemMaps).findBySupplierIdAndRackCodeAndMfrCode(SUPPLIER_ID, "R1", "M22");
+    }
+
+    @Test
+    void previewUsesSupplierSelectedFromList() {
+        when(ocr.extract(any())).thenReturn(invoice(line(), footer(), false));
+
+        var preview = service.preview(SUPPLIER_ID,
+                new MockMultipartFile("file", "invoice.pdf", "application/pdf", new byte[] {1}));
+
+        assertEquals(SUPPLIER_ID, preview.supplierId());
+        assertEquals("Avenues Pharma Distributors", preview.supplierName());
+        assertEquals("INV-1", preview.invoice().invoiceNo());
+    }
+
+    @Test
+    void requiresSupplierSelectionForPdfPreview() {
+        ApiException error = assertThrows(ApiException.class, () -> service.preview(null,
+                new MockMultipartFile("file", "invoice.pdf", "application/pdf", new byte[] {1})));
+
+        assertEquals("Select a supplier from the supplier list before uploading the PDF.", error.getMessage());
+        verify(ocr, never()).extract(any());
+    }
+
+    @Test
+    void requiresSupplierSelectionForPdfImport() {
+        ApiException error = assertThrows(ApiException.class, () -> service.importReviewed(
+                new SupplierPdfImportRequest(null, invoice(line(), footer(), true))));
+
+        assertEquals("Select a supplier from the supplier list before importing the PDF.", error.getMessage());
+        verify(purchases, never()).createAvenuesGrn(any(), any(), any(), any());
+    }
+
+    @Test
+    void blocksImportUntilOcrReviewIsConfirmed() {
+        ApiException error = assertThrows(ApiException.class, () -> service.importReviewed(
+                new SupplierPdfImportRequest(SUPPLIER_ID, invoice(line(), footer(), false))));
+
+        assertEquals("Review the OCR values and confirm them before importing stock.", error.getMessage());
+        verify(purchases, never()).createAvenuesGrn(any(), any(), any(), any());
+    }
+
+    private static SupplierPdfInvoice invoice(SupplierPdfLine line, SupplierPdfFooter footer, boolean confirmed) {
+        return new SupplierPdfInvoice("INV-1", LocalDate.now(), LocalDate.now().plusDays(30), "15979", "29BXBPR6933E1Z7",
+                List.of(line), footer, List.of(), confirmed);
+    }
+
+    private static SupplierPdfLine line() {
+        return new SupplierPdfLine(1, "R-1", "M-22", 2, 3, "PAN 40MG INJ",
+                bd("22.00"), "VIAL", "B-1", LocalDate.now().plusYears(2), bd("54.24"), "30049099",
+                bd("20.00"), bd("0"), bd("0"), bd("0"), bd("0"), bd("100.00"),
+                MEDICINE_ID, java.util.Map.of(), List.of());
+    }
+
+    private static SupplierPdfFooter footer() {
+        return new SupplierPdfFooter(bd("100.00"), bd("0"), bd("0"), bd("0.17"),
+                bd("100.17"), 2, 3);
+    }
+
+    private static BigDecimal bd(String value) {
+        return new BigDecimal(value);
+    }
+}

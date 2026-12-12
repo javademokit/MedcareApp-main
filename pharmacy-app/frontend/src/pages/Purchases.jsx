@@ -6,8 +6,41 @@ import { date, money } from '../fmt';
 import { Empty, Field, Modal } from '../components/ui';
 
 const blankItem = { medicineId: '', batchNo: '', mfgDate: '', expiryDate: '', packs: 1, freePacks: 0, rate: '', mrp: '', discountPercent: 0 };
+const blankPdfLine = {
+  lineNumber: 1, rackCode: '', mfrCode: '', qty: '', freeQty: '0', supplierItemName: '',
+  oldMrp: '', pack: '', batchNo: '', expiryDate: '', mrp: '', hsnCode: '', saleRate: '',
+  schemePercent: '0', discountPercent: '0', gstPercent: '', gstAmount: '', lineTotal: '',
+  medicineId: '', fieldConfidence: {}, lowConfidenceFields: [],
+};
 const localDateString = (value) => `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`;
 const today = localDateString(new Date());
+const supplierPdfChecks = (invoice) => {
+  const lines = invoice?.lines || [];
+  const footer = invoice?.footer || {};
+  const amountValuesPresent = lines.length > 0
+    && lines.every((line) => line.lineTotal !== null && line.lineTotal !== undefined && line.lineTotal !== '')
+    && footer.rounding !== null && footer.rounding !== undefined && footer.rounding !== ''
+    && footer.invoiceAmount !== null && footer.invoiceAmount !== undefined && footer.invoiceAmount !== '';
+  const qtyValuesPresent = lines.length > 0
+    && lines.every((line) => line.qty !== null && line.qty !== undefined && line.qty !== '')
+    && footer.totalQty !== null && footer.totalQty !== undefined && footer.totalQty !== '';
+  const freeQtyValuesPresent = lines.length > 0
+    && lines.every((line) => line.freeQty !== null && line.freeQty !== undefined && line.freeQty !== '')
+    && footer.totalFreeQty !== null && footer.totalFreeQty !== undefined && footer.totalFreeQty !== '';
+  const lineTotal = lines.reduce((sum, line) => sum + Number(line.lineTotal || 0), 0);
+  const qty = lines.reduce((sum, line) => sum + Number(line.qty || 0), 0);
+  const freeQty = lines.reduce((sum, line) => sum + Number(line.freeQty || 0), 0);
+  const amountDifference = amountValuesPresent
+    ? Number((Number(footer.invoiceAmount) - lineTotal - Number(footer.rounding)).toFixed(2)) : null;
+  const qtyDifference = qtyValuesPresent ? Number(footer.totalQty) - qty : null;
+  const freeQtyDifference = freeQtyValuesPresent ? Number(footer.totalFreeQty) - freeQty : null;
+  return {
+    amountDifference, qtyDifference, freeQtyDifference,
+    amountMatches: amountDifference === 0,
+    qtyMatches: qtyDifference === 0,
+    freeQtyMatches: freeQtyDifference === 0,
+  };
+};
 
 function SupplierDetails({ supplier, className = '' }) {
   if (!supplier) return null;
@@ -57,8 +90,12 @@ export default function Purchases() {
   const [stockImportOpen, setStockImportOpen] = useState(false);
   const [stockFile, setStockFile] = useState(null);
   const [stockImportPreview, setStockImportPreview] = useState(null);
+  const [stockImportSupplierId, setStockImportSupplierId] = useState('');
+  const [stockImportMode, setStockImportMode] = useState('EXCEL');
   const [stockQuantityUnit, setStockQuantityUnit] = useState('BASE_UNIT');
-  const [stockHeader, setStockHeader] = useState({ supplierId: '', supplierInvoiceNo: '', invoiceDate: today });
+  const [pdfFile, setPdfFile] = useState(null);
+  const [pdfPreview, setPdfPreview] = useState(null);
+  const [pdfSupplierId, setPdfSupplierId] = useState('');
   const [open, setOpen] = useState(false);
   const [h, setH] = useState({ supplierId: '', supplierInvoiceNo: '', invoiceDate: today, dueDate: '' });
   const [items, setItems] = useState([{ ...blankItem }]);
@@ -69,7 +106,7 @@ export default function Purchases() {
   const [stockRequestResult, setStockRequestResult] = useState(null);
   const [stockRequestUpdateError, setStockRequestUpdateError] = useState('');
   const [stockRequestUpdateBusy, setStockRequestUpdateBusy] = useState(false);
-  const selectedStockSupplier = suppliers.find((supplier) => supplier.id === stockHeader.supplierId);
+  const selectedPdfSupplier = suppliers.find((supplier) => supplier.id === (pdfPreview?.supplierId || pdfSupplierId));
   const selectedReceiveSupplier = suppliers.find((supplier) => supplier.id === h.supplierId);
   const manualTotals = items.reduce((totals, item) => {
     const gross = Number(item.rate || 0) * Number(item.packs || 0);
@@ -292,15 +329,14 @@ export default function Purchases() {
     }
   };
 
-  const importStockExcel = async (event) => {
-    event.preventDefault();
+  const previewStockExcel = async (file, supplierId = stockImportSupplierId) => {
+    if (!file || !supplierId) return;
     setStockImportError('');
+    setStockImportPreview(null);
     setStockImporting(true);
     const formData = new FormData();
-    formData.append('supplierId', stockHeader.supplierId);
-    formData.append('supplierInvoiceNo', stockHeader.supplierInvoiceNo);
-    formData.append('invoiceDate', stockHeader.invoiceDate);
-    formData.append('file', stockFile);
+    formData.append('file', file);
+    formData.append('supplierId', supplierId);
     try {
       const { data } = await api.post('/purchases/import/preview', formData);
       setStockImportPreview(data);
@@ -312,18 +348,144 @@ export default function Purchases() {
     }
   };
 
+  const previewSupplierPdf = async (file, supplierId = pdfSupplierId) => {
+    if (!file || !supplierId) return;
+    setStockImportError('');
+    setPdfPreview(null);
+    setStockImporting(true);
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('supplierId', supplierId);
+    try {
+      const { data } = await api.post('/purchases/import/pdf/preview', formData);
+      setPdfPreview(data);
+    } catch (error) {
+      setStockImportError(errMsg(error));
+    } finally {
+      setStockImporting(false);
+    }
+  };
+
+  const updatePdfInvoice = (field, value) => {
+    setPdfPreview((current) => current && ({
+      ...current,
+      invoice: { ...current.invoice, [field]: value },
+    }));
+  };
+
+  const updatePdfFooter = (field, value) => {
+    setPdfPreview((current) => current && ({
+      ...current,
+      invoice: { ...current.invoice, footer: { ...current.invoice.footer, [field]: value } },
+    }));
+  };
+
+  const updatePdfLine = (index, field, value) => {
+    setPdfPreview((current) => current && ({
+      ...current,
+      invoice: {
+        ...current.invoice,
+        lines: current.invoice.lines.map((line, lineIndex) => (
+          lineIndex === index ? { ...line, [field]: value } : line
+        )),
+      },
+    }));
+  };
+
+  const addPdfLine = () => {
+    setPdfPreview((current) => current && ({
+      ...current,
+      invoice: {
+        ...current.invoice,
+        lines: [...current.invoice.lines, { ...blankPdfLine, lineNumber: current.invoice.lines.length + 1 }],
+      },
+    }));
+  };
+
+  const removePdfLine = (index) => {
+    setPdfPreview((current) => current && ({
+      ...current,
+      invoice: {
+        ...current.invoice,
+        lines: current.invoice.lines.filter((_, lineIndex) => lineIndex !== index),
+      },
+    }));
+  };
+
+  const importReviewedPdf = async () => {
+    if (!pdfPreview?.invoice) return;
+    setStockImportError('');
+    setStockImportResult(null);
+    setStockImporting(true);
+    try {
+      const { data } = await api.post('/purchases/import/pdf', {
+        supplierId: pdfSupplierId,
+        invoice: pdfPreview.invoice,
+      });
+      setStockImportOpen(false);
+      setPdfFile(null);
+      setPdfPreview(null);
+      setStockImportResult(data);
+      try {
+        const [purchasesResponse, medicinesResponse] = await Promise.all([
+          api.get('/purchases', { params: filters }),
+          api.get('/medicines', { params: { limit: 500 } }),
+        ]);
+        setList(purchasesResponse.data.purchases || []);
+        setPurchasePage(purchasesResponse.data);
+        setMeds(medicinesResponse.data);
+      } catch (error) {
+        setStockImportError(`Stock was received, but the page could not refresh: ${errMsg(error)}`);
+      }
+    } catch (error) {
+      setStockImportError(errMsg(error));
+    } finally {
+      setStockImporting(false);
+    }
+  };
+
   const canCommitStockImport = Boolean(stockImportPreview && stockFile
-    && stockHeader.supplierId && stockHeader.supplierInvoiceNo.trim() && stockHeader.invoiceDate)
+    && stockImportPreview.supplierId === stockImportSupplierId)
+    && !stockImportPreview.duplicateInvoice
     && (canAddMedicine || stockImportPreview.unmatchedMedicines.length === 0);
+  const pdfInvoice = pdfPreview?.invoice;
+  const pdfFooter = pdfInvoice?.footer || {};
+  const pdfChecks = supplierPdfChecks(pdfInvoice);
+  const pdfFooterReady = ['goodsValue', 'discountValue', 'gstValue', 'rounding', 'invoiceAmount', 'totalQty', 'totalFreeQty']
+    .every((field) => pdfFooter[field] !== null && pdfFooter[field] !== undefined && pdfFooter[field] !== '');
+  const pdfLinesReady = Boolean(pdfInvoice?.lines?.length) && pdfInvoice.lines.every((line) => (
+    line.medicineId && line.supplierItemName && line.batchNo && line.expiryDate && line.pack && line.hsnCode
+    && ['qty', 'freeQty', 'oldMrp', 'mrp', 'saleRate', 'schemePercent', 'discountPercent',
+      'gstPercent', 'gstAmount', 'lineTotal'].every((field) => (
+      line[field] !== null && line[field] !== undefined && line[field] !== ''
+    ))
+  ));
+  const canImportReviewedPdf = Boolean(pdfInvoice && pdfSupplierId && pdfPreview?.supplierId === pdfSupplierId && pdfInvoice.invoiceNo
+    && pdfInvoice.invoiceDate && pdfInvoice.dueDate && pdfInvoice.customerCode && pdfInvoice.supplierGstin
+    && pdfInvoice.reviewConfirmed && pdfFooterReady && pdfLinesReady)
+    && !pdfPreview.duplicateInvoice
+    && pdfChecks.amountMatches && pdfChecks.qtyMatches && pdfChecks.freeQtyMatches;
+
+  const updatePdfLineField = (index, line, field, type = 'text') => (
+    <input
+      type={type}
+      step={type === 'number' ? 'any' : undefined}
+      value={line[field] ?? ''}
+      aria-label={`Line ${line.lineNumber || index + 1} ${field}`}
+      className={line.lowConfidenceFields?.includes(field) ? 'pdf-ocr-low-confidence' : ''}
+      title={line.lowConfidenceFields?.includes(field)
+        ? `Low OCR confidence (${Math.round(line.fieldConfidence?.[field] || 0)}%). Verify against the invoice.`
+        : undefined}
+      onChange={(event) => updatePdfLine(index, field, event.target.value)}
+    />
+  );
 
   const commitStockImport = async () => {
     setStockImportError('');
     setStockImportResult(null);
     setStockImporting(true);
     const formData = new FormData();
-    formData.append('supplierId', stockHeader.supplierId);
-    formData.append('supplierInvoiceNo', stockHeader.supplierInvoiceNo);
-    formData.append('invoiceDate', stockHeader.invoiceDate);
+    formData.append('supplierId', stockImportSupplierId);
     formData.append('quantityUnit', stockQuantityUnit);
     formData.append('file', stockFile);
     try {
@@ -335,7 +497,6 @@ export default function Purchases() {
         importedNewMedicines: stockImportPreview?.unmatchedMedicines.map((item) => item.name) || [],
       });
       setStockImportPreview(null);
-      setStockHeader((current) => ({ ...current, supplierInvoiceNo: '', invoiceDate: today }));
       try {
         const [purchasesResponse, medicinesResponse] = await Promise.all([
           api.get('/purchases', { params: filters }),
@@ -393,9 +554,14 @@ export default function Purchases() {
                 setStockImportResult(null);
                 setStockFile(null);
                 setStockImportPreview(null);
+                setStockImportSupplierId('');
+                setStockImportMode('EXCEL');
+                setPdfFile(null);
+                setPdfPreview(null);
+                setPdfSupplierId('');
                 setStockImportOpen(true);
               }}>
-                Import stock Excel
+                Import stock
               </button>
             </>
           )}
@@ -442,7 +608,7 @@ export default function Purchases() {
           )}
         </div>
       )}
-      <div className="import-help">Import stock Excel creates the supplier invoice and batches. Unmatched medicines are added to the catalogue automatically during import.</div>
+      <div className="import-help">Import stock from an Excel workbook or a scanned Avenues Pharma invoice PDF. PDF stock is not posted until every line is matched and the OCR values are reviewed.</div>
       {supplierError && <div className="alert err" role="alert">{supplierError} <button className="link" onClick={() => navigate('/suppliers')}>Open suppliers</button></div>}
       {stockImportError && !stockImportOpen && <div className="alert err" role="alert">{stockImportError}</div>}
       {stockImportResult && (
@@ -528,7 +694,7 @@ export default function Purchases() {
               </table>
             </div>
             <div className="scroll">
-              <h3>Vendor-wise purchases</h3>
+              <h3>Supplier Purchase Transaction</h3>
               <table className="tbl"><thead><tr><th>Supplier</th><th>GSTIN</th><th className="num">Invoices</th><th className="num">Purchased</th><th className="num">Paid</th><th className="num">Due</th></tr></thead>
                 <tbody>{purchaseReports.vendors.map((row) => <tr key={row.supplierId}><td>{row.supplierName}</td><td>{row.gstin || '—'}</td><td className="num">{row.invoices}</td><td className="num">{money(row.purchased)}</td><td className="num">{money(row.paid)}</td><td className="num">{money(row.outstanding)}</td></tr>)}</tbody>
               </table>
@@ -580,12 +746,13 @@ export default function Purchases() {
           <div className="purchase-detail-summary">
             <p><b>{detail.purchase.supplierName}</b> · Invoice date {date(detail.purchase.invoiceDate)} · Received {date(detail.purchase.receivedDate)}</p>
             <p>Supplier GSTIN {detail.purchase.supplierGstin || '—'} · Licence {detail.purchase.supplierDrugLicenceNo || '—'}</p>
+            <p>Customer code {detail.purchase.customerCode || '—'} · Due date {date(detail.purchase.dueDate)}</p>
             <p>Subtotal {money(detail.purchase.subtotal)} · Discount {money(detail.purchase.discountAmount)} · CGST {money(detail.purchase.cgstAmount)} · SGST {money(detail.purchase.sgstAmount)} · IGST {money(detail.purchase.igstAmount)} · Total <b>{money(detail.purchase.total)}</b></p>
             <p>Paid {money(detail.purchase.amountPaid)} · Outstanding {money(Number(detail.purchase.total || 0) - Number(detail.purchase.amountPaid || 0))} · {detail.purchase.paymentStatus}</p>
           </div>
           <div className="scroll">
-            <table className="tbl"><thead><tr><th>Medicine</th><th>Batch</th><th>Expiry</th><th className="num">Qty</th><th className="num">Free</th><th className="num">Rate</th><th className="num">GST</th><th className="num">Line total</th></tr></thead>
-              <tbody>{detail.purchase.items?.map((item, index) => <tr key={`${item.batchNo}-${index}`}><td>{item.medicineName}</td><td>{item.batchNo}</td><td>{date(item.expiryDate)}</td><td className="num">{item.qty ?? item.packs}</td><td className="num">{item.freeQty ?? item.freePacks}</td><td className="num">{money(item.purchaseRate ?? item.rate)}</td><td className="num">{item.gstPercent}%</td><td className="num">{money(item.lineTotal || 0)}</td></tr>)}</tbody>
+            <table className="tbl"><thead><tr><th>Medicine</th><th>Pack</th><th>Batch</th><th>Expiry</th><th className="num">Invoice Qty + free</th><th className="num">Stock units</th><th className="num">S.Rate</th><th className="num">Effective cost / pack</th><th className="num">Old MRP</th><th className="num">New MRP</th><th className="num">GST</th><th className="num">Line total</th></tr></thead>
+              <tbody>{detail.purchase.items?.map((item, index) => <tr key={`${item.batchNo}-${index}`}><td>{item.medicineName}</td><td>{item.pack || '—'}</td><td>{item.batchNo}</td><td>{date(item.expiryDate)}</td><td className="num">{item.packs || item.qty} + {item.freePacks || item.freeQty} free</td><td className="num">{Number(item.qty || 0) + Number(item.freeQty || 0)}</td><td className="num">{money(item.saleRate ?? item.rate)}</td><td className="num">{item.effectiveUnitCost != null ? money(item.effectiveUnitCost) : '—'}</td><td className="num">{item.oldMrp != null ? money(item.oldMrp) : '—'}</td><td className="num">{money(item.mrp)}</td><td className="num">{item.gstPercent}%</td><td className="num">{money(item.lineTotal || 0)}</td></tr>)}</tbody>
             </table>
           </div>
           <h3>Payments</h3>
@@ -620,64 +787,240 @@ export default function Purchases() {
       {stockImportOpen && (
         <Modal title="Import supplier stock invoice" wide onClose={() => { if (!stockImporting) setStockImportOpen(false); }}>
           {stockImportError && <div className="alert err" role="alert">{stockImportError}</div>}
-          <form onSubmit={importStockExcel} className="stack">
-            <div className="form purchase-invoice-fields">
-              <Field label="Supplier" full><select required value={stockHeader.supplierId} onChange={(e) => { setStockImportPreview(null); setStockHeader({ ...stockHeader, supplierId: e.target.value }); }}><option value="">Select supplier</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}{s.gstin ? ` · ${s.gstin}` : ''}</option>)}</select></Field>
-              <SupplierDetails supplier={selectedStockSupplier} className="full" />
-              <Field label="Supplier invoice no."><input required value={stockHeader.supplierInvoiceNo} onChange={(e) => { setStockImportPreview(null); setStockHeader({ ...stockHeader, supplierInvoiceNo: e.target.value }); }} /></Field>
-              <Field label="Invoice date"><input type="date" required value={stockHeader.invoiceDate} onChange={(e) => { setStockImportPreview(null); setStockHeader({ ...stockHeader, invoiceDate: e.target.value }); }} /></Field>
-            </div>
-            <Field label="Stock Excel workbook" full>
-              <input type="file" accept=".xlsx" required onChange={(e) => { setStockFile(e.target.files?.[0] || null); setStockImportPreview(null); }} />
-            </Field>
-            <p className="import-help">Preview the workbook first. Supplier and invoice values must match the selections above. No stock or medicines are saved until you confirm the import.</p>
-            {stockImportPreview && (
-              <div className="import-resolution-panel">
-                <div className="alert ok">
-                  Previewed {stockImportPreview.totalRows} stock rows. {stockImportPreview.unmatchedMedicines.length
-                    ? `${stockImportPreview.unmatchedMedicines.length} new medicine records will be created automatically.`
-                    : 'All medicines match the catalogue.'}
+          <div className="tabs" role="tablist" aria-label="Stock import format">
+            <button type="button" role="tab" aria-selected={stockImportMode === 'EXCEL'}
+              className={stockImportMode === 'EXCEL' ? 'on' : ''} onClick={() => setStockImportMode('EXCEL')}>
+              Stock Import Excel
+            </button>
+            <button type="button" role="tab" aria-selected={stockImportMode === 'PDF'}
+              className={stockImportMode === 'PDF' ? 'on' : ''} onClick={() => setStockImportMode('PDF')}>
+              Stock Import PDF
+            </button>
+          </div>
+          {stockImportMode === 'EXCEL' && (
+            <form onSubmit={(event) => event.preventDefault()} className="stack">
+              <Field label="Select supplier" full>
+                <select required value={stockImportSupplierId} onChange={(event) => {
+                  const supplierId = event.target.value;
+                  setStockImportSupplierId(supplierId);
+                  setStockImportPreview(null);
+                  if (supplierId && stockFile) previewStockExcel(stockFile, supplierId);
+                }}>
+                  <option value="">Select a supplier</option>
+                  {suppliers.map((supplier) => (
+                    <option key={supplier.id} value={supplier.id}>
+                      {supplier.name}{supplier.gstin ? ` · ${supplier.gstin}` : ''}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Stock Excel workbook" full>
+                <input type="file" accept=".xlsx" required disabled={stockImporting || !stockImportSupplierId} onChange={(event) => {
+                  const file = event.target.files?.[0] || null;
+                  setStockFile(file);
+                  setStockImportPreview(null);
+                  setStockImportError('');
+                  if (file && stockImportSupplierId) previewStockExcel(file, stockImportSupplierId);
+                }} />
+              </Field>
+              <p className="import-help">Select the supplier from your supplier list. Invoice number and date are read from the workbook. No stock is saved until you confirm the preview.</p>
+              {stockImportPreview && (
+                <div className="import-resolution-panel">
+                  {stockImportPreview.duplicateInvoice && (
+                    <div className="alert err">Invoice {stockImportPreview.supplierInvoiceNo} from {stockImportPreview.supplierName} has already been imported. This invoice cannot add stock twice.</div>
+                  )}
+                  <SupplierDetails supplier={suppliers.find((supplier) => supplier.id === stockImportPreview.supplierId)} />
+                  <div className="purchase-detail-summary">
+                    <p>Supplier invoice no. <b>{stockImportPreview.supplierInvoiceNo}</b> · Invoice date <b>{date(stockImportPreview.invoiceDate)}</b></p>
+                  </div>
+                  <div className="alert ok">
+                    Previewed {stockImportPreview.totalRows} stock rows. {stockImportPreview.unmatchedMedicines.length
+                      ? `${stockImportPreview.unmatchedMedicines.length} new medicine records will be created automatically.`
+                      : 'All medicines match the catalogue.'}
+                  </div>
+                  {stockImportPreview.unmatchedMedicines.length > 0 && (
+                    <>
+                      <div className="alert warn">New records default to Available (OTC, without prescription restrictions) so the import can continue. Review and set each medicine's correct schedule on Medicines before dispensing; prescription rules apply after its schedule is updated.</div>
+                      <ul className="import-new-medicine-list">
+                        {stockImportPreview.unmatchedMedicines.map((item) => (
+                          <li key={item.name}>
+                            {item.name}
+                            <small>
+                              {item.suggestedGenericName ? ` · Salt: ${item.suggestedGenericName}` : ''}
+                              {item.suggestedUnitsPerPack ? ` · ${item.suggestedUnitsPerPack} units/pack` : ' · 1 unit/pack'}
+                              {item.suggestedGstPercent != null ? ` · ${Number(item.suggestedGstPercent)}% GST` : ' · 0% GST'}
+                            </small>
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
+                  <Field label="Quantity and rate unit">
+                    <select value={stockQuantityUnit} onChange={(e) => setStockQuantityUnit(e.target.value)}>
+                      <option value="BASE_UNIT">Stock base units</option>
+                      <option value="PACK">Packs / strips</option>
+                    </select>
+                  </Field>
+                  <p className="import-help">The workbook suggests {stockImportPreview.quantityUnit === 'PACK' ? 'packs/strips' : 'stock base units'} from its Instructions sheet. Confirm the unit used for Qty and PTR.</p>
+                  {!canAddMedicine && stockImportPreview.unmatchedMedicines.length > 0 && (
+                    <div className="alert warn">Only Admin or Manager can import this workbook because new medicine records need to be created.</div>
+                  )}
                 </div>
-                {stockImportPreview.unmatchedMedicines.length > 0 && (
-                  <>
-                    <div className="alert warn">New records default to Available (OTC, without prescription restrictions) so the import can continue. Review and set each medicine's correct schedule on Medicines before dispensing; prescription rules apply after its schedule is updated.</div>
-                    <ul className="import-new-medicine-list">
-                      {stockImportPreview.unmatchedMedicines.map((item) => (
-                        <li key={item.name}>
-                          {item.name}
-                          <small>
-                            {item.suggestedGenericName ? ` · Salt: ${item.suggestedGenericName}` : ''}
-                            {item.suggestedUnitsPerPack ? ` · ${item.suggestedUnitsPerPack} units/pack` : ' · 1 unit/pack'}
-                            {item.suggestedGstPercent != null ? ` · ${Number(item.suggestedGstPercent)}% GST` : ' · 0% GST'}
-                          </small>
-                        </li>
-                      ))}
-                    </ul>
-                  </>
-                )}
-                <Field label="Quantity and rate unit">
-                  <select value={stockQuantityUnit} onChange={(e) => setStockQuantityUnit(e.target.value)}>
-                    <option value="BASE_UNIT">Stock base units</option>
-                    <option value="PACK">Packs / strips</option>
-                  </select>
-                </Field>
-                <p className="import-help">The workbook suggests {stockImportPreview.quantityUnit === 'PACK' ? 'packs/strips' : 'stock base units'} from its Instructions sheet. Confirm the unit used for Qty and PTR.</p>
-                {!canAddMedicine && stockImportPreview.unmatchedMedicines.length > 0 && (
-                  <div className="alert warn">Only Admin or Manager can import this workbook because new medicine records need to be created.</div>
-                )}
+              )}
+              <div className="row">
+                <span className="grow" />
+                {stockImportPreview && <button type="button" className="btn" onClick={commitStockImport}
+                  disabled={stockImporting || !canCommitStockImport}>
+                  {stockImporting ? 'Importing stock...' : 'Confirm and import stock'}
+                </button>}
+                {stockImporting && !stockImportPreview && <span className="muted">Reading workbook metadata and previewing rows...</span>}
               </div>
-            )}
-            <div className="row">
-              <span className="grow" />
-              {stockImportPreview && <button type="button" className="btn" onClick={commitStockImport}
-                disabled={stockImporting || !canCommitStockImport}>
-                {stockImporting ? 'Importing stock...' : 'Confirm and import stock'}
-              </button>}
-              <button className="btn ghost" disabled={stockImporting || !stockFile}>
-                {stockImporting ? 'Checking workbook...' : 'Preview stock workbook'}
-              </button>
-            </div>
-          </form>
+            </form>
+          )}
+          {stockImportMode === 'PDF' && (
+            <form onSubmit={(event) => event.preventDefault()} className="stack">
+              <Field label="Select supplier" full>
+                <select required value={pdfSupplierId} onChange={(event) => {
+                  const supplierId = event.target.value;
+                  setPdfSupplierId(supplierId);
+                  setPdfPreview(null);
+                  if (supplierId && pdfFile) previewSupplierPdf(pdfFile, supplierId);
+                }}>
+                  <option value="">Select a supplier</option>
+                  {suppliers.map((supplier) => (
+                    <option key={supplier.id} value={supplier.id}>
+                      {supplier.name}{supplier.gstin ? ` · ${supplier.gstin}` : ''}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Scanned Avenues Pharma invoice PDF" full>
+                <input type="file" accept=".pdf,application/pdf" required disabled={stockImporting || !pdfSupplierId} onChange={(event) => {
+                  const file = event.target.files?.[0] || null;
+                  setPdfFile(file);
+                  setPdfPreview(null);
+                  setStockImportError('');
+                  if (file && pdfSupplierId) previewSupplierPdf(file, pdfSupplierId);
+                }} />
+              </Field>
+              <p className="import-help">Select the supplier from your supplier list. Invoice number and date are read from the PDF when selected. Local OCR creates a review preview only; it does not save stock or supplier payments.</p>
+              <div className="row">
+                <span className="grow" />
+                {stockImporting && !pdfPreview && <span className="muted">Reading invoice...</span>}
+              </div>
+              {pdfPreview && pdfInvoice && (
+                <div className="import-resolution-panel">
+                  {pdfInvoice.ocrWarnings?.map((warning) => <div className="alert warn" key={warning}>{warning}</div>)}
+                  {pdfPreview.duplicateInvoice && (
+                    <div className="alert err">Invoice {pdfInvoice.invoiceNo} from {pdfPreview.supplierName} has already been imported. This invoice cannot add stock twice.</div>
+                  )}
+                  <SupplierDetails supplier={selectedPdfSupplier} />
+                  <div className="form purchase-invoice-fields">
+                    <Field label="Supplier shown on invoice"><input readOnly value={pdfInvoice.supplierName || selectedPdfSupplier?.name || ''} /></Field>
+                    <Field label="Invoice number"><input required value={pdfInvoice.invoiceNo || ''}
+                      onChange={(event) => updatePdfInvoice('invoiceNo', event.target.value)} /></Field>
+                    <Field label="Invoice date"><input required type="date" value={pdfInvoice.invoiceDate || ''}
+                      onChange={(event) => updatePdfInvoice('invoiceDate', event.target.value)} /></Field>
+                    <Field label="Due date"><input required type="date" value={pdfInvoice.dueDate || ''}
+                      onChange={(event) => updatePdfInvoice('dueDate', event.target.value)} /></Field>
+                    <Field label="Customer code"><input required value={pdfInvoice.customerCode || ''}
+                      onChange={(event) => updatePdfInvoice('customerCode', event.target.value)} /></Field>
+                    <Field label="Supplier GSTIN"><input required value={pdfInvoice.supplierGstin || ''}
+                      onChange={(event) => updatePdfInvoice('supplierGstin', event.target.value)} /></Field>
+                  </div>
+                  <div className="form pdf-footer-fields">
+                    {[
+                      ['goodsValue', 'Goods value'], ['discountValue', 'Discount value'], ['gstValue', 'GST value'],
+                      ['rounding', 'Rounding'], ['invoiceAmount', 'Invoice amount'],
+                      ['totalQty', 'Footer total Qty'], ['totalFreeQty', 'Footer total F.Qty'],
+                    ].map(([field, label]) => (
+                      <Field key={field} label={label}>
+                        <input type="number" step="any" value={pdfFooter[field] ?? ''}
+                          onChange={(event) => updatePdfFooter(field, event.target.value)} />
+                      </Field>
+                    ))}
+                  </div>
+                  <div className="pdf-import-checks" aria-live="polite">
+                    <div className={`alert ${pdfChecks.amountMatches ? 'ok' : 'warn'}`}>
+                      {pdfChecks.amountMatches ? 'Line totals + rounding match the invoice amount.'
+                        : `Amount check: ${pdfChecks.amountDifference === null ? 'enter all line totals and footer values.' : `difference ${pdfChecks.amountDifference.toFixed(2)}.`}`}
+                    </div>
+                    <div className={`alert ${pdfChecks.qtyMatches ? 'ok' : 'warn'}`}>
+                      {pdfChecks.qtyMatches ? 'Line Qty matches footer Total Qty.'
+                        : `Qty check: ${pdfChecks.qtyDifference === null ? 'enter line quantities and footer Total Qty.' : `difference ${pdfChecks.qtyDifference}.`}`}
+                    </div>
+                    <div className={`alert ${pdfChecks.freeQtyMatches ? 'ok' : 'warn'}`}>
+                      {pdfChecks.freeQtyMatches ? 'Line FQty matches footer Total F.Qty.'
+                        : `Free Qty check: ${pdfChecks.freeQtyDifference === null ? 'enter line FQty and footer Total F.Qty.' : `difference ${pdfChecks.freeQtyDifference}.`}`}
+                    </div>
+                  </div>
+                  {pdfInvoice.lines.some((line) => line.lowConfidenceFields?.length > 0) && (
+                    <div className="alert warn">Highlighted cells have low OCR confidence. Check them against the paper invoice. Unmatched lines must be mapped before import.</div>
+                  )}
+                  <div className="pdf-import-table-scroll">
+                    <table className="tbl pdf-import-table">
+                      <thead><tr>
+                        <th>Line</th><th>Supplier item</th><th>Catalogue medicine</th><th>Rack</th><th>MFR</th>
+                        <th>Qty</th><th>FQty</th><th>Old MRP</th><th>Pack</th><th>Batch</th><th>Expiry</th>
+                        <th>New MRP</th><th>HSN</th><th>S.Rate</th><th>Scheme %</th><th>Disc %</th>
+                        <th>GST %</th><th>GST Amt</th><th>Line total</th><th />
+                      </tr></thead>
+                      <tbody>
+                        {pdfInvoice.lines.map((line, index) => (
+                          <tr key={`${line.lineNumber || index}-${index}`}>
+                            <td>{line.lineNumber || index + 1}</td>
+                            <td>{updatePdfLineField(index, line, 'supplierItemName')}</td>
+                            <td>
+                              <select aria-label={`Line ${line.lineNumber || index + 1} catalogue medicine`}
+                                value={line.medicineId || ''} onChange={(event) => updatePdfLine(index, 'medicineId', event.target.value)}>
+                                <option value="">Select medicine</option>
+                                {meds.map((medicine) => <option key={medicine.id} value={medicine.id}>{medicine.brandName}</option>)}
+                              </select>
+                            </td>
+                            <td>{updatePdfLineField(index, line, 'rackCode')}</td>
+                            <td>{updatePdfLineField(index, line, 'mfrCode')}</td>
+                            <td>{updatePdfLineField(index, line, 'qty', 'number')}</td>
+                            <td>{updatePdfLineField(index, line, 'freeQty', 'number')}</td>
+                            <td>{updatePdfLineField(index, line, 'oldMrp', 'number')}</td>
+                            <td>{updatePdfLineField(index, line, 'pack')}</td>
+                            <td>{updatePdfLineField(index, line, 'batchNo')}</td>
+                            <td>{updatePdfLineField(index, line, 'expiryDate', 'date')}</td>
+                            <td>{updatePdfLineField(index, line, 'mrp', 'number')}</td>
+                            <td>{updatePdfLineField(index, line, 'hsnCode')}</td>
+                            <td>{updatePdfLineField(index, line, 'saleRate', 'number')}</td>
+                            <td>{updatePdfLineField(index, line, 'schemePercent', 'number')}</td>
+                            <td>{updatePdfLineField(index, line, 'discountPercent', 'number')}</td>
+                            <td>{updatePdfLineField(index, line, 'gstPercent', 'number')}</td>
+                            <td>{updatePdfLineField(index, line, 'gstAmount', 'number')}</td>
+                            <td>{updatePdfLineField(index, line, 'lineTotal', 'number')}</td>
+                            <td><button type="button" className="link danger" aria-label={`Remove invoice line ${index + 1}`}
+                              onClick={() => removePdfLine(index)}>Remove</button></td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="row">
+                    <button type="button" className="btn ghost" onClick={addPdfLine}>Add missing medicine line</button>
+                    <span className="grow" />
+                    <label className="pdf-review-confirm">
+                      <input type="checkbox" checked={Boolean(pdfInvoice.reviewConfirmed)}
+                        onChange={(event) => updatePdfInvoice('reviewConfirmed', event.target.checked)} />
+                      I reviewed the invoice and confirmed the OCR values
+                    </label>
+                  </div>
+                  <p className="import-help">Stock received is Qty + FQty (converted to the medicine's base units); the batch uses the new MRP. “Outs” supplier balance is ignored. Invoice amount and due date are recorded on the supplier purchase.</p>
+                  <div className="row">
+                    <span className="grow" />
+                    <button type="button" className="btn" disabled={stockImporting || !canImportReviewedPdf}
+                      onClick={importReviewedPdf}>
+                      {stockImporting ? 'Importing stock...' : 'Confirm review and import stock'}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </form>
+          )}
         </Modal>
       )}
 

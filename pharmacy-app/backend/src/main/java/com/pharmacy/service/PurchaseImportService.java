@@ -23,6 +23,7 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -99,9 +100,9 @@ public class PurchaseImportService {
             Sheet instructions = workbook.createSheet("Instructions");
             String[] notes = {
                     "Delete the sample row before importing. In this version, one workbook is used for one invoice.",
-                    "Enter the supplier, invoice number, and invoice date in the import dialog; they apply to every row.",
-                    "Supplier GSTIN: required when supplied; matches an existing supplier. Supplier Name: fallback match; required if GSTIN is blank.",
-                    "Invoice No: required text. Invoice Date: required DD/MM/YYYY or Excel date; future dates are rejected.",
+                    "Supplier GSTIN or Supplier Name, Invoice No, and Invoice Date are read from this workbook automatically. Keep these values the same on every populated row.",
+                    "Supplier GSTIN is matched first; Supplier Name is used when GSTIN is blank. The supplier must already exist.",
+                    "Invoice No is required text. Invoice Date must be a valid DD/MM/YYYY or Excel date.",
                     "Medicine Name: required. Salt / Generic Name: optional active ingredient, not the brand; saved for newly created medicines only. Medicine Code / Barcode: optional, preferred match key.",
                     "Batch No: required. Expiry (MM/YYYY): required; expiry is stored as the last day of the month.",
                     "Qty: required positive whole number. Free Qty: optional whole number, defaults to 0. Both use the medicine's stock base unit.",
@@ -133,16 +134,26 @@ public class PurchaseImportService {
     public Grn importStock(String supplierId, String invoiceNo, LocalDate invoiceDate, MultipartFile file,
                            String quantityUnit, List<StockImportMedicineResolution> resolutions,
                            boolean autoCreateMissingMedicines) {
-        if (supplierId == null || supplierId.isBlank()) throw ApiException.bad("Select a supplier.");
-        if (invoiceNo == null || invoiceNo.isBlank()) throw ApiException.bad("Enter the supplier invoice number.");
-        if (invoiceDate == null) throw ApiException.bad("Enter the supplier invoice date.");
+        ResolvedInvoice resolved = resolveInvoice(supplierId, invoiceNo, invoiceDate, readInvoiceMetadata(file));
+        return importResolvedStock(resolved, file, quantityUnit, resolutions, autoCreateMissingMedicines);
+    }
+
+    public Grn importStock(MultipartFile file, String quantityUnit,
+                           List<StockImportMedicineResolution> resolutions,
+                           boolean autoCreateMissingMedicines) {
+        ResolvedInvoice resolved = resolveInvoice(null, null, null, readInvoiceMetadata(file));
+        return importResolvedStock(resolved, file, quantityUnit, resolutions, autoCreateMissingMedicines);
+    }
+
+    private Grn importResolvedStock(ResolvedInvoice resolved, MultipartFile file, String quantityUnit,
+                                    List<StockImportMedicineResolution> resolutions,
+                                    boolean autoCreateMissingMedicines) {
         if (!"BASE_UNIT".equals(quantityUnit) && !"PACK".equals(quantityUnit))
             throw ApiException.bad("Quantity unit must be BASE_UNIT or PACK.");
-        Supplier supplier = suppliers.findById(supplierId)
-                .orElseThrow(() -> ApiException.notFound("Supplier not found"));
-        String normalizedInvoiceNo = invoiceNo.trim();
-        if (grns.existsBySupplierIdAndSupplierInvoiceNo(supplier.getId(), normalizedInvoiceNo))
-            throw ApiException.conflict("This supplier invoice number is already entered");
+        Supplier supplier = resolved.supplier();
+        String normalizedInvoiceNo = resolved.invoiceNo();
+        if (duplicateInvoice(supplier.getId(), normalizedInvoiceNo))
+            throw ApiException.conflict("This supplier invoice number has already been imported.");
 
         List<Medicine> catalog = new ArrayList<>(medicines.findAll());
         List<UnmatchedStockMedicine> unmatched = inspectStockWorkbook(file, catalog).unmatchedMedicines();
@@ -150,23 +161,27 @@ public class PurchaseImportService {
                 unmatched, catalog, resolutions, autoCreateMissingMedicines);
         catalog = new ArrayList<>(medicines.findAll());
         List<GrnItemReq> items = parseStockWorkbook(file, catalog, quantityUnit, mappings);
-        validateInvoiceMetadata(file, supplier, normalizedInvoiceNo, invoiceDate);
-        return purchases.createGrn(new GrnRequest(supplier.getId(), normalizedInvoiceNo, invoiceDate, items),
+        return purchases.createGrn(new GrnRequest(supplier.getId(), normalizedInvoiceNo, resolved.invoiceDate(), items),
                 "EXCEL_IMPORT");
     }
 
     public StockImportPreview previewStock(String supplierId, String invoiceNo, LocalDate invoiceDate,
                                             MultipartFile file) {
-        if (supplierId == null || supplierId.isBlank()) throw ApiException.bad("Select a supplier.");
-        if (invoiceNo == null || invoiceNo.isBlank()) throw ApiException.bad("Enter the supplier invoice number.");
-        if (invoiceDate == null) throw ApiException.bad("Enter the supplier invoice date.");
-        Supplier supplier = suppliers.findById(supplierId)
-                .orElseThrow(() -> ApiException.notFound("Supplier not found"));
-        String normalizedInvoiceNo = invoiceNo.trim();
-        if (grns.existsBySupplierIdAndSupplierInvoiceNo(supplier.getId(), normalizedInvoiceNo))
-            throw ApiException.conflict("This supplier invoice number is already entered");
-        validateInvoiceMetadata(file, supplier, normalizedInvoiceNo, invoiceDate);
-        return inspectStockWorkbook(file, medicines.findAll());
+        ResolvedInvoice resolved = resolveInvoice(supplierId, invoiceNo, invoiceDate, readInvoiceMetadata(file));
+        return previewStock(resolved, file);
+    }
+
+    public StockImportPreview previewStock(MultipartFile file) {
+        ResolvedInvoice resolved = resolveInvoice(null, null, null, readInvoiceMetadata(file));
+        return previewStock(resolved, file);
+    }
+
+    private StockImportPreview previewStock(ResolvedInvoice resolved, MultipartFile file) {
+        StockImportPreview preview = inspectStockWorkbook(file, medicines.findAll());
+        Supplier supplier = resolved.supplier();
+        return new StockImportPreview(preview.totalRows(), preview.quantityUnit(), preview.unmatchedMedicines(),
+                supplier.getId(), supplier.getName(), resolved.invoiceNo(), resolved.invoiceDate(),
+                duplicateInvoice(supplier.getId(), resolved.invoiceNo()));
     }
 
     private Map<String, String> applyMedicineResolutions(List<UnmatchedStockMedicine> unmatched,
@@ -329,45 +344,110 @@ public class PurchaseImportService {
         return "BASE_UNIT";
     }
 
-    private static void validateInvoiceMetadata(MultipartFile file, Supplier supplier,
-                                               String invoiceNo, LocalDate invoiceDate) {
+    private InvoiceMetadata readInvoiceMetadata(MultipartFile file) {
+        validateFile(file);
         try (var input = file.getInputStream(); var workbook = WorkbookFactory.create(input)) {
             Sheet sheet = workbook.getSheet("Stock");
             if (sheet == null && workbook.getNumberOfSheets() > 0) sheet = workbook.getSheetAt(0);
-            if (sheet == null) return;
+            if (sheet == null) throw ApiException.bad("The Excel workbook has no stock sheet.");
             DataFormatter formatter = new DataFormatter();
             FormulaEvaluator evaluator = workbook.getCreationHelper().createFormulaEvaluator();
             Row header = sheet.getRow(0);
-            if (header == null) return;
+            if (header == null) throw ApiException.bad("The stock header row is missing.");
             Map<String, Integer> columns = readHeaderColumns(header, formatter, evaluator);
+            Set<String> supplierGstins = new LinkedHashSet<>();
+            Set<String> supplierNames = new LinkedHashSet<>();
+            Set<String> invoiceNumbers = new LinkedHashSet<>();
+            Set<LocalDate> invoiceDates = new LinkedHashSet<>();
             for (int rowIndex = 1; rowIndex <= sheet.getLastRowNum(); rowIndex++) {
                 Row row = sheet.getRow(rowIndex);
                 if (row == null || isBlankRow(row, formatter, evaluator)) continue;
                 int displayRow = rowIndex + 1;
-                String rowGstin = value(row, columns, "suppliergstin", formatter, evaluator)
-                        .replaceAll("\\s", "").toUpperCase(Locale.ROOT);
-                String rowSupplier = value(row, columns, "suppliername", formatter, evaluator);
-                String rowInvoiceNo = value(row, columns, "invoiceno", formatter, evaluator);
-                String rowInvoiceDate = value(row, columns, "invoicedate", formatter, evaluator);
-                if (!rowGstin.isBlank() && !rowGstin.equalsIgnoreCase(supplier.getGstin()))
-                    throw ApiException.bad("Row " + displayRow + ": Supplier GSTIN does not match the selected supplier.");
-                if (rowGstin.isBlank() && !rowSupplier.isBlank()
-                        && !normalizeName(rowSupplier).equals(normalizeName(supplier.getName())))
-                    throw ApiException.bad("Row " + displayRow + ": Supplier name does not match the selected supplier.");
-                if (!rowInvoiceNo.isBlank() && !rowInvoiceNo.trim().equalsIgnoreCase(invoiceNo))
-                    throw ApiException.bad("Row " + displayRow + ": Workbook invoice number '" + rowInvoiceNo.trim()
-                            + "' does not match the import dialog value '" + invoiceNo + "'. Enter '"
-                            + rowInvoiceNo.trim() + "' in the dialog.");
-                if (!rowInvoiceDate.isBlank()) {
-                    LocalDate rowDate = dateValue(row, columns.get("invoicedate"), formatter, evaluator, "Invoice Date");
-                    if (rowDate != null && !rowDate.equals(invoiceDate))
-                        throw ApiException.bad("Row " + displayRow + ": Invoice Date does not match the import dialog.");
+                addConsistentValue(supplierGstins, value(row, columns, "suppliergstin", formatter, evaluator),
+                        "Supplier GSTIN", displayRow);
+                addConsistentValue(supplierNames, value(row, columns, "suppliername", formatter, evaluator),
+                        "Supplier Name", displayRow);
+                addConsistentValue(invoiceNumbers, value(row, columns, "invoiceno", formatter, evaluator),
+                        "Invoice No", displayRow);
+                if (!value(row, columns, "invoicedate", formatter, evaluator).isBlank()) {
+                    try {
+                        LocalDate date = dateValue(row, columns.get("invoicedate"), formatter, evaluator, "Invoice Date");
+                        if (date != null) invoiceDates.add(date);
+                    } catch (IllegalArgumentException exception) {
+                        throw ApiException.bad("Row " + displayRow + ": " + exception.getMessage());
+                    }
                 }
             }
+            if (invoiceDates.size() > 1)
+                throw ApiException.bad("Invoice Date must be the same on every populated workbook row.");
+            return new InvoiceMetadata(first(supplierGstins), first(supplierNames), first(invoiceNumbers),
+                    invoiceDates.stream().findFirst().orElse(null));
         } catch (IOException | EncryptedDocumentException | POIXMLException e) {
             throw ApiException.bad("Could not read the Excel workbook. Use a valid .xlsx file.");
         }
     }
+
+    private static void addConsistentValue(Set<String> values, String candidate, String label, int row) {
+        if (candidate == null || candidate.isBlank()) return;
+        String normalized = candidate.trim();
+        if (values.stream().anyMatch(existing -> !sameMetadataValue(existing, normalized, label)))
+            throw ApiException.bad("Row " + row + ": " + label + " must be the same on every populated workbook row.");
+        values.add(normalized);
+    }
+
+    private static boolean sameMetadataValue(String first, String second, String label) {
+        return switch (label) {
+            case "Supplier GSTIN" -> normalizeCode(first).equals(normalizeCode(second));
+            case "Supplier Name" -> normalizeName(first).equals(normalizeName(second));
+            default -> first.trim().equalsIgnoreCase(second.trim());
+        };
+    }
+
+    private ResolvedInvoice resolveInvoice(String supplierId, String invoiceNo, LocalDate invoiceDate,
+                                           InvoiceMetadata metadata) {
+        if (supplierId == null || supplierId.isBlank())
+            throw ApiException.bad("Select a supplier from the supplier list before importing this workbook.");
+        Supplier supplier = suppliers.findById(supplierId).filter(record -> !Boolean.FALSE.equals(record.getActive()))
+                .orElseThrow(() -> ApiException.notFound("Active supplier not found."));
+        if (metadata.supplierGstin() != null && !metadata.supplierGstin().isBlank()
+                && (supplier.getGstin() == null
+                || !normalizeCode(metadata.supplierGstin()).equals(normalizeCode(supplier.getGstin()))))
+            throw ApiException.bad("Supplier GSTIN in the file does not match the resolved supplier.");
+        if ((metadata.supplierGstin() == null || metadata.supplierGstin().isBlank())
+                && metadata.supplierName() != null && !metadata.supplierName().isBlank()
+                && !normalizeName(metadata.supplierName()).equals(normalizeName(supplier.getName())))
+            throw ApiException.bad("Supplier name in the file does not match the resolved supplier.");
+
+        String extractedInvoiceNo = metadata.invoiceNo();
+        if (extractedInvoiceNo != null && !extractedInvoiceNo.isBlank()
+                && invoiceNo != null && !invoiceNo.isBlank()
+                && !extractedInvoiceNo.trim().equalsIgnoreCase(invoiceNo.trim()))
+            throw ApiException.bad("Invoice No in the file does not match the supplied invoice number.");
+        String resolvedInvoiceNo = extractedInvoiceNo == null || extractedInvoiceNo.isBlank()
+                ? invoiceNo : extractedInvoiceNo;
+        if (resolvedInvoiceNo == null || resolvedInvoiceNo.isBlank())
+            throw ApiException.bad("Invoice No is missing from the workbook.");
+
+        LocalDate extractedInvoiceDate = metadata.invoiceDate();
+        if (extractedInvoiceDate != null && invoiceDate != null && !extractedInvoiceDate.equals(invoiceDate))
+            throw ApiException.bad("Invoice Date in the file does not match the supplied invoice date.");
+        LocalDate resolvedInvoiceDate = extractedInvoiceDate == null ? invoiceDate : extractedInvoiceDate;
+        if (resolvedInvoiceDate == null)
+            throw ApiException.bad("Invoice Date is missing from the workbook.");
+        return new ResolvedInvoice(supplier, resolvedInvoiceNo.trim(), resolvedInvoiceDate);
+    }
+
+    private boolean duplicateInvoice(String supplierId, String invoiceNo) {
+        return grns.existsBySupplierIdAndSupplierInvoiceNoIgnoreCase(supplierId, invoiceNo.trim());
+    }
+
+    private static String first(Set<String> values) {
+        return values.stream().findFirst().orElse(null);
+    }
+
+    private record InvoiceMetadata(String supplierGstin, String supplierName, String invoiceNo,
+                                   LocalDate invoiceDate) {}
+    private record ResolvedInvoice(Supplier supplier, String invoiceNo, LocalDate invoiceDate) {}
 
     static List<GrnItemReq> parseStockWorkbook(MultipartFile file, List<Medicine> catalog) {
         return parseStockWorkbook(file, catalog, "BASE_UNIT", Map.of());
@@ -665,5 +745,9 @@ public class PurchaseImportService {
 
     private static String normalizeName(String value) {
         return value == null ? "" : value.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+    }
+
+    private static String normalizeCode(String value) {
+        return value == null ? "" : value.replaceAll("[^A-Za-z0-9]", "").toUpperCase(Locale.ROOT);
     }
 }

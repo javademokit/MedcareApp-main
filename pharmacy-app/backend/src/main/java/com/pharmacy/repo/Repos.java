@@ -27,12 +27,20 @@ public final class Repos {
                 String branchId, String medicineId, String status, LocalDate expiryDate, int qtyAvailable);
     }
     public interface SupplierRepository extends MongoRepository<Supplier, String> {}
+    public interface SupplierItemMapRepository extends MongoRepository<SupplierItemMap, String> {
+        Optional<SupplierItemMap> findBySupplierIdAndRackCodeAndMfrCode(
+                String supplierId, String rackCode, String mfrCode);
+        Optional<SupplierItemMap> findBySupplierIdAndNormalizedSupplierItemName(
+                String supplierId, String normalizedSupplierItemName);
+    }
     public interface PatientRepository extends MongoRepository<Patient, String> {
         Optional<Patient> findByPhone(String phone);
         Optional<Patient> findByBranchIdAndPhone(String branchId, String phone);
     }
     public interface GrnRepository extends MongoRepository<Grn, String> {
         boolean existsBySupplierIdAndSupplierInvoiceNo(String supplierId, String invoiceNo);
+        boolean existsBySupplierIdAndSupplierInvoiceNoIgnoreCase(String supplierId, String invoiceNo);
+        boolean existsBySupplierGstinAndSupplierInvoiceNoIgnoreCase(String supplierGstin, String invoiceNo);
         List<Grn> findAllByOrderByCreatedAtDesc(Pageable p);
         List<Grn> findAllByBranchId(String branchId);
         List<Grn> findAllByBranchIdOrderByCreatedAtDesc(String branchId, Pageable p);

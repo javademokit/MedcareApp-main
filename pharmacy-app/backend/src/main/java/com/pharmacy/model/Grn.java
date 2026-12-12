@@ -24,6 +24,7 @@ public class Grn {
     private String supplierDrugLicenceNo;
     private String supplierEmail;
     private String supplierInvoiceNo;
+    private String customerCode;
     @Indexed
     private LocalDate invoiceDate;
     private LocalDate receivedDate;
@@ -65,5 +66,14 @@ public class Grn {
         @Field(targetType = FieldType.DECIMAL128) private BigDecimal lineTaxableAmount;
         @Field(targetType = FieldType.DECIMAL128) private BigDecimal lineTaxAmount;
         @Field(targetType = FieldType.DECIMAL128) private BigDecimal lineTotal;
+        @Field(targetType = FieldType.DECIMAL128) private BigDecimal oldMrp;
+        @Field(targetType = FieldType.DECIMAL128) private BigDecimal saleRate;
+        @Field(targetType = FieldType.DECIMAL128) private BigDecimal effectiveUnitCost;
+        @Field(targetType = FieldType.DECIMAL128) private BigDecimal schemePercent;
+        private String rackCode;
+        private String mfrCode;
+        private String supplierItemName;
+        private String hsnCode;
+        private String pack;
     }
 }
