@@ -2,12 +2,17 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api, { errMsg } from '../api';
 import { useAuth } from '../auth';
-import { dateTime, money, stockRequestPatientRange, stockRequestStatusLabel } from '../fmt';
-import { Empty, ExpiryChip } from '../components/ui';
-import DemoDashboard from '../components/DemoDashboard';
+import { date, dateTime, money, stockRequestPatientRange, stockRequestStatusLabel } from '../fmt';
+import { Empty } from '../components/ui';
+import DashboardOverview from '../components/DashboardOverview';
 
 const PAYMENT_LABELS = { CASH: 'Cash', UPI: 'UPI', CARD: 'Card', CREDIT: 'Customer credit', OTHER: 'Other' };
-const billLabel = (count) => `${count} ${count === 1 ? 'bill' : 'bills'}`;
+const PAYMENT_COLORS = ['#23a36d', '#3478d4', '#8248c8', '#efa927', '#e45757'];
+const localIsoDate = (value) => [
+  value.getFullYear(),
+  String(value.getMonth() + 1).padStart(2, '0'),
+  String(value.getDate()).padStart(2, '0'),
+].join('-');
 
 function AdminStockRequestsPanel({
   stockRequests, requestErr, requestBusy, refreshingRequests, onRefresh, onUpdate, onRecordStock,
@@ -71,12 +76,129 @@ function AdminStockRequestsPanel({
   );
 }
 
+function buildLiveModel({ summary, sales, purchasePage, batches, medicines, expiries }) {
+  const salesTrend = summary.salesTrend || [];
+  const lowStock = summary.lowStock || [];
+  const purchaseTotals = summary.purchaseTotals;
+  const salesTotal = salesTrend.reduce((total, day) => total + Number(day.sales || 0), 0);
+  const billsTotal = salesTrend.reduce((total, day) => total + Number(day.bills || 0), 0);
+  const completedSales = sales.filter((sale) => sale.status === 'COMPLETED');
+  const customers = new Set(completedSales.map((sale) => sale.customerPhone).filter(Boolean));
+  const medicineSales = new Map();
+
+  completedSales.forEach((sale) => {
+    (sale.items || []).forEach((item) => {
+      const id = item.medicineId || item.name || 'unknown';
+      const current = medicineSales.get(id) || { id, name: item.name || 'Medicine', sales: 0, units: 0 };
+      current.sales += Number(item.total || 0);
+      current.units += Number(item.qty || 0);
+      medicineSales.set(id, current);
+    });
+  });
+
+  const recentSales = sales.map((sale) => ({
+    id: sale.invoiceNo,
+    type: sale.status === 'COMPLETED' ? 'Sale' : 'Cancelled sale',
+    amount: Number(sale.grandTotal || 0),
+    date: dateTime(sale.invoiceDate) || '—',
+    sortDate: new Date(sale.invoiceDate || 0).getTime(),
+  }));
+  const purchases = purchasePage?.purchases || [];
+  const recentPurchases = purchases.map((purchase) => ({
+    id: purchase.supplierInvoiceNo || purchase.id,
+    type: purchase.status === 'VOIDED' ? 'Voided purchase' : 'Purchase',
+    amount: Number(purchase.total || 0),
+    date: date(purchase.invoiceDate) || '—',
+    sortDate: new Date(`${purchase.invoiceDate || '1970-01-01'}T12:00:00`).getTime(),
+  }));
+  const recentTransactions = [...recentSales, ...recentPurchases]
+    .sort((a, b) => b.sortDate - a.sortDate)
+    .slice(0, 5);
+
+  const activeMedicineIds = new Set(medicines.filter((medicine) => medicine.active !== false).map((medicine) => medicine.id));
+  const lowStockIds = new Set(lowStock.map((item) => item.medicineId));
+  const today = localIsoDate(new Date());
+  const sellableIds = new Set(batches
+    .filter((batch) => batch.status === 'ACTIVE' && Number(batch.qtyAvailable) > 0 && batch.expiryDate > today)
+    .map((batch) => batch.medicineId));
+  const expiredIds = new Set(batches
+    .filter((batch) => Number(batch.qtyAvailable) > 0 && batch.expiryDate <= today)
+    .map((batch) => batch.medicineId));
+  const lowStockCount = [...lowStockIds].filter((id) => activeMedicineIds.has(id)).length;
+  const inStockCount = [...sellableIds].filter((id) => activeMedicineIds.has(id) && !lowStockIds.has(id)).length;
+  const expiredCount = [...expiredIds].filter((id) => activeMedicineIds.has(id) && !sellableIds.has(id) && !lowStockIds.has(id)).length;
+  const noStockCount = Math.max(0, activeMedicineIds.size - lowStockCount - inStockCount - expiredCount);
+  const inventory = [
+    { label: 'In stock', value: inStockCount, color: '#3478d4' },
+    { label: 'Low stock', value: lowStockCount, color: '#efa927' },
+    { label: 'Out of stock', value: noStockCount, color: '#e45757' },
+    { label: 'Expired', value: expiredCount, color: '#8248c8' },
+  ];
+  const payments = (summary.paymentBreakdown || []).map((item, index) => ({
+    label: PAYMENT_LABELS[item.paymentMode] || item.paymentMode,
+    value: Number(item.sales || 0),
+    color: PAYMENT_COLORS[index % PAYMENT_COLORS.length],
+  }));
+  const paymentTotal = payments.reduce((total, item) => total + item.value, 0);
+  const purchaseMonth = Number(purchaseTotals?.month || 0);
+  const outstanding = Number(purchaseTotals?.outstanding || 0);
+  const overdueInvoices = Number(purchaseTotals?.overdueInvoices || 0);
+
+  return {
+    salesTotal,
+    salesTrend,
+    salesSubtitle: `Last 7 days · ${billsTotal} completed bills`,
+    salesTotalLabel: 'Sales · last 7 days',
+    purchaseTotal: purchaseMonth,
+    outstanding,
+    totalCustomers: customers.size,
+    lowStockCount,
+    inventoryTotal: activeMedicineIds.size,
+    inventory,
+    topMedicines: [...medicineSales.values()]
+      .sort((a, b) => b.sales - a.sales)
+      .slice(0, 5),
+    expiryAlerts: expiries.map((item) => ({
+      id: item.id,
+      medicine: item.medicineName,
+      batch: item.batchNo,
+      expiryDate: item.expiryDate,
+      units: item.qtyAvailable,
+    })),
+    recentTransactions,
+    payments,
+    paymentCenter: money(paymentTotal),
+    paymentCenterCaption: 'sales',
+    kpis: [
+      { label: 'Total Sales · 7 days', value: money(salesTotal), change: `${billsTotal} completed bills`, icon: '₹', tone: 'teal' },
+      { label: 'Purchases · this month', value: purchaseTotals ? money(purchaseMonth) : '—', change: `${purchasePage?.total || 0} purchase invoices`, icon: '↗', tone: 'green' },
+      { label: 'Supplier Outstanding', value: purchaseTotals ? money(outstanding) : '—', change: `${overdueInvoices} overdue invoices`, icon: '⌁', tone: 'purple' },
+      { label: 'Customers · recent bills', value: customers.size.toLocaleString('en-IN'), change: `Unique buyers in latest ${sales.length} bills`, icon: '♙', tone: 'orange' },
+      { label: 'Low Stock Items', value: lowStockCount.toLocaleString('en-IN'), change: 'Below reorder level', icon: '!', tone: 'red' },
+    ],
+    summary: [
+      { label: 'Sales · last 7 days', value: money(salesTotal), note: `${billsTotal} completed bills` },
+      { label: 'Purchases · this month', value: purchaseTotals ? money(purchaseMonth) : '—', note: `${purchasePage?.total || 0} invoices on current page` },
+      { label: 'Supplier outstanding', value: purchaseTotals ? money(outstanding) : '—', note: `${overdueInvoices} overdue invoices` },
+      { label: 'Net profit', value: '—', note: 'Not calculated from available cost data' },
+      { label: 'Recent transactions', value: recentTransactions.length.toString(), note: 'Latest sales and purchase records' },
+    ],
+  };
+}
+
 export default function Dashboard() {
   const { hasRole } = useAuth();
   const navigate = useNavigate();
   const isAdmin = hasRole('ADMIN', 'MANAGER');
-  const [d, setD] = useState(null);
-  const [exp, setExp] = useState([]);
+  const canViewPurchases = hasRole('ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR');
+  const [summary, setSummary] = useState(null);
+  const [expiries, setExpiries] = useState([]);
+  const [sales, setSales] = useState([]);
+  const [purchasePage, setPurchasePage] = useState(null);
+  const [batches, setBatches] = useState([]);
+  const [medicines, setMedicines] = useState([]);
+  const [dashboardError, setDashboardError] = useState('');
+  const [dashboardRefreshing, setDashboardRefreshing] = useState(false);
   const [stockRequests, setStockRequests] = useState([]);
   const [requestErr, setRequestErr] = useState('');
   const [requestBusy, setRequestBusy] = useState('');
@@ -92,27 +214,51 @@ export default function Dashboard() {
     }
   }, []);
 
+  const loadDashboardData = useCallback(async () => {
+    setDashboardRefreshing(true);
+    const tasks = [
+      { key: 'summary', label: 'Dashboard summary', request: api.get('/dashboard') },
+      { key: 'expiries', label: 'Expiry alerts', request: api.get('/inventory/expiring', { params: { days: 90 } }) },
+      { key: 'batches', label: 'Inventory batches', request: api.get('/inventory/batches') },
+      { key: 'medicines', label: 'Medicine catalogue', request: api.get('/medicines', { params: { limit: 500 } }) },
+      { key: 'sales', label: 'Recent sales', request: api.get('/sales', { params: { limit: 50 } }) },
+    ];
+    if (canViewPurchases) {
+      tasks.push({ key: 'purchases', label: 'Recent purchases', request: api.get('/purchases', { params: { page: 0, pageSize: 10 } }) });
+    }
+
+    const results = await Promise.allSettled(tasks.map((task) => task.request));
+    const values = {};
+    const errors = [];
+    results.forEach((result, index) => {
+      const task = tasks[index];
+      if (result.status === 'fulfilled') values[task.key] = result.value.data;
+      else errors.push(`${task.label}: ${errMsg(result.reason)}`);
+    });
+    if (values.summary) setSummary(values.summary);
+    if (values.expiries) setExpiries(values.expiries.slice(0, 8));
+    if (values.batches) setBatches(values.batches);
+    if (values.medicines) setMedicines(values.medicines);
+    if (values.sales) setSales(values.sales);
+    setPurchasePage(values.purchases || null);
+    setDashboardError(errors.join(' · '));
+    setDashboardRefreshing(false);
+  }, [canViewPurchases]);
+
   useEffect(() => {
-    api.get('/dashboard').then((r) => setD(r.data));
-    api.get('/inventory/expiring', { params: { days: 90 } }).then((r) => setExp(r.data.slice(0, 8)));
+    loadDashboardData();
     if (!isAdmin) return undefined;
     loadStockRequests();
     const interval = window.setInterval(loadStockRequests, 15000);
     return () => window.clearInterval(interval);
-  }, [isAdmin, loadStockRequests]);
-  if (!d) return <div className="empty">Loading dashboard...</div>;
+  }, [isAdmin, loadDashboardData, loadStockRequests]);
 
   const updateStockRequest = async (item, status, medicineId = item.medicineId) => {
     setRequestBusy(item.id);
     setRequestErr('');
     try {
       await api.patch(`/stock-requests/${item.id}`, { status, ...(medicineId ? { medicineId } : {}) });
-      try {
-        const { data } = await api.get('/stock-requests/admin');
-        setStockRequests(data);
-      } catch (e) {
-        setRequestErr(`Request updated, but the list could not refresh: ${errMsg(e)}`);
-      }
+      await loadStockRequests();
     } catch (e) {
       setRequestErr(errMsg(e));
     } finally {
@@ -128,6 +274,20 @@ export default function Dashboard() {
       setRefreshingRequests(false);
     }
   };
+
+  if (!summary) return <div className="empty">{dashboardError || 'Loading dashboard...'}</div>;
+
+  const purchaseRecords = purchasePage?.purchases || [];
+  const hasLiveActivity = Number(summary.todaySales) > 0 || Number(summary.todayBills) > 0
+    || (summary.salesTrend || []).some((day) => Number(day.sales || 0) > 0 || Number(day.bills || 0) > 0)
+    || (summary.paymentBreakdown || []).some((method) => Number(method.sales || 0) > 0)
+    || (summary.lowStock || []).length > 0 || Number(summary.expiringSoon) > 0 || Number(summary.expired) > 0
+    || expiries.length > 0 || Number(summary.purchaseTotals?.month || 0) > 0
+    || Number(purchasePage?.total || 0) > 0 || sales.length > 0 || batches.length > 0
+    || medicines.some((medicine) => medicine.active !== false);
+  const model = hasLiveActivity
+    ? buildLiveModel({ summary, sales, purchasePage, batches, medicines, expiries })
+    : null;
   const stockRequestsPanel = isAdmin && (
     <AdminStockRequestsPanel
       stockRequests={stockRequests}
@@ -140,143 +300,16 @@ export default function Dashboard() {
     />
   );
 
-  const salesTrend = d.salesTrend || [];
-  const paymentBreakdown = d.paymentBreakdown || [];
-  const lowStock = d.lowStock || [];
-  const hasPurchaseActivity = Object.values(d.purchaseTotals || {}).some((value) => Number(value) > 0);
-  const hasLiveActivity = Number(d.todaySales) > 0 || Number(d.todayBills) > 0
-    || salesTrend.some((day) => Number(day.sales || 0) > 0 || Number(day.bills || 0) > 0)
-    || paymentBreakdown.some((method) => Number(method.sales || 0) > 0)
-    || lowStock.length > 0 || Number(d.expiringSoon) > 0 || Number(d.expired) > 0
-    || exp.length > 0 || hasPurchaseActivity;
-  if (!hasLiveActivity) return <><DemoDashboard />{stockRequestsPanel}</>;
-
-  const salesTotal = salesTrend.reduce((sum, day) => sum + Number(day.sales || 0), 0);
-  const billsTotal = salesTrend.reduce((sum, day) => sum + Number(day.bills || 0), 0);
-  const maxDaySales = Math.max(1, ...salesTrend.map((day) => Number(day.sales || 0)));
-  const paymentTotal = paymentBreakdown.reduce((sum, method) => sum + Number(method.sales || 0), 0);
-
   return (
     <>
-      <div className="head"><h1>Today at the counter</h1></div>
-      <div className="ledger">
-        <div><span>Sales today</span><b>{money(d.todaySales)}</b></div>
-        <div><span>Bills today</span><b>{d.todayBills}</b></div>
-        <div><span>Batches expiring in 90 days</span><b style={{ color: d.expiringSoon ? 'var(--amber)' : undefined }}>{d.expiringSoon}</b></div>
-        <div><span>Expired batches still in stock</span><b style={{ color: d.expired ? 'var(--red)' : undefined }}>{d.expired}</b></div>
-      </div>
-      {d.purchaseTotals && <div className="ledger">
-        <div><span>Purchases today</span><b>{money(d.purchaseTotals.today)}</b></div>
-        <div><span>Purchases this month</span><b>{money(d.purchaseTotals.month)}</b></div>
-        <div><span>Supplier outstanding</span><b>{money(d.purchaseTotals.outstanding)}</b></div>
-        <div><span>Overdue supplier invoices</span><b>{d.purchaseTotals.overdueInvoices}</b></div>
-      </div>}
-      <div className="grid2 report-grid">
-        <section className="report-card">
-          <div className="report-heading">
-            <div><h2>Sales trend</h2><span>Last 7 days · {billLabel(billsTotal)}</span></div>
-            <b>{money(salesTotal)}</b>
-          </div>
-          {salesTotal > 0 ? (
-            <div className="sales-chart" role="img" aria-label={`Sales over the last 7 days: ${money(salesTotal)} across ${billLabel(billsTotal)}`}>
-              {salesTrend.map((day) => {
-                const amount = Number(day.sales || 0);
-                const localDate = new Date(`${day.date}T12:00:00`);
-                return (
-                  <div className="sales-day" key={day.date} title={`${localDate.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}: ${money(amount)}, ${billLabel(day.bills)}`}>
-                    <div className="sales-bar-track" aria-hidden="true">
-                      <div className="sales-bar" style={{ height: `${amount ? Math.max((amount / maxDaySales) * 100, 4) : 0}%` }} />
-                    </div>
-                    <span>{localDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>
-                    <small>{billLabel(day.bills)}</small>
-                  </div>
-                );
-              })}
-            </div>
-          ) : <Empty>No completed sales in the last 7 days.</Empty>}
-        </section>
-        <section className="report-card">
-          <div className="report-heading">
-            <div><h2>Sales by payment method</h2><span>Last 7 days</span></div>
-            <b>{paymentBreakdown.length} methods</b>
-          </div>
-          {paymentTotal > 0 ? (
-            <div className="payment-chart">
-              {paymentBreakdown.map((method) => {
-                const amount = Number(method.sales || 0);
-                const share = (amount / paymentTotal) * 100;
-                return (
-                  <div className="payment-item" key={method.paymentMode}>
-                    <div className="payment-item-heading">
-                      <strong>{PAYMENT_LABELS[method.paymentMode] || method.paymentMode}</strong>
-                      <b>{money(amount)}</b>
-                    </div>
-                    <div className="payment-track" aria-hidden="true"><div style={{ width: `${share}%` }} /></div>
-                    <small>{billLabel(method.bills)} · {share.toFixed(1)}%</small>
-                  </div>
-                );
-              })}
-            </div>
-          ) : <Empty>No completed sales in the last 7 days.</Empty>}
-        </section>
-      </div>
-      <section className="report-card inventory-report">
-        <div className="report-heading">
-          <div><h2>Lowest stock medicines</h2><span>Stock on hand compared with reorder level</span></div>
-          <b>{lowStock.length} below level</b>
-        </div>
-        {lowStock.length ? (
-          <div className="stock-chart">
-            {lowStock.slice(0, 6).map((item) => {
-              const stock = Number(item.stock || 0);
-              const reorderLevel = Number(item.reorderLevel || 0);
-              const fill = reorderLevel > 0 ? Math.min((stock / reorderLevel) * 100, 100) : 0;
-              return (
-                <div className="stock-item" key={item.medicineId} title={`${item.name}: ${stock} units in stock, reorder at ${reorderLevel}`}>
-                  <div className="stock-item-heading">
-                    <strong>{item.name}</strong>
-                    <b className={stock === 0 ? 'out-of-stock' : ''}>{stock} / {reorderLevel}</b>
-                  </div>
-                  <div className="stock-track" aria-hidden="true">
-                    <div className={stock === 0 ? 'out-of-stock' : ''} style={{ width: `${fill}%` }} />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        ) : <Empty>No medicines are below their reorder levels.</Empty>}
-      </section>
+      <DashboardOverview
+        model={model}
+        isDemo={!hasLiveActivity}
+        onRefresh={loadDashboardData}
+        refreshing={dashboardRefreshing}
+        dataError={dashboardError}
+      />
       {stockRequestsPanel}
-      <div className="grid2">
-        <div>
-          <h2>Expiring or expired</h2>
-          <div className="scroll">
-            <table className="tbl">
-              <thead><tr><th>Medicine</th><th>Batch</th><th>Expiry</th><th className="num">Units</th></tr></thead>
-              <tbody>
-                {exp.map((b) => (
-                  <tr key={b.id}><td>{b.medicineName}</td><td>{b.batchNo}</td><td><ExpiryChip value={b.expiryDate} /></td><td className="num">{b.qtyAvailable}</td></tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {!exp.length && <Empty>No batches near expiry.</Empty>}
-        </div>
-        <div>
-          <h2>Below reorder level</h2>
-          <div className="scroll">
-            <table className="tbl">
-              <thead><tr><th>Medicine</th><th className="num">In stock</th><th className="num">Reorder at</th></tr></thead>
-              <tbody>
-                {d.lowStock.map((r) => (
-                  <tr key={r.medicineId}><td>{r.name}</td><td className="num" style={{ color: 'var(--red)', fontWeight: 600 }}>{r.stock}</td><td className="num">{r.reorderLevel}</td></tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {!d.lowStock.length && <Empty>Everything is above its reorder level.</Empty>}
-        </div>
-      </div>
     </>
   );
 }
