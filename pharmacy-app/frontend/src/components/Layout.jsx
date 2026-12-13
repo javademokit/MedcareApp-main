@@ -34,12 +34,20 @@ export default function Layout() {
   const [branchError, setBranchError] = useState('');
   const [selectedBranchId, setSelectedBranchId] = useState(localStorage.getItem('selectedBranchId') || '');
   const isSalesRoute = location.pathname.startsWith('/pos') || location.pathname.startsWith('/sales');
+  const isSupplierRoute = location.pathname.startsWith('/suppliers')
+    || location.pathname.startsWith('/supplier-orders')
+    || location.pathname.startsWith('/medicine-orders');
   const [salesOpen, setSalesOpen] = useState(isSalesRoute);
+  const [supplierOpen, setSupplierOpen] = useState(isSupplierRoute);
   const isAdmin = user?.roles?.includes('ADMIN');
 
   useEffect(() => {
     if (isSalesRoute) setSalesOpen(true);
   }, [isSalesRoute]);
+
+  useEffect(() => {
+    if (isSupplierRoute) setSupplierOpen(true);
+  }, [isSupplierRoute]);
 
   useEffect(() => {
     if (!isAdmin) return;
@@ -97,9 +105,27 @@ export default function Layout() {
           </div>
         </div>
         {link('/purchases', 'Purchases', 'purchases', hasRole('ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'))}
-        {link('/suppliers', 'Suppliers', 'suppliers', hasRole('ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'))}
-        {link('/supplier-orders', 'Supplier order list', 'supplierOrders', hasRole('ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'))}
-        {link('/medicine-orders', 'Medicine orders', 'medicineOrders', hasRole('ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'))}
+        {hasRole('ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR') && (
+          <div className="nav-section">
+            <button
+              type="button"
+              className={`nav-section-toggle${isSupplierRoute ? ' active' : ''}`}
+              aria-expanded={supplierOpen}
+              aria-controls="supplier-management-items"
+              onClick={() => setSupplierOpen((open) => !open)}
+            >
+              <span>Supplier Management</span>
+              <svg className="nav-chevron" viewBox="0 0 16 16" focusable="false" aria-hidden="true">
+                <path d="m4 6 4 4 4-4" />
+              </svg>
+            </button>
+            <div className="nav-section-items" id="supplier-management-items" hidden={!supplierOpen}>
+              {link('/suppliers', 'Suppliers', 'suppliers', hasRole('ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'))}
+              {link('/supplier-orders', 'Supplier order list', 'supplierOrders', hasRole('ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'))}
+              {link('/medicine-orders', 'Medicine orders', 'medicineOrders', hasRole('ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'))}
+            </div>
+          </div>
+        )}
         {link('/registers', 'Registers', 'registers', hasRole('ADMIN', 'MANAGER', 'PHARMACIST', 'AUDITOR'))}
         {link('/discount-settings', 'Discount limits', 'discounts', hasRole('ADMIN'))}
         {link('/users', 'User accounts', 'users', hasRole('ADMIN'))}
