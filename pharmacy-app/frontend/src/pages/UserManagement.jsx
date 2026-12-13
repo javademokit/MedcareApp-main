@@ -16,7 +16,7 @@ const EMPTY_BRANCH = {
 };
 
 export default function UserManagement() {
-  const { hasRole } = useAuth();
+  const { hasRole, user: currentUser } = useAuth();
   const [users, setUsers] = useState([]);
   const [branches, setBranches] = useState([]);
   const [activeTab, setActiveTab] = useState('branch');
@@ -28,6 +28,10 @@ export default function UserManagement() {
   const [branchSaving, setBranchSaving] = useState(false);
   const [branchError, setBranchError] = useState('');
   const [branchSaved, setBranchSaved] = useState('');
+  const [editingUserId, setEditingUserId] = useState('');
+  const [roleDraft, setRoleDraft] = useState('PHARMACIST');
+  const [regNoDraft, setRegNoDraft] = useState('');
+  const [busyUserId, setBusyUserId] = useState('');
 
   const loadUsers = useCallback(async () => {
     setError('');
@@ -106,6 +110,47 @@ export default function UserManagement() {
     setBranchForm(EMPTY_BRANCH);
     setBranchSaved('');
     setBranchError('');
+  };
+
+  const beginRoleEdit = (user) => {
+    setEditingUserId(user.id);
+    setRoleDraft(user.roles?.includes('PHARMACIST') ? 'PHARMACIST' : 'ADMIN');
+    setRegNoDraft(user.pharmacistRegNo
+      || branches.find((branch) => branch.id === user.branchId)?.pharmacistRegNo
+      || '');
+    setError('');
+  };
+
+  const saveUserRole = async (user) => {
+    setBusyUserId(user.id);
+    setError('');
+    try {
+      const { data } = await api.patch(`/users/${user.id}/role`, {
+        role: roleDraft,
+        pharmacistRegNo: roleDraft === 'PHARMACIST' ? regNoDraft.trim() : null,
+      });
+      setUsers((current) => current.map((item) => item.id === data.id ? data : item));
+      setEditingUserId('');
+    } catch (e) {
+      setError(errMsg(e));
+    } finally {
+      setBusyUserId('');
+    }
+  };
+
+  const toggleUserActive = async (user) => {
+    const nextActive = !user.active;
+    if (!nextActive && !window.confirm(`Deactivate ${user.fullName}'s account? They will no longer be able to sign in.`)) return;
+    setBusyUserId(user.id);
+    setError('');
+    try {
+      const { data } = await api.patch(`/users/${user.id}/active`, { active: nextActive });
+      setUsers((current) => current.map((item) => item.id === data.id ? data : item));
+    } catch (e) {
+      setError(errMsg(e));
+    } finally {
+      setBusyUserId('');
+    }
   };
 
   if (!hasRole('ADMIN')) return null;
@@ -227,24 +272,57 @@ export default function UserManagement() {
           <div className="section-heading">
             <div>
               <h2>Login accounts</h2>
-              <p className="import-help">Users are linked to a branch when their account is created. Pharmacy licences and branch pharmacist registration are shown here.</p>
+              <p className="import-help">Manage account status and assign Admin or Pharmacist roles. At least one active Admin must remain.</p>
             </div>
             <span className="user-count">{users.length} {users.length === 1 ? 'account' : 'accounts'}</span>
           </div>
           {loading ? <div className="empty">Loading user accounts...</div> : users.length ? (
             <div className="scroll">
               <table className="tbl">
-                <thead><tr><th>Full name</th><th>Username</th><th>Role</th><th>Branch</th><th>Pharmacy drug licence no.</th><th>Branch pharmacist registration</th><th>Status</th></tr></thead>
+                <thead><tr><th>Full name</th><th>Username</th><th>Role</th><th>Branch</th><th>Pharmacy drug licence no.</th><th>Pharmacist registration</th><th>Status</th><th>Actions</th></tr></thead>
                 <tbody>
                   {users.map((user) => (
                     <tr key={user.id}>
                       <td>{user.fullName}</td>
                       <td>{user.username}</td>
-                      <td>{(user.roles || []).join(', ')}</td>
+                      <td>{editingUserId === user.id ? (
+                        <div className="form">
+                          <select aria-label={`Role for ${user.fullName}`} value={roleDraft}
+                            onChange={(event) => setRoleDraft(event.target.value)}>
+                            <option value="ADMIN">Admin</option>
+                            <option value="PHARMACIST">Pharmacist</option>
+                          </select>
+                          {roleDraft === 'PHARMACIST' && (
+                            <input aria-label={`Pharmacist registration for ${user.fullName}`}
+                              required maxLength={100} value={regNoDraft}
+                              onChange={(event) => setRegNoDraft(event.target.value)}
+                              placeholder="Registration number" />
+                          )}
+                        </div>
+                      ) : (user.roles || []).join(', ')}</td>
                       <td>{user.branchName || '—'}</td>
                       <td>{branches.find((branch) => branch.id === user.branchId)?.drugLicenceNo || '—'}</td>
-                      <td>{branches.find((branch) => branch.id === user.branchId)?.pharmacistRegNo || '—'}</td>
+                      <td>{user.pharmacistRegNo || '—'}</td>
                       <td><span className={`badge ${user.active ? 'ACTIVE' : 'REJECTED'}`}>{user.active ? 'Active' : 'Inactive'}</span></td>
+                      <td>
+                        {user.username?.toLowerCase() === currentUser?.username?.toLowerCase() ? (
+                          <span className="import-help">Current account</span>
+                        ) : editingUserId === user.id ? (
+                          <div className="row">
+                            <button className="btn sm" type="button" disabled={busyUserId === user.id}
+                              onClick={() => saveUserRole(user)}>{busyUserId === user.id ? 'Saving...' : 'Save role'}</button>
+                            <button className="btn ghost sm" type="button" disabled={busyUserId === user.id}
+                              onClick={() => setEditingUserId('')}>Cancel</button>
+                          </div>
+                        ) : (
+                          <div className="row">
+                            <button className="btn ghost sm" type="button" disabled={Boolean(busyUserId)}
+                              onClick={() => beginRoleEdit(user)}>Change role</button>
+                            <button className="btn ghost sm" type="button" disabled={Boolean(busyUserId)}
+                              onClick={() => toggleUserActive(user)}>{user.active ? 'Deactivate' : 'Activate'}</button>
+                          </div>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

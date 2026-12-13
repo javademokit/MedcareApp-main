@@ -12,6 +12,7 @@ import com.pharmacy.model.Branch;
 import com.pharmacy.repo.Repos.BranchRepository;
 import com.pharmacy.repo.Repos.UserRepository;
 import com.pharmacy.web.Dto.UserCreateRequest;
+import com.pharmacy.web.Dto.UserRoleRequest;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -70,5 +71,45 @@ class UserServiceTest {
 
         assertThrows(ApiException.class, () -> service.create(
                 new UserCreateRequest("Existing", "securepass", "Existing User", "ADMIN", null, "branch-1")));
+    }
+
+    @Test
+    void deactivatesNonAdminAccountAndAuditsChange() {
+        User user = User.builder().id("user-2").username("staff").roles(Set.of("PHARMACIST"))
+                .active(true).build();
+        when(users.findById("user-2")).thenReturn(java.util.Optional.of(user));
+        when(users.save(user)).thenReturn(user);
+
+        service.setActive("user-2", false, "admin");
+
+        assertEquals(false, user.isActive());
+        verify(audit).log("USER_DEACTIVATED", "User", "user-2", "staff");
+    }
+
+    @Test
+    void preventsDeactivatingTheOnlyActiveAdmin() {
+        User admin = User.builder().id("admin-1").username("owner").roles(Set.of("ADMIN")).active(true).build();
+        when(users.findById("admin-1")).thenReturn(java.util.Optional.of(admin));
+        when(users.findAll()).thenReturn(java.util.List.of(admin));
+
+        assertThrows(ApiException.class, () -> service.setActive("admin-1", false, "other-admin"));
+    }
+
+    @Test
+    void changesRoleAndRequiresRegistrationForPharmacists() {
+        User user = User.builder().id("user-2").username("staff").roles(Set.of("ADMIN")).active(true).build();
+        when(users.findById("user-2")).thenReturn(java.util.Optional.of(user));
+        when(users.findAll()).thenReturn(java.util.List.of(user,
+                User.builder().id("admin-2").username("owner").roles(Set.of("ADMIN")).active(true).build()));
+        when(users.save(user)).thenReturn(user);
+
+        assertThrows(ApiException.class, () -> service.setRole("user-2",
+                new UserRoleRequest("PHARMACIST", " "), "owner"));
+
+        service.setRole("user-2", new UserRoleRequest("PHARMACIST", "REG-123"), "owner");
+
+        assertEquals(Set.of("PHARMACIST"), user.getRoles());
+        assertEquals("REG-123", user.getPharmacistRegNo());
+        verify(audit).log("USER_ROLE_CHANGED", "User", "user-2", "staff: ADMIN -> PHARMACIST");
     }
 }

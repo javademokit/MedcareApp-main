@@ -6,6 +6,8 @@ import com.pharmacy.model.User;
 import com.pharmacy.repo.Repos.BranchRepository;
 import com.pharmacy.repo.Repos.UserRepository;
 import com.pharmacy.web.Dto.UserCreateRequest;
+import com.pharmacy.web.Dto.UserActiveRequest;
+import com.pharmacy.web.Dto.UserRoleRequest;
 import com.pharmacy.web.Dto.UserResponse;
 import java.util.Comparator;
 import java.util.List;
@@ -57,6 +59,68 @@ public class UserService {
 
         audit.log("USER_CREATED", "User", saved.getId(), username + " (" + role + ")");
         return toResponse(saved);
+    }
+
+    public UserResponse setActive(String id, boolean active, String actor) {
+        User user = users.findById(id).orElseThrow(() -> ApiException.notFound("User account not found."));
+        rejectSelfChange(user, actor);
+        if (!active && user.isActive() && hasRole(user, "ADMIN")) {
+            requireAnotherActiveAdmin(user);
+        }
+        if (user.isActive() != active) {
+            user.setActive(active);
+            users.save(user);
+            audit.log(active ? "USER_ACTIVATED" : "USER_DEACTIVATED", "User", user.getId(),
+                    user.getUsername());
+        }
+        return toResponse(user);
+    }
+
+    public UserResponse setRole(String id, UserRoleRequest request, String actor) {
+        User user = users.findById(id).orElseThrow(() -> ApiException.notFound("User account not found."));
+        rejectSelfChange(user, actor);
+        String role = request.role().trim().toUpperCase(Locale.ROOT);
+        if (!ALLOWED_ROLES.contains(role)) throw ApiException.bad("Only Admin and Pharmacist roles can be assigned.");
+        String pharmacistRegNo = request.pharmacistRegNo() == null ? "" : request.pharmacistRegNo().trim();
+        if ("PHARMACIST".equals(role) && pharmacistRegNo.isBlank()) {
+            throw ApiException.bad("Pharmacist registration number is required.");
+        }
+
+        String currentRole = user.getRoles() == null || user.getRoles().isEmpty()
+                ? "" : user.getRoles().iterator().next();
+        if (user.isActive() && "ADMIN".equals(currentRole) && !"ADMIN".equals(role)) {
+            requireAnotherActiveAdmin(user);
+        }
+        boolean pharmacistRegChanged = "PHARMACIST".equals(role)
+                ? !pharmacistRegNo.equals(user.getPharmacistRegNo())
+                : user.getPharmacistRegNo() != null;
+        if (!role.equals(currentRole) || pharmacistRegChanged) {
+            user.setRoles(Set.of(role));
+            user.setPharmacistRegNo("PHARMACIST".equals(role) ? pharmacistRegNo : null);
+            users.save(user);
+            audit.log("USER_ROLE_CHANGED", "User", user.getId(), user.getUsername() + ": "
+                    + (currentRole.isBlank() ? "none" : currentRole) + " -> " + role);
+        }
+        return toResponse(user);
+    }
+
+    private void rejectSelfChange(User user, String actor) {
+        if (user.getUsername() != null && user.getUsername().equalsIgnoreCase(actor)) {
+            throw ApiException.bad("You cannot change your own account status or role.");
+        }
+    }
+
+    private void requireAnotherActiveAdmin(User user) {
+        boolean anotherActiveAdmin = users.findAll().stream()
+                .anyMatch(candidate -> !user.getId().equals(candidate.getId())
+                        && candidate.isActive() && hasRole(candidate, "ADMIN"));
+        if (!anotherActiveAdmin) {
+            throw ApiException.conflict("At least one active Admin account must remain.");
+        }
+    }
+
+    private static boolean hasRole(User user, String role) {
+        return user.getRoles() != null && user.getRoles().contains(role);
     }
 
     private UserResponse toResponse(User user) {

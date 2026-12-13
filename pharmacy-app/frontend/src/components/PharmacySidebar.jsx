@@ -32,7 +32,6 @@ const MENU = [
     children: [
       { id: 'new-invoice', label: 'New invoice', icon: FilePlus2, path: '/pos', roles: ['ADMIN', 'MANAGER', 'PHARMACIST', 'CASHIER'] },
       { id: 'invoices', label: 'Invoices', icon: ReceiptText, path: '/sales' },
-      { id: 'discounts', label: 'Discount limits', icon: Percent, path: '/discount-settings', roles: ['ADMIN'] },
     ],
   },
   {
@@ -62,6 +61,7 @@ const MENU = [
     children: [
       { id: 'registers', label: 'Registers', icon: BookOpenCheck, path: '/registers', roles: ['ADMIN', 'MANAGER', 'PHARMACIST', 'AUDITOR'] },
       { id: 'audit', label: 'Invoice audit', icon: ClipboardCheck, path: '/audit-invoices', roles: ['ADMIN'] },
+      { id: 'discounts', label: 'Discount limits', icon: Percent, path: '/discount-settings', roles: ['ADMIN'] },
       { id: 'users', label: 'User accounts', icon: UsersRound, path: '/users', roles: ['ADMIN'] },
     ],
   },

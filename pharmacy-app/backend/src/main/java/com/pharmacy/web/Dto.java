@@ -29,6 +29,10 @@ public final class Dto {
             @NotBlank @Pattern(regexp = "ADMIN|PHARMACIST") String role,
             @Size(max = 100) String pharmacistRegNo,
             @NotBlank String branchId) {}
+    public record UserRoleRequest(
+            @NotBlank @Pattern(regexp = "ADMIN|PHARMACIST") String role,
+            @Size(max = 100) String pharmacistRegNo) {}
+    public record UserActiveRequest(@NotNull Boolean active) {}
     public record UserResponse(String id, String username, String fullName, List<String> roles,
                                String pharmacistRegNo, boolean active, String branchId, String branchName) {}
 

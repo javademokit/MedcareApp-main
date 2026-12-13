@@ -43,6 +43,16 @@ public final class Controllers {
         public List<UserResponse> list() { return svc.list(); }
         @PostMapping @ResponseStatus(HttpStatus.CREATED) @PreAuthorize("hasRole('ADMIN')")
         public UserResponse create(@Valid @RequestBody UserCreateRequest request) { return svc.create(request); }
+        @PatchMapping("/{id}/active") @PreAuthorize("hasRole('ADMIN')")
+        public UserResponse setActive(@PathVariable String id, @Valid @RequestBody UserActiveRequest request,
+                                      Authentication auth) {
+            return svc.setActive(id, request.active(), auth.getName());
+        }
+        @PatchMapping("/{id}/role") @PreAuthorize("hasRole('ADMIN')")
+        public UserResponse setRole(@PathVariable String id, @Valid @RequestBody UserRoleRequest request,
+                                    Authentication auth) {
+            return svc.setRole(id, request, auth.getName());
+        }
     }
 
     @RestController @RequestMapping("/api/v1/branches") @RequiredArgsConstructor

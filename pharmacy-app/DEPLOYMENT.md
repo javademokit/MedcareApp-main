@@ -237,7 +237,10 @@ VITE_API_BASE_URL=https://api.customer.example:8443/api/v1
 ```
 
 Vite embeds this value at build time. Direct API access requires HTTPS when the frontend
-uses HTTPS, and `app.cors-origin` must equal the frontend's origin. Prefer IIS proxying;
+uses HTTPS, and `app.cors-origin` must equal the frontend's origin (or be a comma-separated
+list of allowed frontend origins). Set `APP_CORS_ORIGIN` in the backend environment for
+deployments that do not use `application-local.properties`. Do not keep development origins
+in the production allowlist. Prefer IIS proxying;
 when the backend address changes, update the upstream URL in `web.config` and leave the
 frontend base URL as `/api/v1`.
 

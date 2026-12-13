@@ -24,7 +24,7 @@ app:
       roles:
         - ADMIN
       active: true
-  cors-origin: http://localhost:5173
+  cors-origin: "${APP_CORS_ORIGIN:http://localhost:5173,http://127.0.0.1:5173}"
   sms:
     twilio:
       account-sid: ${TWILIO_ACCOUNT_SID:}
