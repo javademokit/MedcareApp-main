@@ -33,13 +33,19 @@ export default function Layout() {
   const [branches, setBranches] = useState([]);
   const [branchError, setBranchError] = useState('');
   const [selectedBranchId, setSelectedBranchId] = useState(localStorage.getItem('selectedBranchId') || '');
+  const isPurchaseRoute = location.pathname.startsWith('/purchases');
   const isSalesRoute = location.pathname.startsWith('/pos') || location.pathname.startsWith('/sales');
   const isSupplierRoute = location.pathname.startsWith('/suppliers')
     || location.pathname.startsWith('/supplier-orders')
     || location.pathname.startsWith('/medicine-orders');
+  const [purchaseOpen, setPurchaseOpen] = useState(isPurchaseRoute);
   const [salesOpen, setSalesOpen] = useState(isSalesRoute);
   const [supplierOpen, setSupplierOpen] = useState(isSupplierRoute);
   const isAdmin = user?.roles?.includes('ADMIN');
+
+  useEffect(() => {
+    if (isPurchaseRoute) setPurchaseOpen(true);
+  }, [isPurchaseRoute]);
 
   useEffect(() => {
     if (isSalesRoute) setSalesOpen(true);
@@ -86,6 +92,25 @@ export default function Layout() {
         {link('/audit-invoices', 'Audit invoices', 'audit', hasRole('ADMIN'))}
         {link('/medicines', 'Medicines', 'medicines')}
         {link('/inventory', 'Stock and expiry', 'inventory')}
+        {hasRole('ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR') && (
+          <div className="nav-section">
+            <button
+              type="button"
+              className={`nav-section-toggle${isPurchaseRoute ? ' active' : ''}`}
+              aria-expanded={purchaseOpen}
+              aria-controls="purchase-management-items"
+              onClick={() => setPurchaseOpen((open) => !open)}
+            >
+              <span>Purchase Management</span>
+              <svg className="nav-chevron" viewBox="0 0 16 16" focusable="false" aria-hidden="true">
+                <path d="m4 6 4 4 4-4" />
+              </svg>
+            </button>
+            <div className="nav-section-items" id="purchase-management-items" hidden={!purchaseOpen}>
+              {link('/purchases', 'Purchases', 'purchases', hasRole('ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'))}
+            </div>
+          </div>
+        )}
         <div className="nav-section">
           <button
             type="button"
@@ -104,7 +129,6 @@ export default function Layout() {
             {link('/sales', 'Invoices', 'invoices')}
           </div>
         </div>
-        {link('/purchases', 'Purchases', 'purchases', hasRole('ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'))}
         {hasRole('ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR') && (
           <div className="nav-section">
             <button
