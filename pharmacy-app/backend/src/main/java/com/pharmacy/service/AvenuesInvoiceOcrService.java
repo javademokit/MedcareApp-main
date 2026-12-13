@@ -45,6 +45,9 @@ public class AvenuesInvoiceOcrService {
     private static final Pattern DRUG_LICENCE = Pattern.compile("(?i)\\d{2}[A-Z]-[A-Z0-9-]{5,}");
     private static final Pattern EMAIL = Pattern.compile("(?i)[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}");
     private static final Pattern INVOICE_NO = Pattern.compile("(?i)\\b[A-Z]-\\d{2}-\\d{5,8}\\b");
+    private static final Pattern REP_LABEL = Pattern.compile("(?i)\\bRep\\b");
+    private static final Pattern SALESMAN_MOBILE_LABEL = Pattern.compile("(?i)\\bSman\\s*Mob\\s*\\.?");
+    private static final Pattern ED_ORDER_LABEL = Pattern.compile("(?i)\\bED\\s*Order\\b");
     private final String tesseractCommand;
 
     public AvenuesInvoiceOcrService(
@@ -188,9 +191,11 @@ public class AvenuesInvoiceOcrService {
     private SupplierPdfInvoice parseInvoice(List<Word> words, String fileName) {
         List<SupplierPdfLine> lines = parseLines(words);
         SupplierPdfFooter footer = parseFooter(words);
-        String invoiceNo = firstMatch(INVOICE_NO, words.stream()
+        String headerText = words.stream()
                 .filter(word -> word.top() < 600 && word.left() > 1900)
-                .map(Word::text).toList());
+                .sorted(Comparator.comparingInt(Word::top).thenComparingInt(Word::left))
+                .map(Word::text).reduce((left, right) -> left + " " + right).orElse("");
+        String invoiceNo = firstMatch(INVOICE_NO, List.of(normalizeSpacedDigits(headerText)));
         if (invoiceNo == null && fileName != null)
             invoiceNo = firstMatch(INVOICE_NO, List.of(fileName.replace('_', ' ').replace('.', ' ')));
         LocalDate invoiceDate = parseDateNearLabel(words, "date", 1900, 350, 520);
@@ -209,6 +214,15 @@ public class AvenuesInvoiceOcrService {
         String supplierAddress = join(words.stream()
                 .filter(word -> word.left() >= 350 && word.left() < 1500
                         && word.top() >= 380 && word.top() <= 455).toList());
+        String representativeValue = valueAfterHeaderLabel(words, REP_LABEL);
+        Matcher representative = Pattern.compile("^\\s*(\\d{1,5})\\s*[-:]\\s*(.+)$")
+                .matcher(representativeValue == null ? "" : representativeValue);
+        String representativeCode = representative.find() ? representative.group(1) : null;
+        String representativeName = representativeCode == null
+                ? representativeValue : representative.group(2).trim();
+        String salesmanMobile = digits(valueAfterHeaderLabel(words, SALESMAN_MOBILE_LABEL));
+        if (salesmanMobile != null && !salesmanMobile.matches("\\d{10}")) salesmanMobile = null;
+        String edOrderNo = digits(valueAfterHeaderLabel(words, ED_ORDER_LABEL));
         List<String> warnings = new ArrayList<>();
         if (lines.isEmpty()) warnings.add("No medicine rows could be identified. Add or correct rows before import.");
         if (invoiceNo == null) warnings.add("Invoice number needs manual review.");
@@ -221,7 +235,8 @@ public class AvenuesInvoiceOcrService {
         warnings.add("Verify all header and footer values against the PDF; highlighted line fields have low OCR confidence.");
         return new SupplierPdfInvoice(invoiceNo, invoiceDate, dueDate, customerCode, supplierGstin, supplierName,
                 supplierDrugLicenceNo, supplierPhone, supplierEmail, supplierAddress,
-                lines, footer, warnings, false);
+                lines, footer, warnings, false, representativeCode, representativeName,
+                salesmanMobile, edOrderNo);
     }
 
     private static String parseSupplierName(List<Word> words) {
@@ -377,6 +392,12 @@ public class AvenuesInvoiceOcrService {
                 .filter(word -> word.text().toLowerCase(Locale.ROOT).contains(label)).toList();
         if (anchors.isEmpty()) return null;
         Word anchor = anchors.get(0);
+        String rowText = words.stream().filter(word -> word.left() >= anchor.left()
+                        && Math.abs(word.top() - anchor.top()) <= 20)
+                .sorted(Comparator.comparingInt(Word::left))
+                .map(Word::text).reduce((left, right) -> left + " " + right).orElse("");
+        LocalDate rowDate = parseDate(rowText);
+        if (rowDate != null) return rowDate;
         return words.stream().filter(word -> Math.abs(word.top() - anchor.top()) <= 100)
                 .sorted(Comparator.comparingInt(word -> Math.abs(word.left() - anchor.left())))
                 .map(word -> parseDate(word.text())).filter(Objects::nonNull).findFirst().orElse(null);
@@ -468,7 +489,7 @@ public class AvenuesInvoiceOcrService {
 
     private static LocalDate parseDate(String text) {
         if (text == null) return null;
-        Matcher matcher = DATE.matcher(text);
+        Matcher matcher = DATE.matcher(normalizeSpacedDigits(text));
         if (!matcher.find()) return null;
         String value = matcher.group(1);
         for (DateTimeFormatter formatter : List.of(
@@ -485,6 +506,33 @@ public class AvenuesInvoiceOcrService {
             }
         }
         return null;
+    }
+
+    private static String normalizeSpacedDigits(String text) {
+        return text.replaceAll("(?<=\\d)\\s+(?=\\d)", "")
+                .replaceAll("\\s*([-/.])\\s*", "$1");
+    }
+
+    private static String valueAfterHeaderLabel(List<Word> words, Pattern label) {
+        List<Word> sorted = words.stream()
+                .sorted(Comparator.comparingInt(Word::top).thenComparingInt(Word::left)).toList();
+        List<Word> row = new ArrayList<>();
+        for (Word word : sorted) {
+            if (!row.isEmpty() && word.top() - row.get(0).top() > 18) {
+                String value = valueAfterLabel(join(row), label);
+                if (value != null) return value;
+                row.clear();
+            }
+            row.add(word);
+        }
+        return valueAfterLabel(join(row), label);
+    }
+
+    private static String valueAfterLabel(String text, Pattern label) {
+        Matcher matcher = label.matcher(text);
+        if (!matcher.find()) return null;
+        String value = text.substring(matcher.end()).replaceFirst("^[\\s:.-]+", "").trim();
+        return value.isBlank() ? null : value;
     }
 
     private static String firstMatch(Pattern pattern, List<String> texts) {

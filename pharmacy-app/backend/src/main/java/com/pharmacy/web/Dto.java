@@ -146,12 +146,23 @@ public final class Dto {
             String supplierName, String supplierDrugLicenceNo, String supplierPhone,
             String supplierEmail, String supplierAddress,
             List<SupplierPdfLine> lines, SupplierPdfFooter footer, List<String> ocrWarnings,
-            boolean reviewConfirmed) {
+            boolean reviewConfirmed, String representativeCode, String representativeName,
+            String salesmanMobile, String edOrderNo) {
+        public SupplierPdfInvoice(String invoiceNo, LocalDate invoiceDate, LocalDate dueDate, String customerCode,
+                                  String supplierGstin, String supplierName, String supplierDrugLicenceNo,
+                                  String supplierPhone, String supplierEmail, String supplierAddress,
+                                  List<SupplierPdfLine> lines, SupplierPdfFooter footer,
+                                  List<String> ocrWarnings, boolean reviewConfirmed) {
+            this(invoiceNo, invoiceDate, dueDate, customerCode, supplierGstin, supplierName,
+                    supplierDrugLicenceNo, supplierPhone, supplierEmail, supplierAddress,
+                    lines, footer, ocrWarnings, reviewConfirmed, null, null, null, null);
+        }
+
         public SupplierPdfInvoice(String invoiceNo, LocalDate invoiceDate, LocalDate dueDate, String customerCode,
                                   String supplierGstin, List<SupplierPdfLine> lines, SupplierPdfFooter footer,
                                   List<String> ocrWarnings, boolean reviewConfirmed) {
             this(invoiceNo, invoiceDate, dueDate, customerCode, supplierGstin, null, null, null, null, null,
-                    lines, footer, ocrWarnings, reviewConfirmed);
+                    lines, footer, ocrWarnings, reviewConfirmed, null, null, null, null);
         }
     }
     public record SupplierPdfPreview(

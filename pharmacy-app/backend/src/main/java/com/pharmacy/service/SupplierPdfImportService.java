@@ -90,7 +90,9 @@ public class SupplierPdfImportService {
                 extracted.supplierPhone() == null ? supplier.getPhone() : extracted.supplierPhone(),
                 extracted.supplierEmail() == null ? supplier.getEmail() : extracted.supplierEmail(),
                 extracted.supplierAddress() == null ? supplier.getAddress() : extracted.supplierAddress(),
-                lines, extracted.footer(), ocrWarnings, false);
+                lines, extracted.footer(), ocrWarnings, false,
+                extracted.representativeCode(), extracted.representativeName(),
+                extracted.salesmanMobile(), extracted.edOrderNo());
         return checks(supplier, invoice);
     }
 
@@ -152,7 +154,9 @@ public class SupplierPdfImportService {
         String supplierId = supplier.getId();
         GrnRequest grnRequest = new GrnRequest(supplier.getId(), invoiceNo,
                 invoice.invoiceDate(), items, invoice.dueDate());
-        var grn = purchases.createAvenuesGrn(grnRequest, footer, invoice.customerCode(), invoice.supplierGstin());
+        var grn = purchases.createAvenuesGrn(grnRequest, footer, invoice.customerCode(), invoice.supplierGstin(),
+                invoice.representativeCode(), invoice.representativeName(),
+                invoice.salesmanMobile(), invoice.edOrderNo());
         mappedLines.forEach(line -> saveMapping(supplierId, line));
         return grn;
     }

@@ -25,6 +25,10 @@ public class Grn {
     private String supplierEmail;
     private String supplierInvoiceNo;
     private String customerCode;
+    private String representativeCode;
+    private String representativeName;
+    private String salesmanMobile;
+    private String edOrderNo;
     @Indexed
     private LocalDate invoiceDate;
     private LocalDate receivedDate;

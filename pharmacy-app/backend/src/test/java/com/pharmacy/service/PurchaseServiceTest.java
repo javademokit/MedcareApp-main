@@ -113,10 +113,15 @@ class PurchaseServiceTest {
                 new BigDecimal("3.20"), new BigDecimal("0.17"), new BigDecimal("100.17"), 2, 3);
 
         Grn purchase = service.createAvenuesGrn(new GrnRequest("supplier-1", "INV-1", LocalDate.now(),
-                List.of(item), LocalDate.now().plusDays(30)), footer, "15979", "29BXBPR6933E1Z7");
+                List.of(item), LocalDate.now().plusDays(30)), footer, "15979", "29BXBPR6933E1Z7",
+                "18", "RAVIKUMAR B.N", "9008457139", "17770383");
 
         assertEquals(new BigDecimal("100.17"), purchase.getTotal());
         assertEquals("15979", purchase.getCustomerCode());
+        assertEquals("18", purchase.getRepresentativeCode());
+        assertEquals("RAVIKUMAR B.N", purchase.getRepresentativeName());
+        assertEquals("9008457139", purchase.getSalesmanMobile());
+        assertEquals("17770383", purchase.getEdOrderNo());
         assertEquals(20, purchase.getItems().get(0).getQty());
         assertEquals(30, purchase.getItems().get(0).getFreeQty());
         assertEquals(new BigDecimal("54.24"), purchase.getItems().get(0).getMrp());

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import api, { errMsg } from '../api';
 import { useAuth } from '../auth';
@@ -96,6 +96,7 @@ export default function Purchases() {
   const [pdfFile, setPdfFile] = useState(null);
   const [pdfPreview, setPdfPreview] = useState(null);
   const [pdfSupplierId, setPdfSupplierId] = useState('');
+  const pdfTableScrollRef = useRef(null);
   const [open, setOpen] = useState(false);
   const [h, setH] = useState({ supplierId: '', supplierInvoiceNo: '', invoiceDate: today, dueDate: '' });
   const [items, setItems] = useState([{ ...blankItem }]);
@@ -108,6 +109,10 @@ export default function Purchases() {
   const [stockRequestUpdateBusy, setStockRequestUpdateBusy] = useState(false);
   const selectedPdfSupplier = suppliers.find((supplier) => supplier.id === (pdfPreview?.supplierId || pdfSupplierId));
   const selectedReceiveSupplier = suppliers.find((supplier) => supplier.id === h.supplierId);
+  const scrollPdfTable = (direction) => {
+    const table = pdfTableScrollRef.current;
+    if (table) table.scrollBy({ left: direction * Math.max(table.clientWidth * 0.8, 320), behavior: 'smooth' });
+  };
   const manualTotals = items.reduce((totals, item) => {
     const gross = Number(item.rate || 0) * Number(item.packs || 0);
     const discount = gross * Number(item.discountPercent || 0) / 100;
@@ -639,7 +644,7 @@ export default function Purchases() {
           <label className="f">To<input type="date" value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value, page: 0 })} /></label>
           <label className="f">Supplier<select value={filters.supplierId} onChange={(e) => setFilters({ ...filters, supplierId: e.target.value, page: 0 })}><option value="">All suppliers</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
           <label className="f">Payment status<select value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value, page: 0 })}><option value="">All</option><option value="UNPAID">Unpaid</option><option value="PARTIAL">Partial</option><option value="PAID">Paid</option><option value="VOIDED">Voided</option></select></label>
-          <label className="f">Source<select value={filters.source} onChange={(e) => setFilters({ ...filters, source: e.target.value, page: 0 })}><option value="">All sources</option><option value="MANUAL">Manual</option><option value="EXCEL_IMPORT">Excel import</option></select></label>
+          <label className="f">Source<select value={filters.source} onChange={(e) => setFilters({ ...filters, source: e.target.value, page: 0 })}><option value="">All sources</option><option value="MANUAL">Manual</option><option value="EXCEL_IMPORT">Excel import</option><option value="PDF_IMPORT">PDF import</option></select></label>
           <label className="f">Invoice search<input value={filters.q} onChange={(e) => setFilters({ ...filters, q: e.target.value, page: 0 })} placeholder="Invoice number" /></label>
           <label className="f">Sort by<select value={filters.sort || 'invoiceDate'} onChange={(e) => setFilters({ ...filters, sort: e.target.value })}><option value="invoiceDate">Invoice date</option><option value="receivedDate">Received date</option><option value="supplierName">Supplier</option><option value="supplierInvoiceNo">Invoice no.</option><option value="total">Net amount</option><option value="amountPaid">Paid</option></select></label>
           <label className="f">Order<select value={filters.direction || 'desc'} onChange={(e) => setFilters({ ...filters, direction: e.target.value })}><option value="desc">Newest first</option><option value="asc">Oldest first</option></select></label>
@@ -647,14 +652,15 @@ export default function Purchases() {
         </form>
         <div className="scroll">
           <table className="tbl">
-            <thead><tr><th>Invoice date</th><th>Received</th><th>Supplier</th><th>Invoice no.</th><th className="num">Items</th><th className="num">Net amount</th><th className="num">Paid</th><th className="num">Balance</th><th>Payment</th><th>Source</th><th>Entered by</th><th>Actions</th></tr></thead>
+            <thead><tr><th>Invoice date</th><th>Received</th><th>Supplier</th><th>Invoice no.</th><th>Representative</th><th>Salesman mobile</th><th>ED Order</th><th className="num">Items</th><th className="num">Net amount</th><th className="num">Paid</th><th className="num">Balance</th><th>Payment</th><th>Source</th><th>Entered by</th><th>Actions</th></tr></thead>
             <tbody>
               {list.map((g) => (
                 <tr key={g.id}>
                   <td>{date(g.invoiceDate || g.receivedDate || g.createdAt)}</td><td>{date(g.receivedDate || g.createdAt)}</td><td>{g.supplierName}</td><td>{g.supplierInvoiceNo}</td>
+                  <td>{[g.representativeCode, g.representativeName].filter(Boolean).join(' - ') || '—'}</td><td>{g.salesmanMobile || '—'}</td><td>{g.edOrderNo || '—'}</td>
                   <td className="num">{g.items?.length || 0}</td><td className="num">{money(g.total)}</td><td className="num">{money(g.amountPaid || 0)}</td>
                   <td className="num">{money(Number(g.total || 0) - Number(g.amountPaid || 0))}</td><td><span className={`badge ${g.status === 'VOIDED' ? 'RECALLED' : g.paymentStatus || 'UNPAID'}`}>{g.status === 'VOIDED' ? 'VOIDED' : g.paymentStatus || 'UNPAID'}</span></td>
-                  <td>{g.source === 'EXCEL_IMPORT' ? 'Excel' : 'Manual'}{g.status === 'VOIDED' && <span className="badge RECALLED">Voided</span>}</td><td>{g.createdBy}</td>
+                  <td>{g.source === 'EXCEL_IMPORT' ? 'Excel' : g.source === 'PDF_IMPORT' ? 'PDF' : 'Manual'}{g.status === 'VOIDED' && <span className="badge RECALLED">Voided</span>}</td><td>{g.createdBy}</td>
                   <td className="row"><button className="link" onClick={() => openPurchase(g.id)}>View</button>
                     {canEdit && g.status !== 'VOIDED' && Number(g.amountPaid || 0) < Number(g.total || 0) && <button className="link" onClick={() => { setPaymentTarget(g); setPaymentForm({ amount: '', paymentDate: today, mode: 'UPI', referenceNo: '', notes: '' }); }}>Payment</button>}
                     {isAdmin && g.status !== 'VOIDED' && <button className="link" onClick={() => voidPurchase(g)}>Void</button>}
@@ -742,11 +748,12 @@ export default function Purchases() {
       </section>
 
       {detail?.purchase && (
-        <Modal title={`Purchase ${detail.purchase.supplierInvoiceNo}`} wide onClose={() => setDetail(null)}>
+        <Modal title={`Purchase ${detail.purchase.supplierInvoiceNo}`} wide scrollable onClose={() => setDetail(null)}>
           <div className="purchase-detail-summary">
             <p><b>{detail.purchase.supplierName}</b> · Invoice date {date(detail.purchase.invoiceDate)} · Received {date(detail.purchase.receivedDate)}</p>
             <p>Supplier GSTIN {detail.purchase.supplierGstin || '—'} · Licence {detail.purchase.supplierDrugLicenceNo || '—'}</p>
             <p>Customer code {detail.purchase.customerCode || '—'} · Due date {date(detail.purchase.dueDate)}</p>
+            <p>Representative {detail.purchase.representativeCode ? `${detail.purchase.representativeCode} - ` : ''}{detail.purchase.representativeName || '—'} · Salesman mobile {detail.purchase.salesmanMobile || '—'} · ED Order {detail.purchase.edOrderNo || '—'}</p>
             <p>Subtotal {money(detail.purchase.subtotal)} · Discount {money(detail.purchase.discountAmount)} · CGST {money(detail.purchase.cgstAmount)} · SGST {money(detail.purchase.sgstAmount)} · IGST {money(detail.purchase.igstAmount)} · Total <b>{money(detail.purchase.total)}</b></p>
             <p>Paid {money(detail.purchase.amountPaid)} · Outstanding {money(Number(detail.purchase.total || 0) - Number(detail.purchase.amountPaid || 0))} · {detail.purchase.paymentStatus}</p>
           </div>
@@ -785,7 +792,8 @@ export default function Purchases() {
       )}
 
       {stockImportOpen && (
-        <Modal title="Import supplier stock invoice" wide onClose={() => { if (!stockImporting) setStockImportOpen(false); }}>
+        <Modal title="Import supplier stock invoice" wide scrollable
+          onClose={() => { if (!stockImporting) setStockImportOpen(false); }}>
           {stockImportError && <div className="alert err" role="alert">{stockImportError}</div>}
           <div className="tabs" role="tablist" aria-label="Stock import format">
             <button type="button" role="tab" aria-selected={stockImportMode === 'EXCEL'}
@@ -927,6 +935,14 @@ export default function Purchases() {
                       onChange={(event) => updatePdfInvoice('customerCode', event.target.value)} /></Field>
                     <Field label="Supplier GSTIN"><input required value={pdfInvoice.supplierGstin || ''}
                       onChange={(event) => updatePdfInvoice('supplierGstin', event.target.value)} /></Field>
+                    <Field label="Representative code"><input value={pdfInvoice.representativeCode || ''}
+                      onChange={(event) => updatePdfInvoice('representativeCode', event.target.value)} /></Field>
+                    <Field label="Representative name"><input value={pdfInvoice.representativeName || ''}
+                      onChange={(event) => updatePdfInvoice('representativeName', event.target.value)} /></Field>
+                    <Field label="Salesman mobile"><input value={pdfInvoice.salesmanMobile || ''}
+                      onChange={(event) => updatePdfInvoice('salesmanMobile', event.target.value)} /></Field>
+                    <Field label="ED Order"><input value={pdfInvoice.edOrderNo || ''}
+                      onChange={(event) => updatePdfInvoice('edOrderNo', event.target.value)} /></Field>
                   </div>
                   <div className="form pdf-footer-fields">
                     {[
@@ -957,30 +973,30 @@ export default function Purchases() {
                   {pdfInvoice.lines.some((line) => line.lowConfidenceFields?.length > 0) && (
                     <div className="alert warn">Highlighted cells have low OCR confidence. Check them against the paper invoice. Unmatched lines must be mapped before import.</div>
                   )}
-                  <div className="pdf-import-table-scroll">
+                  <div className="pdf-table-scroll-toolbar">
+                    <p>Invoice fields are shown in the same order as the PDF. Use the arrows to view remaining columns.</p>
+                    <div className="pdf-table-scroll-controls">
+                      <button type="button" className="btn ghost sm" onClick={() => scrollPdfTable(-1)}>Scroll left</button>
+                      <button type="button" className="btn ghost sm" onClick={() => scrollPdfTable(1)}>Scroll right</button>
+                    </div>
+                  </div>
+                  <div className="pdf-import-table-scroll" ref={pdfTableScrollRef}>
                     <table className="tbl pdf-import-table">
                       <thead><tr>
-                        <th>Line</th><th>Supplier item</th><th>Catalogue medicine</th><th>Rack</th><th>MFR</th>
-                        <th>Qty</th><th>FQty</th><th>Old MRP</th><th>Pack</th><th>Batch</th><th>Expiry</th>
+                        <th>Line</th><th>Rack</th><th>MFR code</th><th>Qty</th><th>FQty</th>
+                        <th>Item name</th><th>Old MRP</th><th>Pack</th><th>Batch</th><th>Expiry</th>
                         <th>New MRP</th><th>HSN</th><th>S.Rate</th><th>Scheme %</th><th>Disc %</th>
-                        <th>GST %</th><th>GST Amt</th><th>Line total</th><th />
+                        <th>GST %</th><th>Amount</th><th>Line total</th><th>Matched medicine</th><th />
                       </tr></thead>
                       <tbody>
                         {pdfInvoice.lines.map((line, index) => (
                           <tr key={`${line.lineNumber || index}-${index}`}>
                             <td>{line.lineNumber || index + 1}</td>
-                            <td>{updatePdfLineField(index, line, 'supplierItemName')}</td>
-                            <td>
-                              <select aria-label={`Line ${line.lineNumber || index + 1} catalogue medicine`}
-                                value={line.medicineId || ''} onChange={(event) => updatePdfLine(index, 'medicineId', event.target.value)}>
-                                <option value="">Select medicine</option>
-                                {meds.map((medicine) => <option key={medicine.id} value={medicine.id}>{medicine.brandName}</option>)}
-                              </select>
-                            </td>
                             <td>{updatePdfLineField(index, line, 'rackCode')}</td>
                             <td>{updatePdfLineField(index, line, 'mfrCode')}</td>
                             <td>{updatePdfLineField(index, line, 'qty', 'number')}</td>
                             <td>{updatePdfLineField(index, line, 'freeQty', 'number')}</td>
+                            <td className="pdf-item-name-cell">{updatePdfLineField(index, line, 'supplierItemName')}</td>
                             <td>{updatePdfLineField(index, line, 'oldMrp', 'number')}</td>
                             <td>{updatePdfLineField(index, line, 'pack')}</td>
                             <td>{updatePdfLineField(index, line, 'batchNo')}</td>
@@ -993,6 +1009,13 @@ export default function Purchases() {
                             <td>{updatePdfLineField(index, line, 'gstPercent', 'number')}</td>
                             <td>{updatePdfLineField(index, line, 'gstAmount', 'number')}</td>
                             <td>{updatePdfLineField(index, line, 'lineTotal', 'number')}</td>
+                            <td className="pdf-medicine-match-cell">
+                              <select aria-label={`Line ${line.lineNumber || index + 1} catalogue medicine`}
+                                value={line.medicineId || ''} onChange={(event) => updatePdfLine(index, 'medicineId', event.target.value)}>
+                                <option value="">Select medicine</option>
+                                {meds.map((medicine) => <option key={medicine.id} value={medicine.id}>{medicine.brandName}</option>)}
+                              </select>
+                            </td>
                             <td><button type="button" className="link danger" aria-label={`Remove invoice line ${index + 1}`}
                               onClick={() => removePdfLine(index)}>Remove</button></td>
                           </tr>

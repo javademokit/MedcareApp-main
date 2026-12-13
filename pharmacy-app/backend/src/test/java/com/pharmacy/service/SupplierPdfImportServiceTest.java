@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.pharmacy.common.ApiException;
@@ -65,13 +66,15 @@ class SupplierPdfImportServiceTest {
     @Test
     void importsFreeQuantityAndCalculatesEffectiveCostFromPaidAndFreePacks() {
         when(purchases.createAvenuesGrn(any(GrnRequest.class), any(SupplierPdfFooter.class),
-                eq("15979"), eq("29BXBPR6933E1Z7")))
+                eq("15979"), eq("29BXBPR6933E1Z7"), eq("18"), eq("RAVIKUMAR B.N"),
+                eq("9008457139"), eq("17770383")))
                 .thenReturn(Grn.builder().supplierInvoiceNo("INV-1").build());
 
         service.importReviewed(new SupplierPdfImportRequest(SUPPLIER_ID, invoice(line(), footer(), true)));
 
         ArgumentCaptor<GrnRequest> request = ArgumentCaptor.forClass(GrnRequest.class);
-        verify(purchases).createAvenuesGrn(request.capture(), eq(footer()), eq("15979"), eq("29BXBPR6933E1Z7"));
+        verify(purchases).createAvenuesGrn(request.capture(), eq(footer()), eq("15979"), eq("29BXBPR6933E1Z7"),
+                eq("18"), eq("RAVIKUMAR B.N"), eq("9008457139"), eq("17770383"));
         var importedLine = request.getValue().items().get(0);
         assertEquals(2, importedLine.packs());
         assertEquals(3, importedLine.freePacks());
@@ -92,7 +95,7 @@ class SupplierPdfImportServiceTest {
                 new SupplierPdfImportRequest(SUPPLIER_ID, invoice(line(), footer(), true))));
 
         assertEquals("This supplier invoice number has already been imported.", error.getMessage());
-        verify(purchases, never()).createAvenuesGrn(any(), any(), any(), any());
+        verifyNoInteractions(purchases);
     }
 
     @Test
@@ -104,7 +107,7 @@ class SupplierPdfImportServiceTest {
                 new SupplierPdfImportRequest(SUPPLIER_ID, invoice(line(), footer(), true))));
 
         assertEquals("This supplier invoice number has already been imported.", error.getMessage());
-        verify(purchases, never()).createAvenuesGrn(any(), any(), any(), any());
+        verifyNoInteractions(purchases);
     }
 
     @Test
@@ -116,7 +119,7 @@ class SupplierPdfImportServiceTest {
                 new SupplierPdfImportRequest(SUPPLIER_ID, invoice(line(), wrongFooter, true))));
 
         assertEquals("Free quantity check failed: medicine FQty values must equal footer Total F.Qty.", error.getMessage());
-        verify(purchases, never()).createAvenuesGrn(any(), any(), any(), any());
+        verifyNoInteractions(purchases);
     }
 
     @Test
@@ -128,7 +131,7 @@ class SupplierPdfImportServiceTest {
                 new SupplierPdfImportRequest(SUPPLIER_ID, invoice(line(), wrongFooter, true))));
 
         assertEquals("Invoice amount check failed: sum of line totals plus rounding must equal invoice amount.", error.getMessage());
-        verify(purchases, never()).createAvenuesGrn(any(), any(), any(), any());
+        verifyNoInteractions(purchases);
     }
 
     @Test
@@ -140,7 +143,7 @@ class SupplierPdfImportServiceTest {
                 new SupplierPdfImportRequest(SUPPLIER_ID, invoice(line(), wrongFooter, true))));
 
         assertEquals("Quantity check failed: medicine Qty values must equal footer Total Qty.", error.getMessage());
-        verify(purchases, never()).createAvenuesGrn(any(), any(), any(), any());
+        verifyNoInteractions(purchases);
     }
 
     @Test
@@ -153,7 +156,7 @@ class SupplierPdfImportServiceTest {
                 new SupplierPdfImportRequest(SUPPLIER_ID, invoice(unmatched, footer(), true))));
 
         assertEquals("Invoice line 1 must be matched to a medicine.", error.getMessage());
-        verify(purchases, never()).createAvenuesGrn(any(), any(), any(), any());
+        verifyNoInteractions(purchases);
     }
 
     @Test
@@ -215,7 +218,7 @@ class SupplierPdfImportServiceTest {
                 new SupplierPdfImportRequest(null, invoice(line(), footer(), true))));
 
         assertEquals("Select a supplier from the supplier list before importing the PDF.", error.getMessage());
-        verify(purchases, never()).createAvenuesGrn(any(), any(), any(), any());
+        verifyNoInteractions(purchases);
     }
 
     @Test
@@ -224,12 +227,13 @@ class SupplierPdfImportServiceTest {
                 new SupplierPdfImportRequest(SUPPLIER_ID, invoice(line(), footer(), false))));
 
         assertEquals("Review the OCR values and confirm them before importing stock.", error.getMessage());
-        verify(purchases, never()).createAvenuesGrn(any(), any(), any(), any());
+        verifyNoInteractions(purchases);
     }
 
     private static SupplierPdfInvoice invoice(SupplierPdfLine line, SupplierPdfFooter footer, boolean confirmed) {
         return new SupplierPdfInvoice("INV-1", LocalDate.now(), LocalDate.now().plusDays(30), "15979", "29BXBPR6933E1Z7",
-                List.of(line), footer, List.of(), confirmed);
+                null, null, null, null, null, List.of(line), footer, List.of(), confirmed,
+                "18", "RAVIKUMAR B.N", "9008457139", "17770383");
     }
 
     private static SupplierPdfLine line() {

@@ -205,19 +205,22 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; colo
 .supplier-filter .f { max-width: 360px; }
 .badge.invalid { color: var(--red); background: var(--red-bg); }
 .purchase-invoice-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.import-resolution-panel { display: grid; gap: 12px; }
+.import-resolution-panel { display: grid; gap: 12px; min-width: 0; }
 .import-resolution-panel > .alert { margin-bottom: 0; }
 .pdf-footer-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .pdf-import-checks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .pdf-import-checks .alert { margin: 0; }
-.pdf-import-table-scroll { max-height: 430px; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); }
-.pdf-import-table { min-width: 2500px; }
+.pdf-table-scroll-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
+.pdf-table-scroll-toolbar p { margin: 0; color: var(--muted); font-size: 12px; }
+.pdf-table-scroll-controls { display: flex; flex: 0 0 auto; gap: 8px; }
+.pdf-import-table-scroll { width: 100%; max-width: 100%; min-width: 0; overflow-x: auto; overflow-y: hidden; border: 1px solid var(--line); border-radius: var(--radius); -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+.pdf-import-table { width: max-content; min-width: 2500px; }
 .pdf-import-table th { position: sticky; top: 0; z-index: 1; }
 .pdf-import-table td { min-width: 90px; padding: 5px; }
-.pdf-import-table td:nth-child(2) { min-width: 210px; }
-.pdf-import-table td:nth-child(3) { min-width: 220px; }
+.pdf-import-table td.pdf-item-name-cell { min-width: 210px; }
+.pdf-import-table td.pdf-medicine-match-cell { min-width: 220px; }
 .pdf-import-table input, .pdf-import-table select { min-width: 88px; padding: 6px; }
-.pdf-import-table td:nth-child(2) input, .pdf-import-table td:nth-child(3) select { min-width: 200px; }
+.pdf-import-table td.pdf-item-name-cell input, .pdf-import-table td.pdf-medicine-match-cell select { min-width: 200px; }
 .pdf-import-table .pdf-ocr-low-confidence { border-color: #d98a18; background: #fff8e9; }
 .pdf-review-confirm { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
 .pdf-review-confirm input { width: auto; }
@@ -305,6 +308,8 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; colo
 .overlay { position: fixed; inset: 0; background: rgba(19, 38, 58, .5); display: flex; align-items: flex-start; justify-content: center; padding: 40px 16px; overflow: auto; z-index: 20; }
 .modal { background: var(--surface); border-radius: 8px; width: 100%; max-width: 640px; padding: 20px; }
 .modal.wide { max-width: 820px; }
+.modal.wide.scrollable { width: min(1280px, calc(100vw - 32px)); max-width: 1280px; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow-y: auto; overscroll-behavior: contain; }
+.modal.scrollable > .head { position: sticky; top: 0; z-index: 2; background: var(--surface); }
 .form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .form .full { grid-column: 1 / -1; }
 .pharmacy-profile-settings { margin-bottom: 20px; }

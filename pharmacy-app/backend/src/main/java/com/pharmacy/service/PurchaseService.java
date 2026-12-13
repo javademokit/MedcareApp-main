@@ -59,9 +59,25 @@ public class PurchaseService {
         return createGrn(request, "PDF_IMPORT", footer, customerCode, supplierGstin);
     }
 
+    @Transactional
+    public Grn createAvenuesGrn(
+            GrnRequest request, SupplierPdfFooter footer, String customerCode, String supplierGstin,
+            String representativeCode, String representativeName, String salesmanMobile, String edOrderNo) {
+        return createGrn(request, "PDF_IMPORT", footer, customerCode, supplierGstin,
+                representativeCode, representativeName, salesmanMobile, edOrderNo);
+    }
+
     private Grn createGrn(
             GrnRequest request, String source, SupplierPdfFooter invoiceFooter, String customerCode,
             String invoiceSupplierGstin) {
+        return createGrn(request, source, invoiceFooter, customerCode, invoiceSupplierGstin,
+                null, null, null, null);
+    }
+
+    private Grn createGrn(
+            GrnRequest request, String source, SupplierPdfFooter invoiceFooter, String customerCode,
+            String invoiceSupplierGstin, String representativeCode, String representativeName,
+            String salesmanMobile, String edOrderNo) {
         String branchId = BranchContext.requireBranchId();
         Supplier supplier = suppliers.findById(request.supplierId())
                 .orElseThrow(() -> ApiException.notFound("Supplier not found"));
@@ -194,7 +210,9 @@ public class PurchaseService {
                 .supplierId(supplier.getId()).supplierName(supplier.getName())
                 .supplierGstin(supplierGstin).supplierDrugLicenceNo(supplier.getDrugLicenceNo())
                 .supplierEmail(supplier.getEmail()).supplierInvoiceNo(invoiceNo).invoiceDate(request.invoiceDate())
-                .customerCode(customerCode).receivedDate(today).dueDate(request.dueDate()).items(grnItems)
+                .customerCode(customerCode).representativeCode(representativeCode)
+                .representativeName(representativeName).salesmanMobile(salesmanMobile).edOrderNo(edOrderNo)
+                .receivedDate(today).dueDate(request.dueDate()).items(grnItems)
                 .subtotal(subtotal).discountAmount(discountAmount)
                 .cgstAmount(cgst).sgstAmount(sgst).igstAmount(igst).roundOff(roundOff)
                 .total(net).amountPaid(ZERO).paymentStatus("UNPAID").source(source)
