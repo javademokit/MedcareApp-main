@@ -25,12 +25,23 @@ export default function Layout() {
   const { user, logout, hasRole } = useAuth();
   const { pathname } = useLocation();
   const [branches, setBranches] = useState([]);
+  const [currentBranch, setCurrentBranch] = useState(null);
   const [branchError, setBranchError] = useState('');
   const [selectedBranchId, setSelectedBranchId] = useState(localStorage.getItem('selectedBranchId') || '');
   const isAdmin = user?.roles?.includes('ADMIN');
 
   useEffect(() => {
-    if (!isAdmin) return;
+    if (!isAdmin) {
+      let active = true;
+      api.get('/branches/current').then(({ data }) => {
+        if (active) {
+          setCurrentBranch(data);
+          setBranchError('');
+        }
+      }).catch((error) => { if (active) setBranchError(errMsg(error)); });
+      return () => { active = false; };
+    }
+    setCurrentBranch(null);
     api.get('/branches').then(({ data }) => {
       setBranches(data);
       setBranchError('');
@@ -51,8 +62,19 @@ export default function Layout() {
     window.location.reload();
   };
 
-  const activeBranch = branches.find((branch) => branch.id === selectedBranchId);
+  const activeBranch = isAdmin
+    ? branches.find((branch) => branch.id === selectedBranchId)
+    : currentBranch;
   const branchName = activeBranch?.branchName || user?.branchName;
+  const configuredPharmacyName = activeBranch?.pharmacyName?.trim();
+  const licenceNumber = activeBranch?.drugLicenceNo?.trim();
+  const branchNamePharmacy = branchName?.includes('-')
+    ? branchName.slice(branchName.indexOf('-') + 1).trim()
+    : '';
+  const displayedPharmacyName = configuredPharmacyName
+    && configuredPharmacyName.toLowerCase() !== licenceNumber?.toLowerCase()
+    ? configuredPharmacyName
+    : branchNamePharmacy || 'Pharmacy';
   const pageTitle = PAGE_TITLES[pathname] || 'Pharmacy';
 
   return (
@@ -65,8 +87,7 @@ export default function Layout() {
         user={user}
         onLogout={logout}
         hasRole={hasRole}
-        pharmacyName={activeBranch?.pharmacyName}
-        branchName={branchName}
+        pharmacyName={displayedPharmacyName}
       />
       <main className="main pharmacy-main">
         <AppHeader

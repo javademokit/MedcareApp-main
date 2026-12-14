@@ -378,6 +378,8 @@ public final class Controllers {
         }
         @GetMapping("/vendors")
         public List<PurchaseVendorReport> allTimeVendors() { return svc.vendorReport(null, null); }
+        @GetMapping("/vendors/imported")
+        public List<PurchaseVendorReport> importedVendors() { return svc.importedVendorReport(); }
         @GetMapping("/supplier-revenue")
         public List<SupplierRevenueReport> supplierRevenue(@RequestParam int year,
                                                            @RequestParam(required = false) Integer month,

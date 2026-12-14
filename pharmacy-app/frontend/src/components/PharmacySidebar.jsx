@@ -93,7 +93,6 @@ export default function PharmacySidebar({
   onLogout,
   hasRole,
   pharmacyName,
-  branchName,
 }) {
   const { pathname } = useLocation();
   const [open, setOpen] = useState({ sales: true });
@@ -137,12 +136,6 @@ export default function PharmacySidebar({
         <div className="ps-brand">
           <strong>{pharmacyName || 'Pharmacy Sree'}</strong>
           <span>Dispensing and stock</span>
-          {branchName && (
-            <em className="ps-branch" title={`Logged in branch: ${branchName}`}>
-              <MapPin size={11} aria-hidden="true" />
-              {branchName}
-            </em>
-          )}
         </div>
         <button
           className="ps-toggle"

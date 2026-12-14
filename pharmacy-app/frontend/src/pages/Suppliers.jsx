@@ -48,8 +48,16 @@ export default function Suppliers() {
 
   const loadTotals = useCallback(async () => {
     try {
-      const { data } = await api.get('/reports/purchases/vendors');
-      setSupplierTotals(Object.fromEntries(data.map((vendor) => [vendor.supplierId, vendor])));
+      const [allPurchases, importedPurchases] = await Promise.all([
+        api.get('/reports/purchases/vendors'),
+        api.get('/reports/purchases/vendors/imported'),
+      ]);
+      const allBySupplier = Object.fromEntries(allPurchases.data.map((vendor) => [vendor.supplierId, vendor]));
+      const importedBySupplier = Object.fromEntries(importedPurchases.data.map((vendor) => [vendor.supplierId, vendor]));
+      setSupplierTotals(Object.fromEntries(Object.keys(allBySupplier).map((supplierId) => [supplierId, {
+        purchased: importedBySupplier[supplierId]?.purchased || 0,
+        outstanding: allBySupplier[supplierId]?.outstanding || 0,
+      }])));
     } catch (e) {
       setError((current) => current || errMsg(e));
     }
@@ -186,7 +194,7 @@ export default function Suppliers() {
               <thead>
                 <tr>
                   <th>Name</th><th>GSTIN</th><th>Drug licence no.</th><th>PAN Card No.</th><th>Email</th><th>Phone</th>
-                  <th className="num">Purchased</th><th className="num">Outstanding</th><th>Address</th><th>Status</th>
+                  <th className="num">Imported stock</th><th className="num">Outstanding</th><th>Address</th><th>Status</th>
                   <th>Actions</th>
                 </tr>
               </thead>

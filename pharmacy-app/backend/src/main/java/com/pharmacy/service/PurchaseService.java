@@ -410,7 +410,18 @@ public class PurchaseService {
     }
 
     public List<PurchaseVendorReport> vendorReport(LocalDate from, LocalDate to, String supplierId) {
-        List<Grn> list = activePurchases(from, to, supplierId);
+        return vendorReportFor(activePurchases(from, to, supplierId));
+    }
+
+    public List<PurchaseVendorReport> importedVendorReport() {
+        List<Grn> imported = activePurchases(null, null).stream()
+                .filter(purchase -> "PDF_IMPORT".equals(source(purchase))
+                        || "EXCEL_IMPORT".equals(source(purchase)))
+                .toList();
+        return vendorReportFor(imported);
+    }
+
+    private List<PurchaseVendorReport> vendorReportFor(List<Grn> list) {
         BigDecimal grandTotal = list.stream().map(this::total).reduce(ZERO, BigDecimal::add);
         return list.stream().collect(Collectors.groupingBy(Grn::getSupplierId, Collectors.toList()))
                 .entrySet().stream().map(entry -> {
