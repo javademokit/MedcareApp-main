@@ -9,25 +9,44 @@ spring:
       max-request-size: 16MB
   data:
     mongodb:
-      uri: ${SPRING_DATA_MONGODB_URI}
+      # Override with SPRING_DATA_MONGODB_URI when production MongoDB uses authentication.
+      uri: "${SPRING_DATA_MONGODB_URI:mongodb://localhost:27017/pharmacy?replicaSet=rs0}"
+  mail:
+    host: ""
+    port: 587
+    username: ""
+    password: ""
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
 app:
   jwt:
+    # Keep the actual signing key in a protected service environment or secret manager.
     secret: ${JWT_SECRET}
     expiry-minutes: 480
   default-users:
+    # Created only when this username does not already exist. Change before go-live.
     - username: admin
       full-name: Admin User
       password: Arthur_1
       roles:
         - ADMIN
       active: true
-  cors-origin: ${APP_CORS_ORIGIN}
+  # Update to the deployed frontend origin before a production build.
+  cors-origin: "http://localhost:5173"
   sms:
     twilio:
-      account-sid: ${TWILIO_ACCOUNT_SID:}
-      auth-token: ${TWILIO_AUTH_TOKEN:}
-      from-number: ${TWILIO_FROM_NUMBER:}
+      account-sid: ""
+      auth-token: ""
+      from-number: ""
 pharmacy:
+  name: PharmaOne 360
+  state-code: "29"
+  ocr:
+    tesseract-command: tesseract
   max-discount-percent: 30      # cap for non-admin staff other than pharmacists
   default-pharmacist-discount-percent: 50
   admin-max-discount-percent: 50

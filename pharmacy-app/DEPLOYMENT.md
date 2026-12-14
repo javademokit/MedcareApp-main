@@ -18,55 +18,10 @@ backup plan before entering real pharmacy data.
   frontend is built.
 - SMS and supplier email are optional and require the customer's provider credentials.
 
-## One-PC Windows install
-
-For a single Windows PC used locally (not staff PCs on a network), run
-`deploy-windows.ps1` from an elevated PowerShell window. It installs Node.js LTS,
-MongoDB Community/Shell, Temurin Java 17 and NSSM with `winget`; it installs Maven only
-when building from source. It configures a localhost-only, authenticated MongoDB replica
-set and installs the backend and frontend as Windows services. Node.js serves the built
-frontend locally; the IIS deployment below does not need Node.js on its web server.
-
-The current `deploy-windows.ps1` has not yet been updated for the environment-variable-only
-backend configuration described below. Do not use it to create or upgrade an installation
-until that script is updated.
-
-To build from source, run the script in the `pharmacy-app` source folder. To deploy artifacts
-you already built, pass the backend JAR file and the React build folder (the folder containing
-`index.html`):
-
-```powershell
-.\deploy-windows.ps1 `
-  -BackendJarPath "D:\releases\pharmacy-backend-1.0.0.jar" `
-  -FrontendBuildPath "D:\releases\frontend-dist"
-```
-
-The React build should use `VITE_API_BASE_URL=/api/v1` (the app default); the local frontend
-server proxies that path to the backend. Either mode creates a one-time Admin password and
-prompts for a MongoDB administrator password. Save the MongoDB password securely; the
-script does not retain it.
-
-Example (from the extracted source folder):
-
-```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-.\deploy-windows.ps1
-```
-
-Run PowerShell as Administrator and ensure Windows `winget` is available. The first run
-installs dependencies and prints the generated Admin password once. Keep it secure, sign in
-at `http://127.0.0.1:4173`, then change that password.
-
-The script refuses to alter an existing MongoDB service or a non-empty install directory.
-The app and database listen only on localhost, and the website uses HTTP. This is not a
-LAN/production deployment and must not be exposed to staff networks or the internet. For a
-pharmacy-wide deployment, follow the IIS/TLS, service-account, backup and hardening steps
-below before entering live pharmacy data. Re-running the script updates the app while
-preserving the database and local application properties.
-
 ## Build and copy the release
 
-From PowerShell in the `pharmacy-app` folder, using Java 17 and Node 18 or newer:
+Use Java 17+, Maven, Node.js 18+ and npm directly. Before packaging the backend, edit
+`backend/src/main/resources/application.yml` for the target installation.
 
 ```powershell
 Set-Location .\backend
@@ -86,8 +41,8 @@ C:\PharmaOne\frontend\assets\...
 ```
 
 Do not copy developer `.env` files, database files, credentials, API keys or a developer's
-MongoDB data with the release. Supply backend configuration through protected service
-environment variables; do not put production secrets in the source tree or release folder.
+MongoDB data with the release. Keep real MongoDB passwords and JWT signing secrets out of
+source control; supply those secrets securely to the backend service.
 
 ## Install MongoDB and keep its data
 
@@ -150,38 +105,23 @@ any network.
 
 ## Configure the backend
 
-Configure these variables in the backend service environment (replace placeholders with
-customer-specific values and protect them with the service account ACL or a secret manager):
+Set ordinary backend settings in `backend/src/main/resources/application.yml` before
+building. For production, change the MongoDB URI and CORS origin there. Set CORS to the exact
+frontend origin or use the same-origin IIS proxy. The initial account is configured there as
+`admin` / `Arthur_1` and is created only once when absent. Change its password before go-live.
 
-```text
-SPRING_DATA_MONGODB_URI=mongodb://pharma_app:<URL_ENCODED_PASSWORD>@127.0.0.1:27017/pharmaone?authSource=admin&replicaSet=rs0
-JWT_SECRET=<at-least-32-random-bytes-from-a-secret-manager>
-APP_CORS_ORIGIN=https://pharmacy.customer.example
-SERVER_ADDRESS=127.0.0.1
-SERVER_PORT=8080
-```
+Keep the actual MongoDB password and JWT signing secret in the backend service's protected
+environment or secret manager, not in source control. The JWT key is read from `JWT_SECRET`.
+If MongoDB authentication is enabled, supply the authenticated URI through
+`SPRING_DATA_MONGODB_URI`; otherwise the URI in `application.yml` is used.
 
-MongoDB URI, JWT secret and allowed frontend origin are required; the backend has no
-localhost or development-secret fallback. The initial Admin account is configured once in
-`application.yml` as `admin` / `Arthur_1`; on later starts it is not recreated or overwritten.
-Change the initial password before go-live and create future staff accounts through the Admin
-UI. Set optional `PHARMACY_OCR_TESSERACT_COMMAND` if Tesseract is not on the service `PATH`.
-
-Optional integrations are configured with backend service environment variables:
-
-```text
-SPRING_MAIL_HOST=<smtp-host>
-SPRING_MAIL_PORT=587
-SPRING_MAIL_USERNAME=<sender-address>
-SPRING_MAIL_PASSWORD=<smtp-app-password>
-TWILIO_ACCOUNT_SID=<account-sid>
-TWILIO_AUTH_TOKEN=<auth-token>
-TWILIO_FROM_NUMBER=<enabled-sender-number>
-```
+SMTP and Twilio settings are optional and have their non-secret configuration in
+`application.yml`. Supply actual provider passwords/API tokens through the backend service's
+protected environment instead of committing credentials.
 
 SMS and SMTP are not required for billing or inventory.
 
-Scanned Avenues Pharma invoice import runs Tesseract locally on the backend host and does not send supplier PDFs to an OCR service. Install Tesseract 5, make it executable by the backend service account, and either add it to that account's `PATH` or set `pharmacy.ocr.tesseract-command` to the full executable path. The feature currently accepts one-page PDFs up to 15 MB. Test OCR and the manual review flow with a non-production invoice before importing live stock; OCR output is never posted until a user reviews and confirms it.
+Scanned Avenues Pharma invoice import runs Tesseract locally on the backend host and does not send supplier PDFs to an OCR service. Install Tesseract 5, make it executable by the backend service account, and set `pharmacy.ocr.tesseract-command` in `application.yml` to the full executable path if it is not on `PATH`. The feature currently accepts one-page PDFs up to 15 MB. Test OCR and the manual review flow with a non-production invoice before importing live stock; OCR output is never posted until a user reviews and confirms it.
 
 ## Run the backend as a Windows service
 
@@ -221,9 +161,9 @@ VITE_API_BASE_URL=https://api.customer.example:8443/api/v1
 ```
 
 Vite embeds this value at build time. Direct API access requires HTTPS when the frontend
-uses HTTPS, and `app.cors-origin` must equal the frontend's origin (or be a comma-separated
-list of allowed frontend origins). Set `APP_CORS_ORIGIN` in the backend environment. Do not
-keep development origins in the production allowlist. Prefer IIS proxying;
+uses HTTPS, and `app.cors-origin` in `application.yml` must equal the frontend's origin (or
+be a comma-separated list of allowed frontend origins). Do not keep development origins in
+the production allowlist. Prefer IIS proxying;
 when the backend address changes, update the upstream URL in `web.config` and leave the
 frontend base URL as `/api/v1`.
 

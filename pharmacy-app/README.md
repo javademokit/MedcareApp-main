@@ -59,12 +59,11 @@ prescription-medicine bill must select an active registered Pharmacist linked to
 ## Purchases, stock import and reports
 The **Suppliers** page manages supplier records, search, purchase totals, supplier invoices and their full line/payment details, and (by role) supplier creation, editing and deactivation. The **Supplier order list** page shows branch-scoped active purchase lines by supplier, including invoice and imported medicine details, with date/search filters and daily/monthly charts of received stock units. The **Purchases** page supports manual stock entry, supplier invoice imports, payment recording, purchase details, filters, voiding with stock reversal, supplier balances and daily/monthly/vendor reports. Supplier selections remain available when entering or importing purchases. Its supplier-wise sales and purchases report compares invoice totals, paid/outstanding amounts, sales bills, units sold and billed sales for a selected month or year. Catalogue actions (add/import medicines and download the medicine template) are on **Medicines**.
 
-The **Medicine orders** page keeps a branch-specific list of requested items, supports review, edit and removal, and exports an `.xlsx` order sheet. A supplier's email address is the recipient only; sending also needs an outgoing SMTP server and a sender address. Configure `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME` and `SPRING_MAIL_PASSWORD` in the backend environment. For Gmail, use an app password. Select an active supplier with an email address, then restart the backend after configuring SMTP.
+The **Medicine orders** page keeps a branch-specific list of requested items, supports review, edit and removal, and exports an `.xlsx` order sheet. A supplier's email address is the recipient only; sending also needs an outgoing SMTP server and a sender address. Configure the SMTP host and port in `backend/src/main/resources/application.yml`; provide the sender username and password securely through the backend environment (`SPRING_MAIL_USERNAME` and `SPRING_MAIL_PASSWORD`). For Gmail, use an app password. Select an active supplier with an email address, then restart the backend after configuring SMTP.
 
-When a staff stock request is marked received, the backend submits an availability SMS through Twilio. Configure
-`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_FROM_NUMBER` in the backend environment.
+When a staff stock request is marked received, the backend submits an availability SMS through Twilio. Configure the Twilio account and sender number in `application.yml`; provide the auth token securely through the backend environment as `APP_SMS_TWILIO_AUTH_TOKEN`.
 
-The sender must be enabled for the recipient's destination. Without all three settings, the request is still marked
+The sender must be enabled for the recipient's destination. Without all required settings, the request is still marked
 received, but its SMS status shows **SMS not configured** and Admin can retry after setup. **SMS queued** means Twilio
 accepted the message; carrier delivery is not confirmed by the app.
 
@@ -83,6 +82,6 @@ Refresh tokens, 2FA, sales returns/credit notes against specific batches, purcha
 GSTR reports, prescription uploads, clinical AI features, offline mode.
 
 ## Before going live
-- Set `JWT_SECRET`, remove the seeded demo users and data (`DataSeeder`), enable TLS
+- Set a unique `JWT_SECRET`, configure the production MongoDB URI and CORS origin in `application.yml`, change the initial Admin password, and enable TLS. The app does not seed demo users or pharmacy data.
 - Review each branch's pharmacy details from the Admin **User Accounts** page before issuing bills
 - Have your licensed pharmacist confirm register formats and retention periods for your state

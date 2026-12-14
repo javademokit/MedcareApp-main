@@ -302,7 +302,9 @@ export default function UserManagement() {
                       ) : (user.roles || []).join(', ')}</td>
                       <td>{user.branchName || '—'}</td>
                       <td>{branches.find((branch) => branch.id === user.branchId)?.drugLicenceNo || '—'}</td>
-                      <td>{user.pharmacistRegNo || '—'}</td>
+                      <td>{user.pharmacistRegNo
+                        || branches.find((branch) => branch.id === user.branchId)?.pharmacistRegNo
+                        || '—'}</td>
                       <td><span className={`badge ${user.active ? 'ACTIVE' : 'REJECTED'}`}>{user.active ? 'Active' : 'Inactive'}</span></td>
                       <td>
                         {user.username?.toLowerCase() === currentUser?.username?.toLowerCase() ? (
