@@ -24,8 +24,7 @@ spring:
             enable: true
 app:
   jwt:
-    # Keep the actual signing key in a protected service environment or secret manager.
-    secret: ${JWT_SECRET}
+    # Generated once and persisted in MongoDB's application_secrets collection.
     expiry-minutes: 480
   default-users:
     # Created only when this username does not already exist. Change before go-live.

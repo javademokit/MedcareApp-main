@@ -103,7 +103,12 @@ public final class Dto {
 
     public record SupplierRequest(@NotBlank String name, String gstin, String drugLicenceNo,
                                  @Email @Size(max = 254) String email, String phone, String address,
-                                 boolean allowDuplicate) {}
+                                 boolean allowDuplicate, @Size(max = 10) String panCardNo) {
+        public SupplierRequest(String name, String gstin, String drugLicenceNo, String email,
+                               String phone, String address, boolean allowDuplicate) {
+            this(name, gstin, drugLicenceNo, email, phone, address, allowDuplicate, null);
+        }
+    }
 
     public record GrnItemReq(@NotBlank String medicineId, @NotBlank String batchNo, LocalDate mfgDate,
                              @NotNull LocalDate expiryDate, @Min(0) Integer packs, @Min(0) Integer freePacks,
@@ -144,7 +149,15 @@ public final class Dto {
             String medicineId, Map<String, Double> fieldConfidence, List<String> lowConfidenceFields) {}
     public record SupplierPdfFooter(
             BigDecimal goodsValue, BigDecimal discountValue, BigDecimal gstValue, BigDecimal rounding,
-            BigDecimal invoiceAmount, Integer totalQty, Integer totalFreeQty) {}
+            BigDecimal invoiceAmount, Integer totalQty, Integer totalFreeQty,
+            BigDecimal schemeValue, BigDecimal tcsAmount, BigDecimal adjustmentValue, BigDecimal debitNoteValue) {
+        public SupplierPdfFooter(BigDecimal goodsValue, BigDecimal discountValue, BigDecimal gstValue,
+                                 BigDecimal rounding, BigDecimal invoiceAmount, Integer totalQty,
+                                 Integer totalFreeQty) {
+            this(goodsValue, discountValue, gstValue, rounding, invoiceAmount, totalQty, totalFreeQty,
+                    null, null, null, null);
+        }
+    }
     public record SupplierPdfInvoice(
             String invoiceNo, LocalDate invoiceDate, LocalDate dueDate, String customerCode, String supplierGstin,
             String supplierName, String supplierDrugLicenceNo, String supplierPhone,
@@ -176,6 +189,13 @@ public final class Dto {
             Integer qtyDifference, Integer freeQtyDifference) {}
     public record SupplierPdfImportRequest(@NotBlank String supplierId,
                                           @NotNull @Valid SupplierPdfInvoice invoice) {}
+    public record SupplierPdfDraftSummary(String id, String supplierId, String supplierName,
+                                          String invoiceNo, LocalDate invoiceDate,
+                                          LocalDateTime updatedAt, int lineCount) {}
+    public record SupplierPdfDraftResponse(String id, String supplierId, String fileName,
+                                           SupplierPdfPreview preview,
+                                           LocalDateTime createdAt, LocalDateTime updatedAt) {}
+    public record SupplierPdfDraftFile(String fileName, byte[] content) {}
     public record PurchaseDetail(Grn purchase, List<SupplierPayment> payments) {}
     public record PurchaseFilters(LocalDate from, LocalDate to, String supplierId, String paymentStatus,
                                   String source, String q, int page, int pageSize, String sort, String direction) {}
@@ -241,11 +261,25 @@ public final class Dto {
                                 @NotBlank @Size(max = 30) String drugLicenceNo,
                                 @NotBlank @Size(max = 15) String gstin,
                                 @Email @Size(max = 254) String email,
-                                @Size(max = 100) String pharmacistRegNo) {}
+                                @Size(max = 100) String pharmacistRegNo,
+                                @Size(max = 10) String panCardNo) {
+        public BranchRequest(String branchName, String pharmacyName, String pharmacyAddress,
+                             String drugLicenceNo, String gstin, String email, String pharmacistRegNo) {
+            this(branchName, pharmacyName, pharmacyAddress, drugLicenceNo, gstin, email,
+                    pharmacistRegNo, null);
+        }
+    }
     public record BranchResponse(String id, String branchName, String pharmacyName, String pharmacyAddress,
                                  String drugLicenceNo, String gstin, boolean active,
                                  String updatedBy, LocalDateTime updatedAt, String email,
-                                 String pharmacistRegNo) {}
+                                 String pharmacistRegNo, String panCardNo) {
+        public BranchResponse(String id, String branchName, String pharmacyName, String pharmacyAddress,
+                              String drugLicenceNo, String gstin, boolean active, String updatedBy,
+                              LocalDateTime updatedAt, String email, String pharmacistRegNo) {
+            this(id, branchName, pharmacyName, pharmacyAddress, drugLicenceNo, gstin, active,
+                    updatedBy, updatedAt, email, pharmacistRegNo, null);
+        }
+    }
     public record PatientLookupResponse(boolean registered, String patientRegNo, String name, String phone,
                                         String address,
                                         PatientType patientType, Integer patientAge) {}

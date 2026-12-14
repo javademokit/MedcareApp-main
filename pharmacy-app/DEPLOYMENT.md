@@ -41,8 +41,8 @@ C:\PharmaOne\frontend\assets\...
 ```
 
 Do not copy developer `.env` files, database files, credentials, API keys or a developer's
-MongoDB data with the release. Keep real MongoDB passwords and JWT signing secrets out of
-source control; supply those secrets securely to the backend service.
+MongoDB data with the release. Keep MongoDB passwords out of source control and supply them
+securely to the backend service.
 
 ## Install MongoDB and keep its data
 
@@ -110,10 +110,11 @@ building. For production, change the MongoDB URI and CORS origin there. Set CORS
 frontend origin or use the same-origin IIS proxy. The initial account is configured there as
 `admin` / `Arthur_1` and is created only once when absent. Change its password before go-live.
 
-Keep the actual MongoDB password and JWT signing secret in the backend service's protected
-environment or secret manager, not in source control. The JWT key is read from `JWT_SECRET`.
-If MongoDB authentication is enabled, supply the authenticated URI through
-`SPRING_DATA_MONGODB_URI`; otherwise the URI in `application.yml` is used.
+The backend generates its JWT signing key on first startup and stores it in MongoDB's
+`application_secrets` collection. Restrict database access and protect database backups; removing
+or replacing this record invalidates existing login tokens. If MongoDB authentication is enabled,
+supply the authenticated URI through `SPRING_DATA_MONGODB_URI`; otherwise the URI in
+`application.yml` is used.
 
 SMTP and Twilio settings are optional and have their non-secret configuration in
 `application.yml`. Supply actual provider passwords/API tokens through the backend service's

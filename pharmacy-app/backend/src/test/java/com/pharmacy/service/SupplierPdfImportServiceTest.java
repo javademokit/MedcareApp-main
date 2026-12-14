@@ -14,6 +14,7 @@ import com.pharmacy.common.ApiException;
 import com.pharmacy.model.Grn;
 import com.pharmacy.model.Medicine;
 import com.pharmacy.model.Supplier;
+import com.pharmacy.model.SupplierInvoiceDocument;
 import com.pharmacy.model.SupplierItemMap;
 import com.pharmacy.repo.Repos.GrnRepository;
 import com.pharmacy.repo.Repos.MedicineRepository;
@@ -25,6 +26,7 @@ import com.pharmacy.web.Dto.SupplierPdfImportRequest;
 import com.pharmacy.web.Dto.SupplierPdfInvoice;
 import com.pharmacy.web.Dto.SupplierPdfLine;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -68,10 +70,17 @@ class SupplierPdfImportServiceTest {
         when(purchases.createAvenuesGrn(any(GrnRequest.class), any(SupplierPdfFooter.class),
                 eq("15979"), eq("29BXBPR6933E1Z7"), eq("18"), eq("RAVIKUMAR B.N"),
                 eq("9008457139"), eq("17770383")))
-                .thenReturn(Grn.builder().supplierInvoiceNo("INV-1").build());
+                .thenReturn(Grn.builder().id("grn-1").branchId("branch-1").supplierInvoiceNo("INV-1").build());
+        when(mongo.save(any(SupplierInvoiceDocument.class))).thenAnswer(call -> {
+            SupplierInvoiceDocument document = call.getArgument(0);
+            document.setId("document-1");
+            return document;
+        });
+        when(grns.save(any(Grn.class))).thenAnswer(call -> call.getArgument(0));
 
-        service.importReviewed(new SupplierPdfImportRequest(SUPPLIER_ID, invoice(line(), footer(), true)));
+        Grn imported = importReviewed(SUPPLIER_ID, invoice(line(), footer(), true));
 
+        assertEquals("document-1", imported.getInvoiceDocumentId());
         ArgumentCaptor<GrnRequest> request = ArgumentCaptor.forClass(GrnRequest.class);
         verify(purchases).createAvenuesGrn(request.capture(), eq(footer()), eq("15979"), eq("29BXBPR6933E1Z7"),
                 eq("18"), eq("RAVIKUMAR B.N"), eq("9008457139"), eq("17770383"));
@@ -81,10 +90,16 @@ class SupplierPdfImportServiceTest {
         assertEquals(new BigDecimal("20.000000"), importedLine.effectiveUnitCost());
         assertEquals(new BigDecimal("54.24"), importedLine.mrp());
         assertEquals("VIAL", importedLine.pack());
+        ArgumentCaptor<SupplierInvoiceDocument> document = ArgumentCaptor.forClass(SupplierInvoiceDocument.class);
+        verify(mongo).save(document.capture());
+        assertEquals("grn-1", document.getValue().getGrnId());
+        assertEquals("branch-1", document.getValue().getBranchId());
+        assertEquals("%PDF-1.4\n", new String(document.getValue().getContent(), StandardCharsets.UTF_8));
         ArgumentCaptor<SupplierItemMap> mapping = ArgumentCaptor.forClass(SupplierItemMap.class);
         verify(itemMaps).save(mapping.capture());
         assertEquals(MEDICINE_ID, mapping.getValue().getMedicineId());
         assertEquals("PAN40MGINJ", mapping.getValue().getNormalizedSupplierItemName());
+        verify(medicines, never()).save(any(Medicine.class));
     }
 
     @Test
@@ -92,7 +107,7 @@ class SupplierPdfImportServiceTest {
         when(grns.existsBySupplierIdAndSupplierInvoiceNoIgnoreCase(SUPPLIER_ID, "INV-1")).thenReturn(true);
 
         ApiException error = assertThrows(ApiException.class, () -> service.importReviewed(
-                new SupplierPdfImportRequest(SUPPLIER_ID, invoice(line(), footer(), true))));
+                new SupplierPdfImportRequest(SUPPLIER_ID, invoice(line(), footer(), true)), pdf()));
 
         assertEquals("This supplier invoice number has already been imported.", error.getMessage());
         verifyNoInteractions(purchases);
@@ -104,7 +119,7 @@ class SupplierPdfImportServiceTest {
                 .thenReturn(true);
 
         ApiException error = assertThrows(ApiException.class, () -> service.importReviewed(
-                new SupplierPdfImportRequest(SUPPLIER_ID, invoice(line(), footer(), true))));
+                new SupplierPdfImportRequest(SUPPLIER_ID, invoice(line(), footer(), true)), pdf()));
 
         assertEquals("This supplier invoice number has already been imported.", error.getMessage());
         verifyNoInteractions(purchases);
@@ -116,7 +131,7 @@ class SupplierPdfImportServiceTest {
                 bd("0.17"), bd("100.17"), 2, 2);
 
         ApiException error = assertThrows(ApiException.class, () -> service.importReviewed(
-                new SupplierPdfImportRequest(SUPPLIER_ID, invoice(line(), wrongFooter, true))));
+                new SupplierPdfImportRequest(SUPPLIER_ID, invoice(line(), wrongFooter, true)), pdf()));
 
         assertEquals("Free quantity check failed: medicine FQty values must equal footer Total F.Qty.", error.getMessage());
         verifyNoInteractions(purchases);
@@ -128,7 +143,7 @@ class SupplierPdfImportServiceTest {
                 bd("0.17"), bd("100.18"), 2, 3);
 
         ApiException error = assertThrows(ApiException.class, () -> service.importReviewed(
-                new SupplierPdfImportRequest(SUPPLIER_ID, invoice(line(), wrongFooter, true))));
+                new SupplierPdfImportRequest(SUPPLIER_ID, invoice(line(), wrongFooter, true)), pdf()));
 
         assertEquals("Invoice amount check failed: sum of line totals plus rounding must equal invoice amount.", error.getMessage());
         verifyNoInteractions(purchases);
@@ -140,7 +155,7 @@ class SupplierPdfImportServiceTest {
                 bd("0.17"), bd("100.17"), 3, 3);
 
         ApiException error = assertThrows(ApiException.class, () -> service.importReviewed(
-                new SupplierPdfImportRequest(SUPPLIER_ID, invoice(line(), wrongFooter, true))));
+                new SupplierPdfImportRequest(SUPPLIER_ID, invoice(line(), wrongFooter, true)), pdf()));
 
         assertEquals("Quantity check failed: medicine Qty values must equal footer Total Qty.", error.getMessage());
         verifyNoInteractions(purchases);
@@ -153,7 +168,7 @@ class SupplierPdfImportServiceTest {
                 bd("20"), bd("0"), bd("0"), bd("0"), bd("0"), bd("100"), null, null, null);
 
         ApiException error = assertThrows(ApiException.class, () -> service.importReviewed(
-                new SupplierPdfImportRequest(SUPPLIER_ID, invoice(unmatched, footer(), true))));
+                new SupplierPdfImportRequest(SUPPLIER_ID, invoice(unmatched, footer(), true)), pdf()));
 
         assertEquals("Invoice line 1 must be matched to a medicine.", error.getMessage());
         verifyNoInteractions(purchases);
@@ -201,6 +216,10 @@ class SupplierPdfImportServiceTest {
         assertEquals(SUPPLIER_ID, preview.supplierId());
         assertEquals("Avenues Pharma Distributors", preview.supplierName());
         assertEquals("INV-1", preview.invoice().invoiceNo());
+        verify(medicines, never()).save(any(Medicine.class));
+        verify(itemMaps, never()).save(any(SupplierItemMap.class));
+        verify(grns, never()).save(any(Grn.class));
+        verifyNoInteractions(purchases);
     }
 
     @Test
@@ -215,7 +234,7 @@ class SupplierPdfImportServiceTest {
     @Test
     void requiresSupplierSelectionForPdfImport() {
         ApiException error = assertThrows(ApiException.class, () -> service.importReviewed(
-                new SupplierPdfImportRequest(null, invoice(line(), footer(), true))));
+                new SupplierPdfImportRequest(null, invoice(line(), footer(), true)), pdf()));
 
         assertEquals("Select a supplier from the supplier list before importing the PDF.", error.getMessage());
         verifyNoInteractions(purchases);
@@ -224,7 +243,7 @@ class SupplierPdfImportServiceTest {
     @Test
     void blocksImportUntilOcrReviewIsConfirmed() {
         ApiException error = assertThrows(ApiException.class, () -> service.importReviewed(
-                new SupplierPdfImportRequest(SUPPLIER_ID, invoice(line(), footer(), false))));
+                new SupplierPdfImportRequest(SUPPLIER_ID, invoice(line(), footer(), false)), pdf()));
 
         assertEquals("Review the OCR values and confirm them before importing stock.", error.getMessage());
         verifyNoInteractions(purchases);
@@ -234,6 +253,15 @@ class SupplierPdfImportServiceTest {
         return new SupplierPdfInvoice("INV-1", LocalDate.now(), LocalDate.now().plusDays(30), "15979", "29BXBPR6933E1Z7",
                 null, null, null, null, null, List.of(line), footer, List.of(), confirmed,
                 "18", "RAVIKUMAR B.N", "9008457139", "17770383");
+    }
+
+    private Grn importReviewed(String supplierId, SupplierPdfInvoice invoice) {
+        return service.importReviewed(new SupplierPdfImportRequest(supplierId, invoice), pdf());
+    }
+
+    private static MockMultipartFile pdf() {
+        return new MockMultipartFile("file", "invoice.pdf", "application/pdf",
+                "%PDF-1.4\n".getBytes(StandardCharsets.UTF_8));
     }
 
     private static SupplierPdfLine line() {

@@ -98,6 +98,8 @@ public class SupplierService {
         supplier.setGstin(gstin);
         supplier.setStateCode(gstin.substring(0, 2));
         supplier.setDrugLicenceNo(SupplierValidation.normalizeLicence(request.drugLicenceNo()));
+        String panCardNo = SupplierValidation.normalizePan(request.panCardNo());
+        supplier.setPanCardNo(panCardNo.isBlank() ? null : panCardNo);
         supplier.setEmail(request.email() == null || request.email().isBlank() ? null : request.email().trim());
         supplier.setPhone(SupplierValidation.normalizePhone(request.phone()));
         supplier.setAddress(request.address().trim());

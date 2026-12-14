@@ -4,6 +4,7 @@ import com.pharmacy.common.ApiException;
 import com.pharmacy.model.Medicine;
 import com.pharmacy.model.Grn;
 import com.pharmacy.model.Supplier;
+import com.pharmacy.model.SupplierInvoiceDocument;
 import com.pharmacy.model.SupplierItemMap;
 import com.pharmacy.repo.Repos.GrnRepository;
 import com.pharmacy.repo.Repos.MedicineRepository;
@@ -20,8 +21,10 @@ import jakarta.annotation.PostConstruct;
 import org.bson.Document;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.io.IOException;
 import java.text.Normalizer;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -40,6 +43,7 @@ import org.springframework.web.multipart.MultipartFile;
 @RequiredArgsConstructor
 public class SupplierPdfImportService {
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
+    private static final long MAX_PDF_BYTES = 15L * 1024 * 1024;
     private final AvenuesInvoiceOcrService ocr;
     private final SupplierRepository suppliers;
     private final MedicineRepository medicines;
@@ -96,13 +100,33 @@ public class SupplierPdfImportService {
         return checks(supplier, invoice);
     }
 
+    public SupplierPdfPreview reviewDraft(String supplierId, SupplierPdfInvoice invoice) {
+        if (blank(supplierId))
+            throw ApiException.bad("Select a supplier from the supplier list before saving this draft.");
+        if (invoice == null)
+            throw ApiException.bad("Invoice values are required to save this draft.");
+        return checks(supplier(supplierId), invoice);
+    }
+
     @Transactional
-    public Grn importReviewed(SupplierPdfImportRequest request) {
+    public Grn importReviewed(SupplierPdfImportRequest request, MultipartFile originalPdf) {
         if (request == null || blank(request.supplierId()))
             throw ApiException.bad("Select a supplier from the supplier list before importing the PDF.");
         SupplierPdfInvoice invoice = request.invoice();
         if (invoice == null || !invoice.reviewConfirmed())
             throw ApiException.bad("Review the OCR values and confirm them before importing stock.");
+        byte[] pdfContent = originalPdfContent(originalPdf);
+        return importReviewedStored(request, pdfContent, originalPdfName(originalPdf, invoice.invoiceNo()));
+    }
+
+    @Transactional
+    public Grn importReviewedStored(SupplierPdfImportRequest request, byte[] pdfContent, String pdfFileName) {
+        if (request == null || blank(request.supplierId()))
+            throw ApiException.bad("Select a supplier from the supplier list before importing the PDF.");
+        SupplierPdfInvoice invoice = request.invoice();
+        if (invoice == null || !invoice.reviewConfirmed())
+            throw ApiException.bad("Review the OCR values and confirm them before importing stock.");
+        validateStoredPdf(pdfContent, pdfFileName);
         if (invoice.invoiceNo() == null || invoice.invoiceNo().isBlank() || invoice.invoiceNo().length() > 50)
             throw ApiException.bad("A valid supplier invoice number is required.");
         if (invoice.invoiceDate() == null) throw ApiException.bad("Invoice date is required.");
@@ -154,11 +178,57 @@ public class SupplierPdfImportService {
         String supplierId = supplier.getId();
         GrnRequest grnRequest = new GrnRequest(supplier.getId(), invoiceNo,
                 invoice.invoiceDate(), items, invoice.dueDate());
-        var grn = purchases.createAvenuesGrn(grnRequest, footer, invoice.customerCode(), invoice.supplierGstin(),
+        Grn grn = purchases.createAvenuesGrn(grnRequest, footer, invoice.customerCode(), invoice.supplierGstin(),
                 invoice.representativeCode(), invoice.representativeName(),
                 invoice.salesmanMobile(), invoice.edOrderNo());
+        SupplierInvoiceDocument document = mongo.save(SupplierInvoiceDocument.builder()
+                .grnId(grn.getId()).branchId(grn.getBranchId()).fileName(pdfFileName)
+                .content(pdfContent).createdAt(LocalDateTime.now(InventoryService.IST)).build());
+        grn.setInvoiceDocumentId(document.getId());
+        grn = grns.save(grn);
         mappedLines.forEach(line -> saveMapping(supplierId, line));
         return grn;
+    }
+
+    static byte[] originalPdfContent(MultipartFile file) {
+        if (file == null || file.isEmpty())
+            throw ApiException.bad("Attach the original supplier invoice PDF before importing.");
+        if (file.getSize() > MAX_PDF_BYTES)
+            throw ApiException.bad("PDF must be 15 MB or smaller.");
+        String name = file.getOriginalFilename();
+        if (name == null || !name.toLowerCase(Locale.ROOT).endsWith(".pdf"))
+            throw ApiException.bad("Only PDF invoices can be attached to a purchase.");
+        try {
+            byte[] content = file.getBytes();
+            if (content.length < 5 || content[0] != '%' || content[1] != 'P'
+                    || content[2] != 'D' || content[3] != 'F' || content[4] != '-')
+                throw ApiException.bad("The attached invoice is not a valid PDF file.");
+            return content;
+        } catch (IOException exception) {
+            throw ApiException.bad("Could not read the original invoice PDF.");
+        }
+    }
+
+    private static void validateStoredPdf(byte[] content, String fileName) {
+        if (content == null || content.length < 5)
+            throw ApiException.bad("Attach the original supplier invoice PDF before importing.");
+        if (content.length > MAX_PDF_BYTES)
+            throw ApiException.bad("PDF must be 15 MB or smaller.");
+        if (fileName == null || !fileName.toLowerCase(Locale.ROOT).endsWith(".pdf"))
+            throw ApiException.bad("Only PDF invoices can be attached to a purchase.");
+        if (content[0] != '%' || content[1] != 'P' || content[2] != 'D'
+                || content[3] != 'F' || content[4] != '-')
+            throw ApiException.bad("The attached invoice is not a valid PDF file.");
+    }
+
+    static String originalPdfName(MultipartFile file, String invoiceNo) {
+        String name = file.getOriginalFilename();
+        String baseName = name == null ? "" : name.replace('\\', '/');
+        baseName = baseName.substring(baseName.lastIndexOf('/') + 1)
+                .replaceAll("[^A-Za-z0-9._ -]", "_").replaceAll("\\s+", "_");
+        String fallback = blank(invoiceNo) ? "supplier-invoice" : invoiceNo;
+        return baseName.isBlank() ? "invoice-" + fallback.replaceAll("[^A-Za-z0-9._-]", "_") + ".pdf"
+                : baseName;
     }
 
     private SupplierPdfPreview checks(Supplier supplier, SupplierPdfInvoice invoice) {

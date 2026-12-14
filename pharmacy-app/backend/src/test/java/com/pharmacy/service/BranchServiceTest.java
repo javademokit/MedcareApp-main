@@ -51,12 +51,13 @@ class BranchServiceTest {
 
         var result = service.create(new BranchRequest("  Whitefield   Shop ", "Sri Sai Pharma",
                 "Whitefield\n560049", "KA -861-249970", "29BXBPR6933E1Z2", "shop@example.com",
-                "KA-861-249970"), "admin");
+                "KA-861-249970", "abcde1234f"), "admin");
 
         assertEquals("Whitefield Shop", result.branchName());
         assertEquals("Whitefield\n560049", result.pharmacyAddress());
         assertEquals("shop@example.com", result.email());
         assertEquals("KA-861-249970", result.pharmacistRegNo());
+        assertEquals("ABCDE1234F", result.panCardNo());
         verify(users).findAll();
         verify(mongo).updateMulti(any(Query.class), any(Update.class), eq(Batch.class));
         verify(audit).log("BRANCH_CREATED", "Branch", "branch-1", "Whitefield Shop");
@@ -66,6 +67,13 @@ class BranchServiceTest {
     void rejectsInvalidBranchLicenceBeforeSaving() {
         assertThrows(ApiException.class, () -> service.create(new BranchRequest("Main", "Sri Sai Pharma",
                 "Whitefield 560049", "x", "29BXBPR6933E1Z2", null, "KA-861-249970"), "admin"));
+    }
+
+    @Test
+    void rejectsMalformedBranchPan() {
+        assertThrows(ApiException.class, () -> service.create(new BranchRequest("Main", "Sri Sai Pharma",
+                "Whitefield 560049", "KA-861-249970", "29BXBPR6933E1Z2", null,
+                "KA-861-249970", "not-a-pan"), "admin"));
     }
 
     @Test

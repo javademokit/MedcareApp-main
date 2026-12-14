@@ -82,6 +82,6 @@ Refresh tokens, 2FA, sales returns/credit notes against specific batches, purcha
 GSTR reports, prescription uploads, clinical AI features, offline mode.
 
 ## Before going live
-- Set a unique `JWT_SECRET`, configure the production MongoDB URI and CORS origin in `application.yml`, change the initial Admin password, and enable TLS. The app does not seed demo users or pharmacy data.
+- Configure the production MongoDB URI and CORS origin in `application.yml`, change the initial Admin password, and enable TLS. The backend generates its JWT signing key on first startup and stores it in MongoDB's `application_secrets` collection; protect database access and backups. Removing or replacing that record invalidates existing login tokens.
 - Review each branch's pharmacy details from the Admin **User Accounts** page before issuing bills
 - Have your licensed pharmacist confirm register formats and retention periods for your state

@@ -16,6 +16,7 @@ public final class SupplierValidation {
     private static final String GSTIN_PATTERN = "^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$";
     private static final String LICENCE_PATTERN = "^[A-Z0-9./ -]{5,30}$";
     private static final String PHONE_PATTERN = "^[6-9][0-9]{9}$";
+    private static final String PAN_PATTERN = "^[A-Z]{5}[0-9]{4}[A-Z]$";
 
     private SupplierValidation() {}
 
@@ -29,6 +30,17 @@ public final class SupplierValidation {
 
     public static String normalizeLicence(String licence) {
         return licence == null ? "" : licence.trim().replaceAll("\\s+", " ").toUpperCase(Locale.ROOT);
+    }
+
+    public static String normalizePan(String pan) {
+        return pan == null ? "" : pan.trim().toUpperCase(Locale.ROOT);
+    }
+
+    public static String panError(String pan) {
+        String normalized = normalizePan(pan);
+        if (!normalized.isBlank() && !normalized.matches(PAN_PATTERN))
+            return "PAN must be 10 characters, e.g. ABCDE1234F.";
+        return null;
     }
 
     public static String licenceError(String licence) {
@@ -66,6 +78,8 @@ public final class SupplierValidation {
         String licence = normalizeLicence(supplier.getDrugLicenceNo());
         if (!licence.matches(LICENCE_PATTERN))
             issues.add("Drug licence number must be 5-30 letters, numbers, spaces, /, - or ..");
+        String panError = panError(supplier.getPanCardNo());
+        if (panError != null) issues.add(panError);
         if (supplier.getAddress() == null || supplier.getAddress().isBlank()) issues.add("Supplier address is missing.");
         return issues;
     }
@@ -78,6 +92,8 @@ public final class SupplierValidation {
         if (gstinError != null) return gstinError;
         String licenceError = licenceError(request.drugLicenceNo());
         if (licenceError != null) return licenceError;
+        String panError = panError(request.panCardNo());
+        if (panError != null) return panError;
         if (!normalizePhone(request.phone()).matches(PHONE_PATTERN))
             return "Phone must be a 10-digit Indian mobile number, e.g. 8095042235.";
         if (request.address() == null || request.address().isBlank()) return "Address is required.";

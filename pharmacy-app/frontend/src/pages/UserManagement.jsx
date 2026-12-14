@@ -13,6 +13,7 @@ const EMPTY_BRANCH = {
   drugLicenceNo: '',
   pharmacistRegNo: '',
   gstin: '',
+  panCardNo: '',
 };
 
 export default function UserManagement() {
@@ -100,6 +101,7 @@ export default function UserManagement() {
       drugLicenceNo: branch.drugLicenceNo,
       pharmacistRegNo: branch.pharmacistRegNo || '',
       gstin: branch.gstin,
+      panCardNo: branch.panCardNo || '',
     });
     setBranchSaved('');
     setBranchError('');
@@ -219,6 +221,11 @@ export default function UserManagement() {
                 <input required maxLength={15} value={branchForm.gstin}
                   onChange={(e) => { setBranchSaved(''); setBranchForm({ ...branchForm, gstin: e.target.value }); }} />
             </label>
+            <label className="f">PAN Card No. (optional)
+              <input maxLength={10} pattern="[A-Za-z]{5}[0-9]{4}[A-Za-z]" value={branchForm.panCardNo}
+                placeholder="ABCDE1234F"
+                onChange={(e) => { setBranchSaved(''); setBranchForm({ ...branchForm, panCardNo: e.target.value.toUpperCase() }); }} />
+            </label>
             <div className="row full">
                 <button className="btn" type="submit" disabled={branchSaving}>
                   {branchSaving ? 'Saving...' : editingBranchId ? 'Save branch' : 'Create branch'}
@@ -244,7 +251,7 @@ export default function UserManagement() {
             <div className="scroll">
               <table className="tbl">
                 <thead>
-                  <tr><th>Branch</th><th>Pharmacy name</th><th>Email</th><th>Address</th><th>Drug licence no.</th><th>Pharmacist registration</th><th>GSTIN</th><th>Actions</th></tr>
+                  <tr><th>Branch</th><th>Pharmacy name</th><th>Email</th><th>Address</th><th>Drug licence no.</th><th>Pharmacist registration</th><th>GSTIN</th><th>PAN Card No.</th><th>Actions</th></tr>
                 </thead>
                 <tbody>
                   {branches.map((branch) => (
@@ -256,6 +263,7 @@ export default function UserManagement() {
                       <td>{branch.drugLicenceNo}</td>
                       <td>{branch.pharmacistRegNo || '—'}</td>
                       <td>{branch.gstin}</td>
+                      <td>{branch.panCardNo || '—'}</td>
                       <td><button className="btn ghost sm" type="button" onClick={() => editBranch(branch)}>Edit</button></td>
                     </tr>
                   ))}

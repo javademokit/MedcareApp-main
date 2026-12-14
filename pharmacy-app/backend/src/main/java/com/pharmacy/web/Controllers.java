@@ -18,6 +18,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -163,6 +164,8 @@ public final class Controllers {
     public static class PurchaseController {
         private final PurchaseService svc; private final PurchaseImportService imports;
         private final SupplierPdfImportService pdfImports;
+        private final SupplierPdfImportDraftService pdfDrafts;
+        private final SupplierInvoiceDocumentService invoiceDocuments;
         private final ObjectMapper objectMapper;
         @PostMapping("/grn") @ResponseStatus(HttpStatus.CREATED) @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")
         public Grn grn(@Valid @RequestBody GrnRequest r) { return svc.createGrn(r); }
@@ -205,10 +208,64 @@ public final class Controllers {
                                                      @RequestParam("file") MultipartFile file) {
             return pdfImports.preview(supplierId, file);
         }
-        @PostMapping("/import/pdf") @ResponseStatus(HttpStatus.CREATED)
+        @GetMapping("/import/pdf/drafts")
         @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")
-        public Grn importSupplierPdf(@Valid @RequestBody SupplierPdfImportRequest request) {
-            return pdfImports.importReviewed(request);
+        public List<SupplierPdfDraftSummary> listSupplierPdfDrafts(Authentication authentication) {
+            return pdfDrafts.list(authentication.getName());
+        }
+        @PostMapping(value = "/import/pdf/drafts", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+        @ResponseStatus(HttpStatus.CREATED)
+        @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")
+        public SupplierPdfDraftResponse saveSupplierPdfDraft(
+                @RequestParam String supplierId,
+                @RequestPart("invoice") @Valid SupplierPdfInvoice invoice,
+                @RequestPart("file") MultipartFile file,
+                Authentication authentication) {
+            return pdfDrafts.save(supplierId, invoice, file, authentication.getName());
+        }
+        @GetMapping("/import/pdf/drafts/{id}")
+        @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")
+        public SupplierPdfDraftResponse getSupplierPdfDraft(@PathVariable String id, Authentication authentication) {
+            return pdfDrafts.get(id, authentication.getName());
+        }
+        @PutMapping("/import/pdf/drafts/{id}")
+        @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")
+        public SupplierPdfDraftResponse updateSupplierPdfDraft(@PathVariable String id,
+                                                               @Valid @RequestBody SupplierPdfInvoice invoice,
+                                                               Authentication authentication) {
+            return pdfDrafts.update(id, invoice, authentication.getName());
+        }
+        @GetMapping("/import/pdf/drafts/{id}/file")
+        @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")
+        public ResponseEntity<byte[]> supplierPdfDraftFile(@PathVariable String id, Authentication authentication) {
+            SupplierPdfDraftFile file = pdfDrafts.file(id, authentication.getName());
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_DISPOSITION,
+                            ContentDisposition.attachment().filename(file.fileName()).build().toString())
+                    .header("X-Content-Type-Options", "nosniff")
+                    .contentType(MediaType.APPLICATION_PDF)
+                    .contentLength(file.content().length)
+                    .body(file.content());
+        }
+        @DeleteMapping("/import/pdf/drafts/{id}")
+        @ResponseStatus(HttpStatus.NO_CONTENT)
+        @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")
+        public void deleteSupplierPdfDraft(@PathVariable String id, Authentication authentication) {
+            pdfDrafts.delete(id, authentication.getName());
+        }
+        @PostMapping("/import/pdf/drafts/{id}/import")
+        @ResponseStatus(HttpStatus.CREATED)
+        @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")
+        public Grn importSupplierPdfDraft(@PathVariable String id, Authentication authentication) {
+            return pdfDrafts.importDraft(id, authentication.getName());
+        }
+        @PostMapping(value = "/import/pdf", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+        @ResponseStatus(HttpStatus.CREATED)
+        @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")
+        public Grn importSupplierPdf(@RequestParam String supplierId,
+                                     @RequestPart("invoice") @Valid SupplierPdfInvoice invoice,
+                                     @RequestPart("file") MultipartFile file) {
+            return pdfImports.importReviewed(new SupplierPdfImportRequest(supplierId, invoice), file);
         }
         @GetMapping @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER','AUDITOR')")
         public PurchasePage list(@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
@@ -226,6 +283,18 @@ public final class Controllers {
         @GetMapping("/{id}") @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER','AUDITOR')")
         public PurchaseDetail get(@PathVariable String id) {
             return new PurchaseDetail(svc.get(id), svc.payments(id));
+        }
+        @GetMapping("/{id}/invoice-pdf")
+        @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER','AUDITOR')")
+        public ResponseEntity<byte[]> invoicePdf(@PathVariable String id) {
+            var pdf = invoiceDocuments.forPurchase(svc.get(id));
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_DISPOSITION,
+                            ContentDisposition.attachment().filename(pdf.fileName()).build().toString())
+                    .header("X-Content-Type-Options", "nosniff")
+                    .contentType(MediaType.APPLICATION_PDF)
+                    .contentLength(pdf.content().length)
+                    .body(pdf.content());
         }
         @PostMapping("/{id}/payments") @ResponseStatus(HttpStatus.CREATED)
         @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")

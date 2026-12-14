@@ -5,7 +5,7 @@ import { useAuth } from '../auth';
 import { date, dateTime, money } from '../fmt';
 import { Empty, Field, Modal } from '../components/ui';
 
-const emptySupplier = { name: '', gstin: '', drugLicenceNo: '', email: '', phone: '', address: '' };
+const emptySupplier = { name: '', gstin: '', drugLicenceNo: '', panCardNo: '', email: '', phone: '', address: '' };
 
 export default function Suppliers() {
   const { hasRole } = useAuth();
@@ -102,6 +102,7 @@ export default function Suppliers() {
         name: supplierForm.name,
         gstin: supplierForm.gstin,
         drugLicenceNo: supplierForm.drugLicenceNo,
+        panCardNo: supplierForm.panCardNo,
         email: supplierForm.email,
         phone: supplierForm.phone,
         address: supplierForm.address,
@@ -184,7 +185,7 @@ export default function Suppliers() {
             <table className="tbl">
               <thead>
                 <tr>
-                  <th>Name</th><th>GSTIN</th><th>Drug licence no.</th><th>Email</th><th>Phone</th>
+                  <th>Name</th><th>GSTIN</th><th>Drug licence no.</th><th>PAN Card No.</th><th>Email</th><th>Phone</th>
                   <th className="num">Purchased</th><th className="num">Outstanding</th><th>Address</th><th>Status</th>
                   <th>Actions</th>
                 </tr>
@@ -196,6 +197,7 @@ export default function Suppliers() {
                       && <span className="badge invalid" title={supplier.invalidDetails.join(' ')}>Invalid details</span>}</td>
                     <td>{supplier.gstin || '—'}</td>
                     <td>{supplier.drugLicenceNo || '—'}</td>
+                    <td>{supplier.panCardNo || '—'}</td>
                     <td>{supplier.email || '—'}</td>
                     <td>{supplier.phone || '—'}</td>
                     <td className="num">{money(supplierTotals[supplier.id]?.purchased || 0)}</td>
@@ -286,6 +288,11 @@ export default function Suppliers() {
             <Field label="Drug licence no.">
               <input required minLength={5} maxLength={30} value={supplierForm.drugLicenceNo || ''}
                 onChange={(event) => setSupplierForm({ ...supplierForm, drugLicenceNo: event.target.value.toUpperCase() })} />
+            </Field>
+            <Field label="PAN Card No. (optional)">
+              <input maxLength={10} pattern="[A-Za-z]{5}[0-9]{4}[A-Za-z]" value={supplierForm.panCardNo || ''}
+                placeholder="ABCDE1234F"
+                onChange={(event) => setSupplierForm({ ...supplierForm, panCardNo: event.target.value.toUpperCase() })} />
             </Field>
             <Field label="Email">
               <input type="email" maxLength={254} value={supplierForm.email || ''}

@@ -208,6 +208,13 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; colo
 .import-resolution-panel { display: grid; gap: 12px; min-width: 0; }
 .import-resolution-panel > .alert { margin-bottom: 0; }
 .pdf-footer-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.pdf-footer-summary { padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: #f7f9f8; }
+.pdf-footer-summary h3 { margin: 0 0 10px; font-size: 15px; }
+.pdf-footer-summary-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.pdf-footer-summary-grid > div { display: grid; min-width: 0; gap: 4px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.pdf-footer-summary-grid span { color: var(--muted); font-size: 11px; }
+.pdf-footer-summary-grid b { overflow-wrap: anywhere; font-size: 13px; }
+.pdf-footer-summary-grid .pdf-footer-summary-total { border-width: 2px; }
 .pdf-import-checks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .pdf-import-checks .alert { margin: 0; }
 .pdf-table-scroll-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
@@ -521,6 +528,7 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; colo
   .user-management-panel .section-heading { align-items: flex-start; }
   .supplier-info { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pdf-footer-fields, .pdf-import-checks { grid-template-columns: minmax(0, 1fr); }
+  .pdf-footer-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .medicine-order-grid { grid-template-columns: minmax(0, 1fr); }
   .medicine-order-grid .f.full { grid-column: auto; }
   .head > .row { width: 100%; }

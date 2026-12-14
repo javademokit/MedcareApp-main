@@ -20,6 +20,7 @@ public class Branch {
     private String drugLicenceNo;
     private String pharmacistRegNo;
     private String gstin;
+    private String panCardNo;
     private boolean active;
     private String createdBy;
     private LocalDateTime createdAt;

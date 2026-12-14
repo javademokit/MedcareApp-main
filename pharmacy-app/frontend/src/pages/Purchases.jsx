@@ -12,6 +12,19 @@ const blankPdfLine = {
   schemePercent: '0', discountPercent: '0', gstPercent: '', gstAmount: '', lineTotal: '',
   medicineId: '', fieldConfidence: {}, lowConfidenceFields: [],
 };
+const supplierPdfFooterFields = [
+  ['goodsValue', 'Goods value'],
+  ['discountValue', 'Discount value'],
+  ['schemeValue', 'Scheme value'],
+  ['tcsAmount', 'TCS amount'],
+  ['gstValue', 'GST value'],
+  ['adjustmentValue', 'Adjustment value'],
+  ['debitNoteValue', 'Debit note value'],
+  ['rounding', 'Rounding'],
+  ['invoiceAmount', 'Invoice amount'],
+  ['totalQty', 'Footer total Qty', 'quantity'],
+  ['totalFreeQty', 'Footer total F.Qty', 'quantity'],
+];
 const localDateString = (value) => `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`;
 const today = localDateString(new Date());
 const supplierPdfChecks = (invoice) => {
@@ -69,6 +82,7 @@ export default function Purchases() {
   const [list, setList] = useState([]);
   const [purchasePage, setPurchasePage] = useState({ page: 0, pageSize: 25, total: 0, netTotal: 0, paidTotal: 0, balanceTotal: 0 });
   const [purchaseError, setPurchaseError] = useState('');
+  const [invoicePdfError, setInvoicePdfError] = useState('');
   const [filters, setFilters] = useState({ from: '', to: '', supplierId: '', status: '', source: '', q: '', page: 0, pageSize: 25 });
   const [detail, setDetail] = useState(null);
   const [paymentTarget, setPaymentTarget] = useState(null);
@@ -96,6 +110,12 @@ export default function Purchases() {
   const [pdfFile, setPdfFile] = useState(null);
   const [pdfPreview, setPdfPreview] = useState(null);
   const [pdfSupplierId, setPdfSupplierId] = useState('');
+  const [pdfDrafts, setPdfDrafts] = useState([]);
+  const [pdfDraftsLoading, setPdfDraftsLoading] = useState(false);
+  const [pdfDraftId, setPdfDraftId] = useState(null);
+  const [pdfDraftFileName, setPdfDraftFileName] = useState('');
+  const [pdfDraftDirty, setPdfDraftDirty] = useState(false);
+  const [pdfDraftMessage, setPdfDraftMessage] = useState('');
   const pdfTableScrollRef = useRef(null);
   const [open, setOpen] = useState(false);
   const [h, setH] = useState({ supplierId: '', supplierInvoiceNo: '', invoiceDate: today, dueDate: '' });
@@ -134,6 +154,17 @@ export default function Purchases() {
       setSupplierError('');
     } catch (x) {
       setSupplierError(errMsg(x));
+    }
+  };
+  const loadPdfDrafts = async () => {
+    setPdfDraftsLoading(true);
+    try {
+      const { data } = await api.get('/purchases/import/pdf/drafts');
+      setPdfDrafts(data || []);
+    } catch (error) {
+      setStockImportError(errMsg(error));
+    } finally {
+      setPdfDraftsLoading(false);
     }
   };
 
@@ -317,6 +348,23 @@ export default function Purchases() {
     }
   };
 
+  const downloadInvoicePdf = async (purchase) => {
+    setInvoicePdfError('');
+    try {
+      const { data } = await api.get(`/purchases/${purchase.id}/invoice-pdf`, { responseType: 'blob' });
+      const url = URL.createObjectURL(data);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `invoice-${purchase.supplierInvoiceNo || purchase.id}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      setInvoicePdfError(errMsg(error));
+    }
+  };
+
   const downloadStockTemplate = async () => {
     setStockImportError('');
     try {
@@ -356,6 +404,10 @@ export default function Purchases() {
   const previewSupplierPdf = async (file, supplierId = pdfSupplierId) => {
     if (!file || !supplierId) return;
     setStockImportError('');
+    setPdfDraftId(null);
+    setPdfDraftFileName('');
+    setPdfDraftDirty(false);
+    setPdfDraftMessage('');
     setPdfPreview(null);
     setStockImporting(true);
     const formData = new FormData();
@@ -371,7 +423,89 @@ export default function Purchases() {
     }
   };
 
+  const openPdfDraft = async (id) => {
+    setStockImportError('');
+    setPdfDraftMessage('');
+    setStockImporting(true);
+    try {
+      const { data } = await api.get(`/purchases/import/pdf/drafts/${id}`);
+      setPdfSupplierId(data.supplierId);
+      setPdfFile(null);
+      setPdfDraftId(data.id);
+      setPdfDraftFileName(data.fileName);
+      setPdfDraftDirty(false);
+      setPdfPreview(data.preview);
+    } catch (error) {
+      setStockImportError(errMsg(error));
+    } finally {
+      setStockImporting(false);
+    }
+  };
+
+  const savePdfDraft = async () => {
+    if (!pdfPreview?.invoice || !pdfSupplierId || (!pdfDraftId && !pdfFile)) return;
+    setStockImportError('');
+    setPdfDraftMessage('');
+    setStockImporting(true);
+    try {
+      let data;
+      if (pdfDraftId) {
+        ({ data } = await api.put(`/purchases/import/pdf/drafts/${pdfDraftId}`, pdfPreview.invoice));
+      } else {
+        const formData = new FormData();
+        formData.append('supplierId', pdfSupplierId);
+        formData.append('invoice', new Blob([JSON.stringify(pdfPreview.invoice)], { type: 'application/json' }));
+        formData.append('file', pdfFile);
+        ({ data } = await api.post('/purchases/import/pdf/drafts', formData));
+      }
+      setPdfDraftId(data.id);
+      setPdfDraftFileName(data.fileName);
+      setPdfPreview(data.preview);
+      setPdfDraftDirty(false);
+      setPdfDraftMessage('Draft saved. No stock has been added; you can reopen and edit it later.');
+      await loadPdfDrafts();
+    } catch (error) {
+      setStockImportError(errMsg(error));
+    } finally {
+      setStockImporting(false);
+    }
+  };
+
+  const deletePdfDraft = async (draft) => {
+    if (!window.confirm(`Delete the saved invoice draft for ${draft.supplierName}?`)) return;
+    setStockImportError('');
+    setStockImporting(true);
+    try {
+      await api.delete(`/purchases/import/pdf/drafts/${draft.id}`);
+      setPdfDrafts((current) => current.filter((item) => item.id !== draft.id));
+    } catch (error) {
+      setStockImportError(errMsg(error));
+    } finally {
+      setStockImporting(false);
+    }
+  };
+
+  const downloadPdfDraft = async () => {
+    if (!pdfDraftId) return;
+    setStockImportError('');
+    try {
+      const { data } = await api.get(`/purchases/import/pdf/drafts/${pdfDraftId}/file`, { responseType: 'blob' });
+      const url = URL.createObjectURL(data);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = pdfDraftFileName || 'supplier-invoice.pdf';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      setStockImportError(errMsg(error));
+    }
+  };
+
   const updatePdfInvoice = (field, value) => {
+    if (pdfDraftId) setPdfDraftDirty(true);
+    setPdfDraftMessage('');
     setPdfPreview((current) => current && ({
       ...current,
       invoice: { ...current.invoice, [field]: value },
@@ -379,6 +513,8 @@ export default function Purchases() {
   };
 
   const updatePdfFooter = (field, value) => {
+    if (pdfDraftId) setPdfDraftDirty(true);
+    setPdfDraftMessage('');
     setPdfPreview((current) => current && ({
       ...current,
       invoice: { ...current.invoice, footer: { ...current.invoice.footer, [field]: value } },
@@ -386,6 +522,8 @@ export default function Purchases() {
   };
 
   const updatePdfLine = (index, field, value) => {
+    if (pdfDraftId) setPdfDraftDirty(true);
+    setPdfDraftMessage('');
     setPdfPreview((current) => current && ({
       ...current,
       invoice: {
@@ -398,6 +536,8 @@ export default function Purchases() {
   };
 
   const addPdfLine = () => {
+    if (pdfDraftId) setPdfDraftDirty(true);
+    setPdfDraftMessage('');
     setPdfPreview((current) => current && ({
       ...current,
       invoice: {
@@ -408,6 +548,8 @@ export default function Purchases() {
   };
 
   const removePdfLine = (index) => {
+    if (pdfDraftId) setPdfDraftDirty(true);
+    setPdfDraftMessage('');
     setPdfPreview((current) => current && ({
       ...current,
       invoice: {
@@ -418,19 +560,30 @@ export default function Purchases() {
   };
 
   const importReviewedPdf = async () => {
-    if (!pdfPreview?.invoice) return;
+    if (!pdfPreview?.invoice || (!pdfFile && !pdfDraftId) || pdfDraftDirty) return;
     setStockImportError('');
     setStockImportResult(null);
     setStockImporting(true);
     try {
-      const { data } = await api.post('/purchases/import/pdf', {
-        supplierId: pdfSupplierId,
-        invoice: pdfPreview.invoice,
-      });
+      let data;
+      if (pdfDraftId) {
+        ({ data } = await api.post(`/purchases/import/pdf/drafts/${pdfDraftId}/import`));
+      } else {
+        const formData = new FormData();
+        formData.append('supplierId', pdfSupplierId);
+        formData.append('invoice', new Blob([JSON.stringify(pdfPreview.invoice)], { type: 'application/json' }));
+        formData.append('file', pdfFile);
+        ({ data } = await api.post('/purchases/import/pdf', formData));
+      }
       setStockImportOpen(false);
       setPdfFile(null);
       setPdfPreview(null);
+      setPdfDraftId(null);
+      setPdfDraftFileName('');
+      setPdfDraftDirty(false);
+      setPdfDraftMessage('');
       setStockImportResult(data);
+      loadPdfDrafts();
       try {
         const [purchasesResponse, medicinesResponse] = await Promise.all([
           api.get('/purchases', { params: filters }),
@@ -465,11 +618,13 @@ export default function Purchases() {
       line[field] !== null && line[field] !== undefined && line[field] !== ''
     ))
   ));
-  const canImportReviewedPdf = Boolean(pdfInvoice && pdfSupplierId && pdfPreview?.supplierId === pdfSupplierId && pdfInvoice.invoiceNo
+  const canImportReviewedPdf = Boolean(pdfInvoice && (pdfFile || pdfDraftId) && pdfSupplierId
+    && pdfPreview?.supplierId === pdfSupplierId && pdfInvoice.invoiceNo
     && pdfInvoice.invoiceDate && pdfInvoice.dueDate && pdfInvoice.customerCode && pdfInvoice.supplierGstin
     && pdfInvoice.reviewConfirmed && pdfFooterReady && pdfLinesReady)
     && !pdfPreview.duplicateInvoice
-    && pdfChecks.amountMatches && pdfChecks.qtyMatches && pdfChecks.freeQtyMatches;
+    && pdfChecks.amountMatches && pdfChecks.qtyMatches && pdfChecks.freeQtyMatches
+    && !pdfDraftDirty;
 
   const updatePdfLineField = (index, line, field, type = 'text') => (
     <input
@@ -564,7 +719,12 @@ export default function Purchases() {
                 setPdfFile(null);
                 setPdfPreview(null);
                 setPdfSupplierId('');
+                setPdfDraftId(null);
+                setPdfDraftFileName('');
+                setPdfDraftDirty(false);
+                setPdfDraftMessage('');
                 setStockImportOpen(true);
+                loadPdfDrafts();
               }}>
                 Import stock
               </button>
@@ -756,6 +916,12 @@ export default function Purchases() {
             <p>Representative {detail.purchase.representativeCode ? `${detail.purchase.representativeCode} - ` : ''}{detail.purchase.representativeName || '—'} · Salesman mobile {detail.purchase.salesmanMobile || '—'} · ED Order {detail.purchase.edOrderNo || '—'}</p>
             <p>Subtotal {money(detail.purchase.subtotal)} · Discount {money(detail.purchase.discountAmount)} · CGST {money(detail.purchase.cgstAmount)} · SGST {money(detail.purchase.sgstAmount)} · IGST {money(detail.purchase.igstAmount)} · Total <b>{money(detail.purchase.total)}</b></p>
             <p>Paid {money(detail.purchase.amountPaid)} · Outstanding {money(Number(detail.purchase.total || 0) - Number(detail.purchase.amountPaid || 0))} · {detail.purchase.paymentStatus}</p>
+             {detail.purchase.invoiceDocumentId && (
+               <button type="button" className="btn ghost" onClick={() => downloadInvoicePdf(detail.purchase)}>
+                 Download original invoice PDF
+               </button>
+             )}
+             {invoicePdfError && <div className="alert err" role="alert">{invoicePdfError}</div>}
           </div>
           <div className="scroll">
             <table className="tbl"><thead><tr><th>Medicine</th><th>Pack</th><th>Batch</th><th>Expiry</th><th className="num">Invoice Qty + free</th><th className="num">Stock units</th><th className="num">S.Rate</th><th className="num">Effective cost / pack</th><th className="num">Old MRP</th><th className="num">New MRP</th><th className="num">GST</th><th className="num">Line total</th></tr></thead>
@@ -793,7 +959,12 @@ export default function Purchases() {
 
       {stockImportOpen && (
         <Modal title="Import supplier stock invoice" wide scrollable
-          onClose={() => { if (!stockImporting) setStockImportOpen(false); }}>
+          onClose={() => {
+            if (stockImporting) return;
+            if (pdfPreview?.invoice && (!pdfDraftId || pdfDraftDirty)
+              && !window.confirm('Close and discard this unsaved invoice review?')) return;
+            setStockImportOpen(false);
+          }}>
           {stockImportError && <div className="alert err" role="alert">{stockImportError}</div>}
           <div className="tabs" role="tablist" aria-label="Stock import format">
             <button type="button" role="tab" aria-selected={stockImportMode === 'EXCEL'}
@@ -887,13 +1058,43 @@ export default function Purchases() {
           )}
           {stockImportMode === 'PDF' && (
             <form onSubmit={(event) => event.preventDefault()} className="stack">
+              {!pdfPreview && (
+                <section className="import-resolution-panel">
+                  <div className="row">
+                    <b>Saved supplier invoice drafts</b>
+                    <span className="grow" />
+                    <button type="button" className="btn ghost sm"
+                      disabled={pdfDraftsLoading || stockImporting} onClick={loadPdfDrafts}>
+                      {pdfDraftsLoading ? 'Refreshing...' : 'Refresh'}
+                    </button>
+                  </div>
+                  {pdfDraftsLoading && <p className="muted">Loading saved drafts...</p>}
+                  {!pdfDraftsLoading && !pdfDrafts.length && <p className="muted">No saved invoice drafts.</p>}
+                  {!pdfDraftsLoading && pdfDrafts.map((draft) => (
+                    <div className="row" key={draft.id}>
+                      <span className="grow">
+                        <b>{draft.supplierName}</b> · Invoice {draft.invoiceNo || 'number not detected'}
+                        <small>{draft.lineCount} lines · Updated {draft.updatedAt?.replace('T', ' ').slice(0, 16) || 'recently'}</small>
+                      </span>
+                      <button type="button" className="btn ghost sm" disabled={stockImporting}
+                        onClick={() => openPdfDraft(draft.id)}>Continue editing</button>
+                      <button type="button" className="btn ghost sm" disabled={stockImporting}
+                        onClick={() => deletePdfDraft(draft)}>Delete</button>
+                    </div>
+                  ))}
+                </section>
+              )}
               <Field label="Select supplier" full>
                 <select required value={pdfSupplierId} onChange={(event) => {
                   const supplierId = event.target.value;
                   setPdfSupplierId(supplierId);
+                  setPdfDraftId(null);
+                  setPdfDraftFileName('');
+                  setPdfDraftDirty(false);
+                  setPdfDraftMessage('');
                   setPdfPreview(null);
                   if (supplierId && pdfFile) previewSupplierPdf(pdfFile, supplierId);
-                }}>
+                }} disabled={stockImporting || Boolean(pdfDraftId) || Boolean(pdfPreview)}>
                   <option value="">Select a supplier</option>
                   {suppliers.map((supplier) => (
                     <option key={supplier.id} value={supplier.id}>
@@ -903,15 +1104,30 @@ export default function Purchases() {
                 </select>
               </Field>
               <Field label="Scanned Avenues Pharma invoice PDF" full>
-                <input type="file" accept=".pdf,application/pdf" required disabled={stockImporting || !pdfSupplierId} onChange={(event) => {
+                <input type="file" accept=".pdf,application/pdf" required={!pdfDraftId}
+                  disabled={stockImporting || !pdfSupplierId || Boolean(pdfDraftId)} onChange={(event) => {
                   const file = event.target.files?.[0] || null;
                   setPdfFile(file);
                   setPdfPreview(null);
+                  setPdfDraftId(null);
+                  setPdfDraftFileName('');
+                  setPdfDraftDirty(false);
+                  setPdfDraftMessage('');
                   setStockImportError('');
                   if (file && pdfSupplierId) previewSupplierPdf(file, pdfSupplierId);
                 }} />
               </Field>
-              <p className="import-help">Select the supplier from your supplier list. Invoice number and date are read from the PDF when selected. Local OCR creates a review preview only; it does not save stock or supplier payments.</p>
+              {pdfDraftId && (
+                <div className="alert">
+                  Editing saved draft <b>{pdfDraftFileName}</b>. No stock has been added.
+                  {' '}<button type="button" className="link" onClick={downloadPdfDraft}>Download original PDF</button>
+                </div>
+              )}
+              {pdfDraftMessage && <div className="alert ok" role="status">{pdfDraftMessage}</div>}
+              {pdfDraftId && pdfDraftDirty && (
+                <div className="alert warn" role="status">You have unsaved edits. Save this draft before importing or closing.</div>
+              )}
+              <p className="import-help">Select the supplier from your supplier list. The OCR preview is read-only. Confirmed imports save the purchase and original PDF without creating or editing medicine catalogue records.</p>
               <div className="row">
                 <span className="grow" />
                 {stockImporting && !pdfPreview && <span className="muted">Reading invoice...</span>}
@@ -945,13 +1161,9 @@ export default function Purchases() {
                       onChange={(event) => updatePdfInvoice('edOrderNo', event.target.value)} /></Field>
                   </div>
                   <div className="form pdf-footer-fields">
-                    {[
-                      ['goodsValue', 'Goods value'], ['discountValue', 'Discount value'], ['gstValue', 'GST value'],
-                      ['rounding', 'Rounding'], ['invoiceAmount', 'Invoice amount'],
-                      ['totalQty', 'Footer total Qty'], ['totalFreeQty', 'Footer total F.Qty'],
-                    ].map(([field, label]) => (
+                    {supplierPdfFooterFields.map(([field, label, type]) => (
                       <Field key={field} label={label}>
-                        <input type="number" step="any" value={pdfFooter[field] ?? ''}
+                        <input type="number" step={type === 'quantity' ? '1' : 'any'} value={pdfFooter[field] ?? ''}
                           onChange={(event) => updatePdfFooter(field, event.target.value)} />
                       </Field>
                     ))}
@@ -1023,8 +1235,29 @@ export default function Purchases() {
                       </tbody>
                     </table>
                   </div>
+                  <section className="pdf-footer-summary" aria-label="Supplier invoice totals">
+                    <h3>Supplier invoice totals</h3>
+                    <div className="pdf-footer-summary-grid">
+                      {supplierPdfFooterFields.map(([field, label, type]) => {
+                        const value = pdfFooter[field];
+                        const missing = value === null || value === undefined || value === '';
+                        return (
+                          <div key={field} className={field === 'invoiceAmount' ? 'pdf-footer-summary-total' : ''}>
+                            <span>{label}</span>
+                            <b>{missing ? 'Not detected - verify on PDF'
+                              : type === 'quantity' ? value : money(value)}</b>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
                   <div className="row">
                     <button type="button" className="btn ghost" onClick={addPdfLine}>Add missing medicine line</button>
+                    <button type="button" className="btn ghost"
+                      disabled={stockImporting || (!pdfDraftId && !pdfFile) || (Boolean(pdfDraftId) && !pdfDraftDirty)}
+                      onClick={savePdfDraft}>
+                      {stockImporting ? 'Saving draft...' : pdfDraftId ? 'Save draft changes' : 'Save draft (no stock change)'}
+                    </button>
                     <span className="grow" />
                     <label className="pdf-review-confirm">
                       <input type="checkbox" checked={Boolean(pdfInvoice.reviewConfirmed)}

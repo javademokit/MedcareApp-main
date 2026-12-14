@@ -79,6 +79,9 @@ public class BranchService {
         if (updated.getPharmacistRegNo() == null) {
             updated.setPharmacistRegNo(existing.getPharmacistRegNo());
         }
+        if (updated.getPanCardNo() == null) {
+            updated.setPanCardNo(existing.getPanCardNo());
+        }
         updated.setId(existing.getId());
         updated.setCreatedBy(existing.getCreatedBy());
         updated.setCreatedAt(existing.getCreatedAt());
@@ -105,6 +108,7 @@ public class BranchService {
         String licence = SupplierValidation.normalizeLicence(request.drugLicenceNo());
         String pharmacistRegNo = request.pharmacistRegNo() == null ? "" : request.pharmacistRegNo().trim();
         String gstin = SupplierValidation.normalizeGstin(request.gstin());
+        String panCardNo = SupplierValidation.normalizePan(request.panCardNo());
         String email = clean(request.email());
         if (branchName.isBlank()) throw ApiException.bad("Branch name is required.");
         if (name.isBlank()) throw ApiException.bad("Pharmacy name is required.");
@@ -115,6 +119,8 @@ public class BranchService {
         if (licenceError != null) throw ApiException.bad(licenceError);
         String gstinError = SupplierValidation.gstinError(gstin);
         if (gstinError != null) throw ApiException.bad(gstinError);
+        String panError = SupplierValidation.panError(panCardNo);
+        if (panError != null) throw ApiException.bad(panError);
         boolean duplicate = branches.findAll().stream().anyMatch(branch ->
                 !branch.getId().equals(existingId) && branch.isActive()
                         && branchName.equalsIgnoreCase(branch.getBranchName()));
@@ -123,6 +129,7 @@ public class BranchService {
         return Branch.builder().branchName(branchName).pharmacyName(name).pharmacyAddress(address)
                 .email(email.isBlank() ? null : email).drugLicenceNo(licence)
                 .pharmacistRegNo(pharmacistRegNo.isBlank() ? null : pharmacistRegNo).gstin(gstin)
+                .panCardNo(panCardNo.isBlank() ? null : panCardNo)
                 .updatedBy(actor).updatedAt(now).build();
     }
 
@@ -193,6 +200,6 @@ public class BranchService {
         return new BranchResponse(branch.getId(), branch.getBranchName(), branch.getPharmacyName(),
                 branch.getPharmacyAddress(), branch.getDrugLicenceNo(), branch.getGstin(),
                 branch.isActive(), branch.getUpdatedBy(), branch.getUpdatedAt(), branch.getEmail(),
-                branch.getPharmacistRegNo());
+                branch.getPharmacistRegNo(), branch.getPanCardNo());
     }
 }

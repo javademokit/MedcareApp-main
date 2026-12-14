@@ -24,6 +24,7 @@ public class Grn {
     private String supplierDrugLicenceNo;
     private String supplierEmail;
     private String supplierInvoiceNo;
+    private String invoiceDocumentId;
     private String customerCode;
     private String representativeCode;
     private String representativeName;
