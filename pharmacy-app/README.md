@@ -13,15 +13,12 @@ backup/restore steps, see [DEPLOYMENT.md](./DEPLOYMENT.md).
 
 ## Default logins
 
-The app does not seed demo medicines, suppliers, batches, stock or staff accounts by default.
-Configure an initial Admin account in the ignored `backend/application-local.properties` file.
-Create a Pharmacist account under User Accounts with the pharmacist's real registration number
-before dispensing prescription medicines; the app does not create a pharmacist with a fake
-registration number.
-
-Default seed-account details are configured in the ignored `backend/application-local.properties`
-file. The backend creates configured users on startup only if their usernames are not already
-assigned, and does not overwrite existing account details or passwords.
+The app does not seed demo medicines, suppliers, batches, stock or staff accounts. On a fresh
+installation it creates only the configured initial Admin account: username `admin`, password
+`Arthur_1`. The account is created only if that username is not already assigned; existing
+accounts and passwords are never overwritten. Change the initial password before exposing the
+installation to a network. Create Pharmacist accounts through User Accounts with a real
+registration number before dispensing prescription medicines.
 
 Import the pharmacy's actual medicine catalogue before billing. Schedule H/H1/X/NDPS medicines
 require an active Pharmacist account with a real registration number. An Admin creating a
@@ -62,28 +59,10 @@ prescription-medicine bill must select an active registered Pharmacist linked to
 ## Purchases, stock import and reports
 The **Suppliers** page manages supplier records, search, purchase totals, supplier invoices and their full line/payment details, and (by role) supplier creation, editing and deactivation. The **Supplier order list** page shows branch-scoped active purchase lines by supplier, including invoice and imported medicine details, with date/search filters and daily/monthly charts of received stock units. The **Purchases** page supports manual stock entry, supplier invoice imports, payment recording, purchase details, filters, voiding with stock reversal, supplier balances and daily/monthly/vendor reports. Supplier selections remain available when entering or importing purchases. Its supplier-wise sales and purchases report compares invoice totals, paid/outstanding amounts, sales bills, units sold and billed sales for a selected month or year. Catalogue actions (add/import medicines and download the medicine template) are on **Medicines**.
 
-The **Medicine orders** page keeps a branch-specific list of requested items, supports review, edit and removal, and exports an `.xlsx` order sheet. A supplier's email address is the recipient only; sending also needs an outgoing SMTP server and a sender address. Configure `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME` and `SPRING_MAIL_PASSWORD`, or add the equivalent settings to the ignored `backend/application-local.properties` file:
-
-```properties
-spring.mail.host=<SMTP host>
-spring.mail.port=587
-spring.mail.username=<sender address>
-spring.mail.password=<sender password or app password>
-spring.mail.properties.mail.smtp.auth=true
-spring.mail.properties.mail.smtp.starttls.enable=true
-```
-
-For Gmail, use an app password. The backend imports that local properties file on startup. Select an active supplier with an email address, then restart the backend after configuring SMTP.
+The **Medicine orders** page keeps a branch-specific list of requested items, supports review, edit and removal, and exports an `.xlsx` order sheet. A supplier's email address is the recipient only; sending also needs an outgoing SMTP server and a sender address. Configure `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME` and `SPRING_MAIL_PASSWORD` in the backend environment. For Gmail, use an app password. Select an active supplier with an email address, then restart the backend after configuring SMTP.
 
 When a staff stock request is marked received, the backend submits an availability SMS through Twilio. Configure
-`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_FROM_NUMBER`, or add these properties to the ignored
-`backend/application-local.properties` file:
-
-```properties
-app.sms.twilio.account-sid=<Twilio account SID>
-app.sms.twilio.auth-token=<Twilio auth token>
-app.sms.twilio.from-number=<Twilio sender number>
-```
+`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_FROM_NUMBER` in the backend environment.
 
 The sender must be enabled for the recipient's destination. Without all three settings, the request is still marked
 received, but its SMS status shows **SMS not configured** and Admin can retry after setup. **SMS queued** means Twilio

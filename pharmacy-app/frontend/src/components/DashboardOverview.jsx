@@ -1,22 +1,6 @@
 import { date, money } from '../fmt';
 import { Empty } from './ui';
 
-const SALES_VALUES = [5200, 6100, 5700, 6800, 5250, 7200, 9000];
-const COLORS = ['#23a36d', '#efa927', '#e45757', '#3478d4', '#8248c8'];
-
-const demoDate = (offsetDays) => {
-  const value = new Date();
-  value.setHours(12, 0, 0, 0);
-  value.setDate(value.getDate() + offsetDays);
-  return value;
-};
-
-const isoDate = (value) => [
-  value.getFullYear(),
-  String(value.getMonth() + 1).padStart(2, '0'),
-  String(value.getDate()).padStart(2, '0'),
-].join('-');
-
 const donutGradient = (segments) => {
   const total = segments.reduce((sum, segment) => sum + Number(segment.value || 0), 0);
   if (!total) return 'conic-gradient(#edf3f2 0deg 360deg)';
@@ -37,72 +21,8 @@ function Donut({ segments, center, label }) {
   );
 }
 
-function sampleModel() {
-  const salesTrend = SALES_VALUES.map((sales, index) => ({
-    date: isoDate(demoDate(index - SALES_VALUES.length + 1)),
-    sales,
-    bills: [18, 21, 17, 25, 22, 29, 34][index],
-  }));
-  const expiryAlerts = [
-    { medicine: 'Amoxicillin 250mg', batch: 'AMX231', days: 8, units: 10 },
-    { medicine: 'Cetirizine 10mg', batch: 'CET456', days: 14, units: 18 },
-    { medicine: 'Omeprazole 20mg', batch: 'OME789', days: 24, units: 12 },
-    { medicine: 'Azithromycin 500mg', batch: 'AZI123', days: 32, units: 8 },
-  ].map((item) => ({ ...item, expiryDate: isoDate(demoDate(item.days)) }));
-  const recentTransactions = [
-    { id: 'INV-00123', type: 'Sale', amount: 250, days: 0 },
-    { id: 'INV-00122', type: 'Sale', amount: 180, days: 0 },
-    { id: 'PUR-00089', type: 'Purchase', amount: 450, days: 1 },
-    { id: 'PAY-00056', type: 'Payment', amount: 300, days: 1 },
-    { id: 'INV-00121', type: 'Sale', amount: 320, days: 2 },
-  ].map((item) => ({ ...item, date: date(isoDate(demoDate(-item.days))) }));
-
-  return {
-    salesTotal: 45250,
-    salesTrend,
-    salesSubtitle: 'Last 7 days',
-    purchaseTotal: 22680,
-    outstanding: 6250,
-    overdueInvoices: 0,
-    totalCustomers: '1,245',
-    customerCaption: '+6.2% from last month',
-    lowStockCount: 23,
-    inventoryTotal: 856,
-    inventory: [
-      { label: 'In stock', value: 556, color: '#3478d4' },
-      { label: 'Low stock', value: 23, color: '#efa927' },
-      { label: 'Out of stock', value: 12, color: '#e45757' },
-      { label: 'Expired', value: 7, color: '#8248c8' },
-      { label: 'Not stocked', value: 258, color: '#23a36d' },
-    ],
-    topMedicines: [
-      { name: 'Paracetamol 500mg', sales: 2450 },
-      { name: 'Amoxicillin 250mg', sales: 2150 },
-      { name: 'Cetirizine 10mg', sales: 1850 },
-      { name: 'Omeprazole 20mg', sales: 1650 },
-      { name: 'Azithromycin 500mg', sales: 1250 },
-    ],
-    expiryAlerts,
-    recentTransactions,
-    payments: [
-      { label: 'Total received', value: 28450, color: '#23a36d' },
-      { label: 'Total pending', value: 6250, color: '#efa927' },
-      { label: 'Total overdue', value: 1850, color: '#e45757' },
-    ],
-    paymentCenter: money(28450),
-    paymentCenterCaption: 'received',
-    summary: [
-      { label: 'Total Revenue', value: money(45250), note: '↑ 12.5%', positive: true },
-      { label: 'Total Expenses', value: money(22680), note: '↑ 8.3%', positive: true },
-      { label: 'Net Profit', value: money(22570), note: '↑ 15.7%', positive: true },
-      { label: 'Gross Margin', value: '49.9%', note: '↑ 6.1%', positive: true },
-      { label: 'Total Transactions', value: '324', note: '↑ 9.2%', positive: true },
-    ],
-  };
-}
-
-export default function DashboardOverview({ model, isDemo, onRefresh, refreshing, dataError }) {
-  const data = model || sampleModel();
+export default function DashboardOverview({ model, onRefresh, refreshing, dataError }) {
+  const data = model || {};
   const today = new Date();
   const salesTrend = data.salesTrend || [];
   const maxSales = Math.max(1, ...salesTrend.map((day) => Number(day.sales || 0)));
@@ -116,13 +36,7 @@ export default function DashboardOverview({ model, isDemo, onRefresh, refreshing
   const chartPointList = chartPoints.map(({ x, y }) => `${x},${y}`).join(' ');
   const inventory = data.inventory || [];
   const payments = data.payments || [];
-  const kpis = data.kpis || [
-    { label: 'Total Sales', value: money(45250), change: '+12.5% from last month', icon: '₹', tone: 'teal' },
-    { label: 'Total Purchases', value: money(22680), change: '+8.3% from last month', icon: '↗', tone: 'green' },
-    { label: 'Total Profit', value: money(22570), change: '+15.7% from last month', icon: '⌁', tone: 'purple' },
-    { label: 'Total Customers', value: '1,245', change: '+6.2% from last month', icon: '♙', tone: 'orange' },
-    { label: 'Low Stock Items', value: '23', change: '3 more than last month', icon: '!', tone: 'red' },
-  ];
+  const kpis = data.kpis || [];
 
   return (
     <div className="demo-dashboard">
@@ -135,11 +49,6 @@ export default function DashboardOverview({ model, isDemo, onRefresh, refreshing
           </button>
         </div>
       </div>
-      {isDemo && (
-        <div className="dashboard-demo-notice" role="status">
-          Sample data preview · Live pharmacy data will appear here once transactions and stock are recorded.
-        </div>
-      )}
       {dataError && <div className="alert err dashboard-data-error">{dataError}</div>}
 
       <section className="dashboard-kpis" aria-label="Business summary">
@@ -163,7 +72,7 @@ export default function DashboardOverview({ model, isDemo, onRefresh, refreshing
           </div>
           {salesTrend.length ? (
             <div className="dashboard-line-chart">
-              <svg viewBox="0 0 600 220" role="img" aria-label={`${isDemo ? 'Sample ' : ''}sales trend for the last seven days`}>
+              <svg viewBox="0 0 600 220" role="img" aria-label="Sales trend for the last seven days">
                 <defs>
                   <linearGradient id="sales-area-fill" x1="0" x2="0" y1="0" y2="1">
                     <stop offset="0%" stopColor="#3478d4" stopOpacity=".24" />
@@ -194,7 +103,7 @@ export default function DashboardOverview({ model, isDemo, onRefresh, refreshing
 
         <section className="dashboard-panel">
           <div className="dashboard-panel-heading">
-            <div><h2>Top Selling Medicines</h2><span>{isDemo ? 'By sales value' : 'Recent completed bills'}</span></div>
+            <div><h2>Top Selling Medicines</h2><span>Recent completed bills</span></div>
             <span className="dashboard-period">Recent</span>
           </div>
           {data.topMedicines?.length ? (
@@ -211,13 +120,13 @@ export default function DashboardOverview({ model, isDemo, onRefresh, refreshing
 
         <section className="dashboard-panel">
           <div className="dashboard-panel-heading">
-            <div><h2>Stock Summary</h2><span>{isDemo ? 'Medicine catalogue' : 'Current branch'}</span></div>
+            <div><h2>Stock Summary</h2><span>Current branch</span></div>
           </div>
           <div className="dashboard-donut-layout">
             <Donut
               segments={inventory}
               center={<><strong>{Number(data.inventoryTotal || 0).toLocaleString('en-IN')}</strong><span>items</span></>}
-              label={`${isDemo ? 'Sample' : 'Current'} stock summary for ${data.inventoryTotal || 0} medicine items`}
+              label={`Current stock summary for ${data.inventoryTotal || 0} medicine items`}
             />
             <ul className="dashboard-donut-legend">
               {inventory.map((item) => (
@@ -277,14 +186,14 @@ export default function DashboardOverview({ model, isDemo, onRefresh, refreshing
 
         <section className="dashboard-panel">
           <div className="dashboard-panel-heading">
-            <div><h2>Payment Overview</h2><span>{isDemo ? 'Sample outstanding payments' : 'Completed sales · last 7 days'}</span></div>
+            <div><h2>Payment Overview</h2><span>Completed sales · last 7 days</span></div>
             <span className="dashboard-period">This month</span>
           </div>
           <div className="dashboard-donut-layout payment-donut-layout">
             <Donut
               segments={payments}
               center={<><strong>{data.paymentCenter || money(0)}</strong><span>{data.paymentCenterCaption || 'received'}</span></>}
-              label={`${isDemo ? 'Sample' : 'Actual'} payment summary`}
+              label="Actual payment summary"
             />
             <ul className="dashboard-donut-legend">
               {payments.map((item) => (
@@ -302,7 +211,7 @@ export default function DashboardOverview({ model, isDemo, onRefresh, refreshing
       <section className="dashboard-business-summary">
         <div className="dashboard-business-heading">
           <h2>Business Summary</h2>
-          <span>{isDemo ? 'Sample figures · This month' : 'Live figures · Reported periods'}</span>
+          <span>Live figures · Reported periods</span>
         </div>
         <div className="dashboard-business-cards">
           {(data.summary || []).map((item) => (

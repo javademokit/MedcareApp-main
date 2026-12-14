@@ -3,36 +3,31 @@ server:
 spring:
   application:
     name: pharmacy-backend
-  config:
-    import: optional:file:./application-local.properties
   servlet:
     multipart:
       max-file-size: 15MB
       max-request-size: 16MB
   data:
     mongodb:
-      uri: mongodb://localhost:27017/pharmacy?replicaSet=rs0
+      uri: ${SPRING_DATA_MONGODB_URI}
 app:
   jwt:
-    # Change in production and load from an environment variable / vault
-    secret: ${JWT_SECRET:change-this-secret-to-a-long-random-string-of-32+chars}
+    secret: ${JWT_SECRET}
     expiry-minutes: 480
   default-users:
     - username: admin
       full-name: Admin User
-      password: ${APP_ADMIN_PASSWORD:Arthur_1}
+      password: Arthur_1
       roles:
         - ADMIN
       active: true
-  cors-origin: "${APP_CORS_ORIGIN:http://localhost:5173,http://127.0.0.1:5173}"
+  cors-origin: ${APP_CORS_ORIGIN}
   sms:
     twilio:
       account-sid: ${TWILIO_ACCOUNT_SID:}
       auth-token: ${TWILIO_AUTH_TOKEN:}
       from-number: ${TWILIO_FROM_NUMBER:}
 pharmacy:
-  demo-data:
-    enabled: false
   max-discount-percent: 30      # cap for non-admin staff other than pharmacists
   default-pharmacist-discount-percent: 50
   admin-max-discount-percent: 50

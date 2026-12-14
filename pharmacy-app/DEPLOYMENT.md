@@ -27,6 +27,10 @@ when building from source. It configures a localhost-only, authenticated MongoDB
 set and installs the backend and frontend as Windows services. Node.js serves the built
 frontend locally; the IIS deployment below does not need Node.js on its web server.
 
+The current `deploy-windows.ps1` has not yet been updated for the environment-variable-only
+backend configuration described below. Do not use it to create or upgrade an installation
+until that script is updated.
+
 To build from source, run the script in the `pharmacy-app` source folder. To deploy artifacts
 you already built, pass the backend JAR file and the React build folder (the folder containing
 `index.html`):
@@ -77,13 +81,13 @@ the customer's machine, for example:
 
 ```text
 C:\PharmaOne\backend\pharmacy-backend-1.0.0.jar
-C:\PharmaOne\backend\application-local.properties
 C:\PharmaOne\frontend\index.html
 C:\PharmaOne\frontend\assets\...
 ```
 
-Do not copy developer `.env` files, local properties, database files, credentials, API keys
-or a developer's MongoDB data with the release.
+Do not copy developer `.env` files, database files, credentials, API keys or a developer's
+MongoDB data with the release. Supply backend configuration through protected service
+environment variables; do not put production secrets in the source tree or release folder.
 
 ## Install MongoDB and keep its data
 
@@ -138,61 +142,41 @@ delete or replace the MongoDB `dbPath` when updating the app. If IT runs MongoDB
 Desktop instead, keep its named data volume and never use `docker compose down -v` on live
 data (`-v` deletes the volume).
 
-The app creates the standard Main Branch only when the selected database has no branches.
-Demo data is disabled by default, and the app does not seed demo medicines, suppliers or stock.
-Configured bootstrap users are added only when their username does not already exist; existing
-passwords and account details are not overwritten. In development mode, the legacy seeded
-Manager and Cashier demo accounts are deactivated; invoice and audit attribution is retained.
+The app creates the empty Main Branch only when the selected database has no branches. It does
+not seed demo medicines, suppliers, batches, stock, sales or staff. On a fresh database, it
+creates only the configured `admin` account with the initial password `Arthur_1`; it does not
+overwrite an existing account or password. Change that password before exposing the service to
+any network.
 
 ## Configure the backend
 
-Create `C:\PharmaOne\backend\application-local.properties` with UTF-8 encoding. Restrict
-access to the Windows account running the backend, and do not commit or email the file.
-`application.yml` imports `./application-local.properties`, so set the backend service's
-working directory to `C:\PharmaOne\backend`.
+Configure these variables in the backend service environment (replace placeholders with
+customer-specific values and protect them with the service account ACL or a secret manager):
 
-Example (replace placeholders; do not use these example values as real credentials):
-
-```properties
-spring.data.mongodb.uri=mongodb://pharma_app:<URL_ENCODED_PASSWORD>@127.0.0.1:27017/pharmaone?authSource=admin&replicaSet=rs0
-server.address=127.0.0.1
-server.port=8080
-pharmacy.demo-data.enabled=false
-app.jwt.secret=<at-least-32-random-bytes-from-a-secret-manager>
-app.cors-origin=https://pharmacy.customer.example
-pharmacy.state-code=29
-# Optional custom path when Tesseract is not available on PATH.
-pharmacy.ocr.tesseract-command=C:\\Program Files\\Tesseract-OCR\\tesseract.exe
-
-# Bootstrap one initial administrator on the first run only.
-app.default-users[0].username=pharmacy-admin
-app.default-users[0].full-name=Pharmacy Administrator
-app.default-users[0].password=<unique-temporary-password>
-app.default-users[0].roles[0]=ADMIN
-app.default-users[0].active=true
+```text
+SPRING_DATA_MONGODB_URI=mongodb://pharma_app:<URL_ENCODED_PASSWORD>@127.0.0.1:27017/pharmaone?authSource=admin&replicaSet=rs0
+JWT_SECRET=<at-least-32-random-bytes-from-a-secret-manager>
+APP_CORS_ORIGIN=https://pharmacy.customer.example
+SERVER_ADDRESS=127.0.0.1
+SERVER_PORT=8080
 ```
 
-Generate a unique JWT secret and temporary administrator password for this installation.
-Start the backend once, confirm the admin can sign in, then remove the
-`app.default-users[0]...` lines and restart. The created login remains in MongoDB. Configure
-future staff accounts through the Admin UI. Do not enable development demo accounts or use the development JWT secret in production.
+MongoDB URI, JWT secret and allowed frontend origin are required; the backend has no
+localhost or development-secret fallback. The initial Admin account is configured once in
+`application.yml` as `admin` / `Arthur_1`; on later starts it is not recreated or overwritten.
+Change the initial password before go-live and create future staff accounts through the Admin
+UI. Set optional `PHARMACY_OCR_TESSERACT_COMMAND` if Tesseract is not on the service `PATH`.
 
-Optional integrations:
+Optional integrations are configured with backend service environment variables:
 
-```properties
-# Supplier email: customer's approved SMTP provider and sender/app password.
-spring.mail.host=<smtp-host>
-spring.mail.port=587
-spring.mail.username=<sender-address>
-spring.mail.password=<smtp-app-password>
-spring.mail.properties.mail.smtp.auth=true
-spring.mail.properties.mail.smtp.starttls.enable=true
-
-# Availability SMS: optional Twilio credentials.
-app.sms.twilio.account-sid=<account-sid>
-app.sms.twilio.auth-token=<auth-token>
-app.sms.twilio.from-number=<enabled-sender-number>
-
+```text
+SPRING_MAIL_HOST=<smtp-host>
+SPRING_MAIL_PORT=587
+SPRING_MAIL_USERNAME=<sender-address>
+SPRING_MAIL_PASSWORD=<smtp-app-password>
+TWILIO_ACCOUNT_SID=<account-sid>
+TWILIO_AUTH_TOKEN=<auth-token>
+TWILIO_FROM_NUMBER=<enabled-sender-number>
 ```
 
 SMS and SMTP are not required for billing or inventory.
@@ -238,9 +222,8 @@ VITE_API_BASE_URL=https://api.customer.example:8443/api/v1
 
 Vite embeds this value at build time. Direct API access requires HTTPS when the frontend
 uses HTTPS, and `app.cors-origin` must equal the frontend's origin (or be a comma-separated
-list of allowed frontend origins). Set `APP_CORS_ORIGIN` in the backend environment for
-deployments that do not use `application-local.properties`. Do not keep development origins
-in the production allowlist. Prefer IIS proxying;
+list of allowed frontend origins). Set `APP_CORS_ORIGIN` in the backend environment. Do not
+keep development origins in the production allowlist. Prefer IIS proxying;
 when the backend address changes, update the upstream URL in `web.config` and leave the
 frontend base URL as `/api/v1`.
 
@@ -252,9 +235,8 @@ Firewall. Do not allow inbound MongoDB 27017 or backend 8080 from staff PCs or t
 1. Confirm the MongoDB service is running and `rs.status()` reports a primary.
 2. Start the backend service. Check its logs/Event Viewer for a successful MongoDB connection
    and no startup errors.
-3. Sign in with the temporary admin; configure the pharmacy profile, branch, licensed
-   pharmacist and staff accounts. Change the temporary password and remove bootstrap
-   credentials from the properties file.
+3. Sign in as `admin` with the initial password `Arthur_1`; configure the pharmacy profile,
+   licensed pharmacist and staff accounts. Change the initial password before go-live.
 4. Enter the customer's supplier, medicine catalogue and opening stock through the app's
    normal purchase/import workflow. Do not use demo stock.
 5. From a separate staff PC, verify HTTPS login, Generate Invoice lookup, a test bill and invoice
@@ -276,8 +258,8 @@ Firewall. Do not allow inbound MongoDB 27017 or backend 8080 from staff PCs or t
   mongodump --uri $env:MONGODB_BACKUP_URI --out "D:\PharmaBackups\pharmaone-$(Get-Date -Format yyyy-MM-dd)"
   ```
 
-- Deploy the jar and frontend as one versioned release. Preserve `application-local.properties`
-  and MongoDB's `dbPath`; keep the previous application release available for rollback.
+- Deploy the jar and frontend as one versioned release. Preserve MongoDB's `dbPath`; keep the
+  previous application release available for rollback.
 - Monitor free disk space, MongoDB/service health, logs, backup completion and certificate
   expiry. Define who may access the Windows host, database and backups.
 - Have the customer's IT/pharmacist confirm local requirements for licensing, register

@@ -36,9 +36,12 @@ export default function Layout() {
       setBranchError('');
       const saved = localStorage.getItem('selectedBranchId');
       const validSaved = data.some((branch) => branch.id === saved);
-      const next = validSaved ? saved : user.branchId || data[0]?.id || '';
+      const validUserBranch = data.some((branch) => branch.id === user.branchId);
+      const next = validSaved ? saved : validUserBranch ? user.branchId : data[0]?.id || '';
       setSelectedBranchId(next);
       if (next) localStorage.setItem('selectedBranchId', next);
+      else localStorage.removeItem('selectedBranchId');
+      if (next && saved !== next) window.location.reload();
     }).catch((error) => setBranchError(errMsg(error)));
   }, [isAdmin, user?.branchId]);
 

@@ -278,16 +278,7 @@ export default function Dashboard() {
   if (!summary) return <div className="empty">{dashboardError || 'Loading dashboard...'}</div>;
 
   const purchaseRecords = purchasePage?.purchases || [];
-  const hasLiveActivity = Number(summary.todaySales) > 0 || Number(summary.todayBills) > 0
-    || (summary.salesTrend || []).some((day) => Number(day.sales || 0) > 0 || Number(day.bills || 0) > 0)
-    || (summary.paymentBreakdown || []).some((method) => Number(method.sales || 0) > 0)
-    || (summary.lowStock || []).length > 0 || Number(summary.expiringSoon) > 0 || Number(summary.expired) > 0
-    || expiries.length > 0 || Number(summary.purchaseTotals?.month || 0) > 0
-    || Number(purchasePage?.total || 0) > 0 || sales.length > 0 || batches.length > 0
-    || medicines.some((medicine) => medicine.active !== false);
-  const model = hasLiveActivity
-    ? buildLiveModel({ summary, sales, purchasePage, batches, medicines, expiries })
-    : null;
+  const model = buildLiveModel({ summary, sales, purchasePage, batches, medicines, expiries });
   const stockRequestsPanel = isAdmin && (
     <AdminStockRequestsPanel
       stockRequests={stockRequests}
@@ -304,7 +295,6 @@ export default function Dashboard() {
     <>
       <DashboardOverview
         model={model}
-        isDemo={!hasLiveActivity}
         onRefresh={loadDashboardData}
         refreshing={dashboardRefreshing}
         dataError={dashboardError}
