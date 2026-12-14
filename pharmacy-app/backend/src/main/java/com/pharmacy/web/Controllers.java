@@ -354,28 +354,34 @@ public final class Controllers {
         @GetMapping("/daily")
         public List<PurchaseDailyReport> daily(
                 @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-                @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-            return svc.dailyReport(from, to);
+                @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+                @RequestParam(required = false) String supplierId) {
+            return svc.dailyReport(from, to, supplierId);
         }
         @GetMapping("/monthly")
         public List<PurchaseMonthlyReport> monthly(
                 @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-                @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-            return svc.monthlyReport(from, to);
+                @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+                @RequestParam(required = false) String supplierId) {
+            return svc.monthlyReport(from, to, supplierId);
         }
         @GetMapping("/vendor-wise")
         public List<PurchaseVendorReport> vendorWise(
                 @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-                @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-            return svc.vendorReport(from, to);
+                @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+                @RequestParam(required = false) String supplierId) {
+            return svc.vendorReport(from, to, supplierId);
         }
         @GetMapping("/summary")
-        public PurchaseReportTotals summary() { return svc.reportTotals(); }
+        public PurchaseReportTotals summary(@RequestParam(required = false) String supplierId) {
+            return svc.reportTotals(supplierId);
+        }
         @GetMapping("/vendors")
         public List<PurchaseVendorReport> allTimeVendors() { return svc.vendorReport(null, null); }
         @GetMapping("/supplier-revenue")
         public List<SupplierRevenueReport> supplierRevenue(@RequestParam int year,
-                                                           @RequestParam(required = false) Integer month) {
+                                                           @RequestParam(required = false) Integer month,
+                                                           @RequestParam(required = false) String supplierId) {
             if (year < 2000 || year > Year.now(InventoryService.IST).getValue() + 1)
                 throw com.pharmacy.common.ApiException.bad("Report year is outside the supported range.");
             LocalDate from;
@@ -390,7 +396,7 @@ public final class Controllers {
                 from = period.atDay(1);
                 to = period.atEndOfMonth();
             }
-            return svc.supplierRevenue(from, to);
+            return svc.supplierRevenue(from, to, supplierId);
         }
     }
 

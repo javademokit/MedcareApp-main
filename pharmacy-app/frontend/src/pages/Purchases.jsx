@@ -96,6 +96,7 @@ export default function Purchases() {
     year: now.getFullYear(), month: now.getMonth() + 1, interval: 'MONTHLY',
   });
   const [reportError, setReportError] = useState('');
+  const [reportSupplierId, setReportSupplierId] = useState('');
   const [suppliers, setSuppliers] = useState([]);
   const [supplierError, setSupplierError] = useState('');
   const [meds, setMeds] = useState([]);
@@ -185,11 +186,12 @@ export default function Purchases() {
       setPurchaseError(errMsg(error));
     }
   };
-  const loadSupplierRevenue = async (selection = revenuePeriod) => {
+  const loadSupplierRevenue = async (selection = revenuePeriod, selectedSupplierId = reportSupplierId) => {
     setSupplierRevenueError('');
     try {
       const params = { year: Number(selection.year) };
       if (selection.interval === 'MONTHLY') params.month = Number(selection.month);
+      if (selectedSupplierId) params.supplierId = selectedSupplierId;
       const { data } = await api.get('/reports/purchases/supplier-revenue', { params });
       setSupplierRevenue(data);
     } catch (error) {
@@ -200,11 +202,13 @@ export default function Purchases() {
     loadPurchases();
     loadSuppliers();
     api.get('/medicines', { params: { limit: 500 } }).then((r) => setMeds(r.data)).catch((error) => setPurchaseError(errMsg(error)));
-    loadPurchaseReports();
-    loadSupplierRevenue();
   };
   useEffect(load, []);
   useEffect(() => { loadPurchases(); }, [filters]);
+  useEffect(() => {
+    loadPurchaseReports(reportSupplierId);
+    loadSupplierRevenue(revenuePeriod, reportSupplierId);
+  }, [reportSupplierId]);
   useEffect(() => {
     const request = location.state?.stockRequest;
     if (!request) return;
@@ -346,7 +350,7 @@ export default function Purchases() {
       setPurchaseError(errMsg(error));
     }
   };
-  const loadPurchaseReports = async () => {
+  const loadPurchaseReports = async (selectedSupplierId = reportSupplierId) => {
     setReportError('');
     const to = new Date();
     const from = new Date(to);
@@ -357,8 +361,9 @@ export default function Purchases() {
     };
     try {
       const params = { from: format(from), to: format(to) };
+      if (selectedSupplierId) params.supplierId = selectedSupplierId;
       const [summary, daily, monthly, vendors] = await Promise.all([
-        api.get('/reports/purchases/summary'),
+        api.get('/reports/purchases/summary', { params: selectedSupplierId ? { supplierId: selectedSupplierId } : {} }),
         api.get('/reports/purchases/daily', { params }),
         api.get('/reports/purchases/monthly', { params }),
         api.get('/reports/purchases/vendor-wise', { params }),
@@ -894,7 +899,12 @@ export default function Purchases() {
       <section className="panel purchase-reports">
         <div className="head">
           <div><h2>Purchase reports</h2><small>Daily, monthly and vendor-wise · last 30 days</small></div>
-          <button className="btn ghost sm" onClick={loadPurchaseReports}>Load reports</button>
+          <div className="row">
+            <label className="f">Report supplier<select value={reportSupplierId} onChange={(event) => setReportSupplierId(event.target.value)}>
+              <option value="">All suppliers</option>{suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
+            </select></label>
+            <button className="btn ghost sm" onClick={() => { loadPurchaseReports(); loadSupplierRevenue(); }}>Refresh reports</button>
+          </div>
         </div>
         {reportError && <div className="alert err">{reportError}</div>}
         {purchaseReports && <>

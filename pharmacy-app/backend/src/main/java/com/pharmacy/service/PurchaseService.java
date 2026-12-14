@@ -373,7 +373,11 @@ public class PurchaseService {
     }
 
     public List<PurchaseDailyReport> dailyReport(LocalDate from, LocalDate to) {
-        Map<LocalDate, List<Grn>> days = activePurchases(from, to).stream().collect(Collectors.groupingBy(
+        return dailyReport(from, to, null);
+    }
+
+    public List<PurchaseDailyReport> dailyReport(LocalDate from, LocalDate to, String supplierId) {
+        Map<LocalDate, List<Grn>> days = activePurchases(from, to, supplierId).stream().collect(Collectors.groupingBy(
                 this::purchaseDate, Collectors.toList()));
         return days.entrySet().stream().sorted(Map.Entry.comparingByKey()).map(entry -> {
             List<Grn> purchases = entry.getValue();
@@ -389,7 +393,11 @@ public class PurchaseService {
     }
 
     public List<PurchaseMonthlyReport> monthlyReport(LocalDate from, LocalDate to) {
-        return activePurchases(from, to).stream().collect(Collectors.groupingBy(
+        return monthlyReport(from, to, null);
+    }
+
+    public List<PurchaseMonthlyReport> monthlyReport(LocalDate from, LocalDate to, String supplierId) {
+        return activePurchases(from, to, supplierId).stream().collect(Collectors.groupingBy(
                         purchase -> YearMonth.from(purchaseDate(purchase)), Collectors.toList()))
                 .entrySet().stream().sorted(Map.Entry.comparingByKey())
                 .map(entry -> new PurchaseMonthlyReport(entry.getKey().toString(),
@@ -398,7 +406,11 @@ public class PurchaseService {
     }
 
     public List<PurchaseVendorReport> vendorReport(LocalDate from, LocalDate to) {
-        List<Grn> list = activePurchases(from, to);
+        return vendorReport(from, to, null);
+    }
+
+    public List<PurchaseVendorReport> vendorReport(LocalDate from, LocalDate to, String supplierId) {
+        List<Grn> list = activePurchases(from, to, supplierId);
         BigDecimal grandTotal = list.stream().map(this::total).reduce(ZERO, BigDecimal::add);
         return list.stream().collect(Collectors.groupingBy(Grn::getSupplierId, Collectors.toList()))
                 .entrySet().stream().map(entry -> {
@@ -418,6 +430,10 @@ public class PurchaseService {
     }
 
     public List<SupplierRevenueReport> supplierRevenue(LocalDate from, LocalDate to) {
+        return supplierRevenue(from, to, null);
+    }
+
+    public List<SupplierRevenueReport> supplierRevenue(LocalDate from, LocalDate to, String selectedSupplierId) {
         if (from == null || to == null || from.isAfter(to))
             throw ApiException.bad("A valid report date range is required.");
         LocalDateTime start = from.atStartOfDay();
@@ -437,7 +453,7 @@ public class PurchaseService {
         String period = YearMonth.from(from).equals(YearMonth.from(to))
                 ? YearMonth.from(from).toString() : Integer.toString(from.getYear());
 
-        for (Grn purchase : activePurchases(from, to)) {
+        for (Grn purchase : activePurchases(from, to, selectedSupplierId)) {
             SupplierActivity row = activity.computeIfAbsent(purchase.getSupplierId(), unused -> new SupplierActivity());
             row.purchaseInvoices++;
             row.purchased = row.purchased.add(total(purchase));
@@ -450,13 +466,14 @@ public class PurchaseService {
             Set<String> supplierIdsOnBill = new HashSet<>();
             for (Sale.Line line : sale.getItems()) {
                 Batch sourceBatch = line.getBatchId() == null ? null : batchById.get(line.getBatchId());
-                String supplierId = line.getSupplierId() != null ? line.getSupplierId()
+                String supplierKey = line.getSupplierId() != null ? line.getSupplierId()
                         : sourceBatch == null ? null : sourceBatch.getSupplierId();
-                if (supplierId == null || supplierId.isBlank()) supplierId = "UNATTRIBUTED";
-                SupplierActivity row = activity.computeIfAbsent(supplierId, unused -> new SupplierActivity());
+                if (supplierKey == null || supplierKey.isBlank()) supplierKey = "UNATTRIBUTED";
+                if (selectedSupplierId != null && !selectedSupplierId.equals(supplierKey)) continue;
+                SupplierActivity row = activity.computeIfAbsent(supplierKey, unused -> new SupplierActivity());
                 row.salesRevenue = row.salesRevenue.add(safe(line.getTotal()));
                 row.unitsSold += line.getQty();
-                supplierIdsOnBill.add(supplierId);
+                supplierIdsOnBill.add(supplierKey);
             }
             supplierIdsOnBill.forEach(supplierId -> activity.get(supplierId).salesBills++);
         }
@@ -475,10 +492,15 @@ public class PurchaseService {
     }
 
     public PurchaseReportTotals reportTotals() {
+        return reportTotals(null);
+    }
+
+    public PurchaseReportTotals reportTotals(String supplierId) {
         LocalDate today = LocalDate.now(InventoryService.IST);
         String branchId = BranchContext.requireBranchId();
         List<Grn> purchases = grns.findAll().stream()
-                .filter(grn -> branchId.equals(grn.getBranchId())).filter(this::isActive).toList();
+                .filter(grn -> branchId.equals(grn.getBranchId())).filter(this::isActive)
+                .filter(grn -> supplierId == null || supplierId.equals(grn.getSupplierId())).toList();
         BigDecimal todayTotal = purchases.stream().filter(g -> purchaseDate(g).equals(today))
                 .map(this::total).reduce(ZERO, BigDecimal::add);
         BigDecimal monthTotal = purchases.stream().filter(g -> YearMonth.from(purchaseDate(g)).equals(YearMonth.from(today)))
@@ -499,8 +521,13 @@ public class PurchaseService {
     }
 
     private List<Grn> activePurchases(LocalDate from, LocalDate to) {
+        return activePurchases(from, to, null);
+    }
+
+    private List<Grn> activePurchases(LocalDate from, LocalDate to, String supplierId) {
         String branchId = BranchContext.requireBranchId();
         return grns.findAll().stream().filter(grn -> branchId.equals(grn.getBranchId())).filter(this::isActive)
+                .filter(g -> supplierId == null || supplierId.equals(g.getSupplierId()))
                 .filter(g -> from == null || !purchaseDate(g).isBefore(from))
                 .filter(g -> to == null || !purchaseDate(g).isAfter(to)).toList();
     }
