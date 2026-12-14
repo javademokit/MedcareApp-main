@@ -204,6 +204,7 @@ public class AvenuesInvoiceOcrService {
     private SupplierPdfInvoice parseInvoice(List<Word> words, String fileName) {
         List<SupplierPdfLine> lines = parseLines(words);
         SupplierPdfFooter footer = parseFooter(words);
+        lines = completeInvoiceRows(lines, footer);
         String headerText = words.stream()
                 .filter(word -> word.top() < 600 && word.left() > 1900)
                 .sorted(Comparator.comparingInt(Word::top).thenComparingInt(Word::left))
@@ -211,8 +212,8 @@ public class AvenuesInvoiceOcrService {
         String invoiceNo = firstMatch(INVOICE_NO, List.of(normalizeSpacedDigits(headerText)));
         if (invoiceNo == null && fileName != null)
             invoiceNo = firstMatch(INVOICE_NO, List.of(fileName.replace('_', ' ').replace('.', ' ')));
-        LocalDate invoiceDate = parseDateNearLabel(words, "date", 1900, 350, 520);
         LocalDate dueDate = parseDateNearLabel(words, "due", 1200, 350, 900);
+        LocalDate invoiceDate = inferInvoiceDateYear(parseDateNearLabel(words, "date", 1900, 100, 550), dueDate);
         String customerCode = parseCustomerCode(words);
         String supplierName = parseSupplierName(words);
         String supplierGstin = parseSupplierGstin(words, supplierName);
@@ -237,19 +238,94 @@ public class AvenuesInvoiceOcrService {
         if (salesmanMobile != null && !salesmanMobile.matches("\\d{10}")) salesmanMobile = null;
         String edOrderNo = digits(valueAfterHeaderLabel(words, ED_ORDER_LABEL));
         List<String> warnings = new ArrayList<>();
-        if (lines.isEmpty()) warnings.add("No medicine rows could be identified. Add or correct rows before import.");
-        if (invoiceNo == null) warnings.add("Invoice number needs manual review.");
-        if (invoiceDate == null) warnings.add("Invoice date needs manual review.");
-        if (dueDate == null) warnings.add("Due date needs manual review.");
-        if (customerCode == null) warnings.add("Customer code needs manual review.");
-        if (supplierGstin == null) warnings.add("Supplier GSTIN needs manual review.");
-        if (supplierName == null) warnings.add("Supplier name needs manual review.");
-        if (footer.invoiceAmount() == null) warnings.add("Invoice amount was not read; enter it from the bill.");
-        warnings.add("Verify all header and footer values against the PDF; highlighted line fields have low OCR confidence.");
+        if (lines.isEmpty()) warnings.add("No medicine rows were detected in the PDF.");
+        if (invoiceNo == null) warnings.add("Invoice number was not detected in the PDF.");
+        if (invoiceDate == null) warnings.add("Invoice date was not detected in the PDF.");
+        if (dueDate == null) warnings.add("Due date was not detected in the PDF.");
+        if (customerCode == null) warnings.add("Customer code was not detected in the PDF.");
+        if (supplierGstin == null) warnings.add("Supplier GSTIN was not detected in the PDF.");
+        if (supplierName == null) warnings.add("Supplier name was not detected in the PDF.");
+        if (footer.invoiceAmount() == null) warnings.add("Invoice total was not detected in the PDF.");
         return new SupplierPdfInvoice(invoiceNo, invoiceDate, dueDate, customerCode, supplierGstin, supplierName,
                 supplierDrugLicenceNo, supplierPhone, supplierEmail, supplierAddress,
                 lines, footer, warnings, false, representativeCode, representativeName,
                 salesmanMobile, edOrderNo);
+    }
+
+    private static List<SupplierPdfLine> completeInvoiceRows(List<SupplierPdfLine> rows, SupplierPdfFooter footer) {
+        List<SupplierPdfLine> result = new ArrayList<>(rows);
+        inferSingleMissingQuantity(result, footer.totalQty(), true);
+        inferSingleMissingQuantity(result, footer.totalFreeQty(), false);
+        BigDecimal commonGst = commonGstRate(result, footer);
+        if (commonGst != null) {
+            for (int index = 0; index < result.size(); index++) {
+                SupplierPdfLine line = result.get(index);
+                Double confidence = line.fieldConfidence() == null ? null : line.fieldConfidence().get("gstPercent");
+                if (line.gstPercent() == null || (confidence != null && confidence < 80))
+                    result.set(index, copyLine(line, line.qty(), line.freeQty(), commonGst));
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    private static void inferSingleMissingQuantity(List<SupplierPdfLine> rows, Integer footerTotal, boolean paid) {
+        if (footerTotal == null) return;
+        List<Integer> missing = new ArrayList<>();
+        int knownTotal = 0;
+        for (int index = 0; index < rows.size(); index++) {
+            Integer value = paid ? rows.get(index).qty() : rows.get(index).freeQty();
+            if (value == null) missing.add(index);
+            else knownTotal += value;
+        }
+        if (missing.size() != 1 || footerTotal < knownTotal) return;
+        int index = missing.get(0);
+        SupplierPdfLine line = rows.get(index);
+        int inferred = footerTotal - knownTotal;
+        rows.set(index, copyLine(line, paid ? inferred : line.qty(), paid ? line.freeQty() : inferred,
+                line.gstPercent()));
+    }
+
+    private static BigDecimal commonGstRate(List<SupplierPdfLine> rows, SupplierPdfFooter footer) {
+        List<BigDecimal> rates = rows.stream().map(SupplierPdfLine::gstPercent).filter(Objects::nonNull)
+                .filter(rate -> List.of(BigDecimal.ZERO, BigDecimal.valueOf(5), BigDecimal.valueOf(12),
+                        BigDecimal.valueOf(18), BigDecimal.valueOf(28)).contains(rate.stripTrailingZeros()))
+                .toList();
+        BigDecimal common = rates.stream().max(Comparator.comparingLong(rate -> rates.stream()
+                .filter(rate::equals).count())).orElse(null);
+        if (common != null && rates.stream().filter(common::equals).count() >= Math.max(2, rows.size() / 2))
+            return common;
+        if (footer.goodsValue() == null || footer.discountValue() == null || footer.gstValue() == null) return common;
+        BigDecimal taxable = footer.goodsValue().subtract(footer.discountValue());
+        if (taxable.signum() <= 0) return common;
+        BigDecimal inferred = footer.gstValue().multiply(BigDecimal.valueOf(100))
+                .divide(taxable, 2, java.math.RoundingMode.HALF_UP);
+        return List.of(BigDecimal.ZERO, BigDecimal.valueOf(5), BigDecimal.valueOf(12),
+                        BigDecimal.valueOf(18), BigDecimal.valueOf(28)).stream()
+                .filter(rate -> rate.subtract(inferred).abs().compareTo(new BigDecimal("0.15")) <= 0)
+                .findFirst().orElse(common);
+    }
+
+    private static SupplierPdfLine copyLine(SupplierPdfLine line, Integer qty, Integer freeQty, BigDecimal gstPercent) {
+        return new SupplierPdfLine(line.lineNumber(), line.rackCode(), line.mfrCode(), qty, freeQty,
+                line.supplierItemName(), line.oldMrp(), line.pack(), line.batchNo(), line.expiryDate(),
+                line.mrp(), line.hsnCode(), line.saleRate(), line.schemePercent(), line.discountPercent(),
+                gstPercent, line.gstAmount(), line.lineTotal(), line.medicineId(), line.fieldConfidence(),
+                line.lowConfidenceFields());
+    }
+
+    private static LocalDate inferInvoiceDateYear(LocalDate invoiceDate, LocalDate dueDate) {
+        if (invoiceDate == null || dueDate == null || !invoiceDate.isBefore(dueDate)
+                || java.time.temporal.ChronoUnit.DAYS.between(invoiceDate, dueDate) <= 365) return invoiceDate;
+        return List.of(dueDate.getYear() - 1, dueDate.getYear()).stream()
+                .map(year -> {
+                    try { return LocalDate.of(year, invoiceDate.getMonth(), invoiceDate.getDayOfMonth()); }
+                    catch (java.time.DateTimeException ignored) { return null; }
+                })
+                .filter(Objects::nonNull).filter(candidate -> !candidate.isAfter(dueDate))
+                .min(Comparator.comparingLong(candidate -> java.time.temporal.ChronoUnit.DAYS
+                        .between(candidate, dueDate))).filter(candidate ->
+                        java.time.temporal.ChronoUnit.DAYS.between(candidate, dueDate) <= 180)
+                .orElse(invoiceDate);
     }
 
     private static String parseSupplierName(List<Word> words) {
@@ -259,6 +335,13 @@ public class AvenuesInvoiceOcrService {
     }
 
     private static String parseSupplierGstin(List<Word> words, String supplierName) {
+        List<String> supplierGstWords = words.stream()
+                .filter(word -> word.left() >= 850 && word.left() < 1550
+                        && word.top() >= 500 && word.top() <= 620)
+                .map(Word::text).toList();
+        String supplierGstin = firstMatch(GSTIN, supplierGstWords);
+        if (supplierGstin != null) return supplierGstin;
+
         List<String> gstWords = words.stream()
                 .filter(word -> word.left() >= 1600 && word.top() >= 555 && word.top() <= 620)
                 .map(Word::text).toList();
@@ -297,9 +380,12 @@ public class AvenuesInvoiceOcrService {
     }
 
     private List<SupplierPdfLine> parseLines(List<Word> words) {
+        boolean avenuesTableLayout = hasAvenuesTableHeaders(words);
+        int descriptionLeft = avenuesTableLayout ? 850 : 770;
+        int descriptionRight = avenuesTableLayout ? 1550 : 1160;
         List<Word> descriptions = words.stream()
                 .filter(word -> word.top() >= 600 && word.top() < 1450)
-                .filter(word -> word.left() >= 770 && word.left() < 1160)
+                .filter(word -> word.left() >= descriptionLeft && word.left() < descriptionRight)
                 .filter(word -> word.text().matches("(?s).*[A-Za-z].*"))
                 .sorted(Comparator.comparingInt(Word::top).thenComparingInt(Word::left)).toList();
         List<List<Word>> groups = new ArrayList<>();
@@ -319,23 +405,45 @@ public class AvenuesInvoiceOcrService {
         int lineNumber = 1;
         for (Row row : rows) {
             Map<String, WordValue> fields = new HashMap<>();
-            fields.put("rackCode", rowValue(words, rows, row, 250, 410));
-            fields.put("mfrCode", rowValue(words, rows, row, 410, 560));
-            fields.put("qty", rowValue(words, rows, row, 560, 660));
-            fields.put("freeQty", rowValue(words, rows, row, 660, 775));
-            fields.put("supplierItemName", new WordValue(join(row.description()), averageConfidence(row.description())));
-            fields.put("oldMrp", rowValue(words, rows, row, 1150, 1370));
-            fields.put("pack", rowValue(words, rows, row, 1370, 1510));
-            fields.put("batchNo", rowValue(words, rows, row, 1510, 1760));
-            fields.put("expiryDate", rowValue(words, rows, row, 1760, 1900));
-            fields.put("mrp", rowValue(words, rows, row, 1900, 2000));
-            fields.put("hsnCode", rowValue(words, rows, row, 2000, 2150));
-            fields.put("saleRate", rowValue(words, rows, row, 2150, 2300));
-            fields.put("schemePercent", rowValue(words, rows, row, 2300, 2390));
-            fields.put("discountPercent", rowValue(words, rows, row, 2390, 2540));
-            fields.put("gstPercent", rowValue(words, rows, row, 2540, 2650));
-            fields.put("gstAmount", rowValue(words, rows, row, 2650, 2790));
-            fields.put("lineTotal", rowValue(words, rows, row, 2790, 3100));
+            List<Word> descriptionWords = avenuesTableLayout
+                    ? rowWords(words, rows, row, descriptionLeft, descriptionRight) : row.description();
+            fields.put("rackCode", rowValue(words, rows, row,
+                    avenuesTableLayout ? 350 : 250, avenuesTableLayout ? 490 : 410));
+            fields.put("mfrCode", rowValue(words, rows, row,
+                    avenuesTableLayout ? 490 : 410, avenuesTableLayout ? 640 : 560));
+            fields.put("qty", rowValue(words, rows, row,
+                    avenuesTableLayout ? 640 : 560, avenuesTableLayout ? 755 : 660));
+            fields.put("freeQty", rowValue(words, rows, row,
+                    avenuesTableLayout ? 755 : 660, avenuesTableLayout ? 865 : 775));
+            DescriptionFields descriptionFields = avenuesTableLayout
+                    ? descriptionFields(descriptionWords)
+                    : new DescriptionFields(join(row.description()), rowValue(words, rows, row, 1150, 1370), List.of());
+            fields.put("supplierItemName", new WordValue(descriptionFields.name(),
+                    averageConfidence(descriptionWords.stream()
+                            .filter(word -> !descriptionFields.afterSeparator().contains(word)).toList())));
+            fields.put("oldMrp", descriptionFields.oldMrp());
+            fields.put("pack", rowValue(words, rows, row,
+                    avenuesTableLayout ? 1550 : 1370, avenuesTableLayout ? 1660 : 1510));
+            fields.put("batchNo", rowValue(words, rows, row,
+                    avenuesTableLayout ? 1660 : 1510, avenuesTableLayout ? 1940 : 1760));
+            fields.put("expiryDate", rowValue(words, rows, row,
+                    avenuesTableLayout ? 1940 : 1760, avenuesTableLayout ? 2060 : 1900));
+            fields.put("mrp", rowValue(words, rows, row,
+                    avenuesTableLayout ? 2060 : 1900, avenuesTableLayout ? 2190 : 2000));
+            fields.put("hsnCode", rowValue(words, rows, row,
+                    avenuesTableLayout ? 2190 : 2000, avenuesTableLayout ? 2340 : 2150));
+            fields.put("saleRate", rowValue(words, rows, row,
+                    avenuesTableLayout ? 2340 : 2150, avenuesTableLayout ? 2560 : 2300));
+            fields.put("schemePercent", rowValue(words, rows, row,
+                    avenuesTableLayout ? 2560 : 2300, avenuesTableLayout ? 2660 : 2390));
+            fields.put("discountPercent", rowValue(words, rows, row,
+                    avenuesTableLayout ? 2660 : 2390, avenuesTableLayout ? 2800 : 2540));
+            fields.put("gstPercent", rowValue(words, rows, row,
+                    avenuesTableLayout ? 2800 : 2540, avenuesTableLayout ? 2940 : 2650));
+            fields.put("gstAmount", rowValue(words, rows, row,
+                    avenuesTableLayout ? 2940 : 2650, avenuesTableLayout ? 3090 : 2790));
+            fields.put("lineTotal", rowValue(words, rows, row,
+                    avenuesTableLayout ? 3090 : 2790, avenuesTableLayout ? 3400 : 3100));
 
             Map<String, Double> confidence = new HashMap<>();
             List<String> lowConfidence = new ArrayList<>();
@@ -345,16 +453,55 @@ public class AvenuesInvoiceOcrService {
             });
             result.add(new SupplierPdfLine(lineNumber++, cleanCode(fields.get("rackCode").text()),
                     cleanCode(fields.get("mfrCode").text()), parseInteger(fields.get("qty").text()),
-                    parseInteger(fields.get("freeQty").text()), cleanName(fields.get("supplierItemName").text()),
+                    zeroWhenBlank(fields.get("freeQty").text()), cleanName(fields.get("supplierItemName").text()),
                     parseMoney(fields.get("oldMrp").text()), cleanCode(fields.get("pack").text()),
                     cleanCode(fields.get("batchNo").text()), parseExpiry(fields.get("expiryDate").text()),
                     parseMoney(fields.get("mrp").text()), digits(fields.get("hsnCode").text()),
-                    parseMoney(fields.get("saleRate").text()), parseMoney(fields.get("schemePercent").text()),
-                    parseMoney(fields.get("discountPercent").text()), parseMoney(fields.get("gstPercent").text()),
+                    parseMoney(fields.get("saleRate").text()), zeroMoneyWhenBlank(fields.get("schemePercent").text()),
+                    zeroMoneyWhenBlank(fields.get("discountPercent").text()), parseMoney(fields.get("gstPercent").text()),
                     parseMoney(fields.get("gstAmount").text()), parseMoney(fields.get("lineTotal").text()),
                     null, Map.copyOf(confidence), List.copyOf(lowConfidence)));
         }
         return result;
+    }
+
+    private static DescriptionFields descriptionFields(List<Word> words) {
+        List<Word> ordered = words.stream().sorted(Comparator.comparingInt(Word::left)).toList();
+        int separator = -1;
+        for (int index = 0; index < ordered.size(); index++) {
+            if (ordered.get(index).text().contains("|")) {
+                separator = index;
+                break;
+            }
+        }
+        if (separator < 0) return new DescriptionFields(join(ordered), new WordValue("", 0), List.of());
+        List<Word> nameWords = ordered.subList(0, separator);
+        List<Word> oldMrpWords = ordered.subList(separator + 1, ordered.size());
+        String oldMrp = join(oldMrpWords);
+        return new DescriptionFields(join(nameWords), new WordValue(oldMrp, averageConfidence(oldMrpWords)),
+                oldMrpWords);
+    }
+
+    private static boolean hasAvenuesTableHeaders(List<Word> words) {
+        if (words.stream().anyMatch(word -> word.left() >= 3000 && word.top() < 650)) return true;
+        List<String> headers = words.stream().filter(word -> word.top() >= 550 && word.top() <= 640)
+                .map(word -> word.text().toLowerCase(Locale.ROOT).replaceAll("[^a-z]", "")).toList();
+        return headers.stream().anyMatch(value -> value.startsWith("rack"))
+                && headers.stream().anyMatch(value -> value.startsWith("mfr"))
+                && headers.stream().anyMatch(value -> value.startsWith("qty"))
+                && headers.stream().anyMatch(value -> value.startsWith("fqty"))
+                && headers.stream().anyMatch(value -> value.startsWith("batch"))
+                && headers.stream().anyMatch(value -> value.startsWith("exp"));
+    }
+
+    private static Integer zeroWhenBlank(String text) {
+        Integer value = parseInteger(text);
+        return value == null ? 0 : value;
+    }
+
+    private static BigDecimal zeroMoneyWhenBlank(String text) {
+        BigDecimal value = parseMoney(text);
+        return value == null ? BigDecimal.ZERO : value;
     }
 
     private SupplierPdfFooter parseFooter(List<Word> words) {
@@ -535,13 +682,17 @@ public class AvenuesInvoiceOcrService {
     }
 
     private static WordValue rowValue(List<Word> words, List<Row> rows, Row row, int minX, int maxX) {
-        List<Word> selected = words.stream().filter(word -> word.left() >= minX && word.left() < maxX)
+        List<Word> selected = rowWords(words, rows, row, minX, maxX);
+        return new WordValue(join(selected), averageConfidence(selected));
+    }
+
+    private static List<Word> rowWords(List<Word> words, List<Row> rows, Row row, int minX, int maxX) {
+        return words.stream().filter(word -> word.left() >= minX && word.left() < maxX)
                 .filter(word -> Math.abs(word.top() - row.center()) <= 30)
                 .filter(word -> rows.stream().min(Comparator.comparingInt(
                                 candidate -> Math.abs(word.top() - candidate.center())))
                         .map(candidate -> candidate.center() == row.center()).orElse(false))
                 .filter(word -> word.top() < 1450).toList();
-        return new WordValue(join(selected), averageConfidence(selected));
     }
 
     private static List<Word> parseTsv(String tsv, int pageOffset) {
@@ -683,4 +834,5 @@ public class AvenuesInvoiceOcrService {
     private record Word(int left, int top, int width, int height, double confidence, String text) {}
     private record Row(List<Word> description, int center) {}
     private record WordValue(String text, double confidence) {}
+    private record DescriptionFields(String name, WordValue oldMrp, List<Word> afterSeparator) {}
 }

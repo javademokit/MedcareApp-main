@@ -22,6 +22,7 @@ public class Grn {
     private String supplierName;
     private String supplierGstin;
     private String supplierDrugLicenceNo;
+    private String supplierPhone;
     private String supplierEmail;
     private String supplierInvoiceNo;
     private String invoiceDocumentId;
@@ -46,6 +47,7 @@ public class Grn {
     private String paymentStatus;
     private String source;
     private String status;
+    private Boolean stockReceived;
     private String voidReason;
     private String voidedBy;
     private LocalDateTime voidedAt;

@@ -2,12 +2,14 @@ package com.pharmacy.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 
 import com.pharmacy.common.ApiException;
@@ -16,6 +18,8 @@ import com.pharmacy.model.Medicine;
 import com.pharmacy.model.Supplier;
 import com.pharmacy.model.SupplierInvoiceDocument;
 import com.pharmacy.model.SupplierItemMap;
+import com.pharmacy.model.StockMovement;
+import com.pharmacy.model.Batch;
 import com.pharmacy.repo.Repos.GrnRepository;
 import com.pharmacy.repo.Repos.MedicineRepository;
 import com.pharmacy.repo.Repos.SupplierItemMapRepository;
@@ -30,6 +34,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import org.junit.jupiter.api.AfterEach;
 import org.springframework.mock.web.MockMultipartFile;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -54,6 +59,7 @@ class SupplierPdfImportServiceTest {
 
     @BeforeEach
     void setUp() {
+        BranchContextTestSupport.setBranch("branch-1");
         service = new SupplierPdfImportService(ocr, suppliers, medicines, itemMaps, grns, purchases, mongo);
         lenient().when(suppliers.findById(SUPPLIER_ID)).thenReturn(Optional.of(Supplier.builder()
                 .id(SUPPLIER_ID).name("Avenues Pharma Distributors").gstin("29BXBPR6933E1Z7").build()));
@@ -63,10 +69,25 @@ class SupplierPdfImportServiceTest {
                 .thenReturn(Optional.empty());
         lenient().when(medicines.findAll()).thenReturn(List.of(Medicine.builder().id(MEDICINE_ID)
                 .brandName("PAN 40MG INJ").unitsPerPack(1).active(true).build()));
+        lenient().when(grns.save(any(Grn.class))).thenAnswer(call -> {
+            Grn saved = call.getArgument(0);
+            if (saved.getId() == null) saved.setId("pending-grn");
+            return saved;
+        });
+        lenient().when(mongo.save(any(SupplierInvoiceDocument.class))).thenAnswer(call -> {
+            SupplierInvoiceDocument saved = call.getArgument(0);
+            saved.setId("invoice-document");
+            return saved;
+        });
+    }
+
+    @AfterEach
+    void clearBranch() {
+        BranchContextTestSupport.clear();
     }
 
     @Test
-    void importsFreeQuantityAndCalculatesEffectiveCostFromPaidAndFreePacks() {
+    void importsInvoiceWithoutRequiringASeparateReviewCheckbox() {
         when(purchases.createAvenuesGrn(any(GrnRequest.class), any(SupplierPdfFooter.class),
                 eq("15979"), eq("29BXBPR6933E1Z7"), eq("18"), eq("RAVIKUMAR B.N"),
                 eq("9008457139"), eq("17770383")))
@@ -78,7 +99,7 @@ class SupplierPdfImportServiceTest {
         });
         when(grns.save(any(Grn.class))).thenAnswer(call -> call.getArgument(0));
 
-        Grn imported = importReviewed(SUPPLIER_ID, invoice(line(), footer(), true));
+        Grn imported = importReviewed(SUPPLIER_ID, invoice(line(), footer(), false));
 
         assertEquals("document-1", imported.getInvoiceDocumentId());
         ArgumentCaptor<GrnRequest> request = ArgumentCaptor.forClass(GrnRequest.class);
@@ -126,52 +147,87 @@ class SupplierPdfImportServiceTest {
     }
 
     @Test
-    void blocksImportWhenFooterFreeQuantityDoesNotMatchLines() {
+    void savesInvoiceAsPendingWhenFooterFreeQuantityDoesNotMatchLines() {
         SupplierPdfFooter wrongFooter = new SupplierPdfFooter(bd("100.00"), bd("0"), bd("0"),
                 bd("0.17"), bd("100.17"), 2, 2);
 
-        ApiException error = assertThrows(ApiException.class, () -> service.importReviewed(
-                new SupplierPdfImportRequest(SUPPLIER_ID, invoice(line(), wrongFooter, true)), pdf()));
+        Grn pending = service.importReviewed(
+                new SupplierPdfImportRequest(SUPPLIER_ID, invoice(line(), wrongFooter, true)), pdf());
 
-        assertEquals("Free quantity check failed: medicine FQty values must equal footer Total F.Qty.", error.getMessage());
+        assertEquals("ACTIVE", pending.getStatus());
+        assertEquals(false, pending.getStockReceived());
         verifyNoInteractions(purchases);
     }
 
     @Test
-    void blocksImportWhenLineTotalsDoNotMatchInvoiceAmount() {
+    void savesInvoiceAsPendingWhenLineTotalsDoNotMatchInvoiceAmount() {
         SupplierPdfFooter wrongFooter = new SupplierPdfFooter(bd("100.00"), bd("0"), bd("0"),
                 bd("0.17"), bd("100.18"), 2, 3);
 
-        ApiException error = assertThrows(ApiException.class, () -> service.importReviewed(
-                new SupplierPdfImportRequest(SUPPLIER_ID, invoice(line(), wrongFooter, true)), pdf()));
+        Grn pending = service.importReviewed(
+                new SupplierPdfImportRequest(SUPPLIER_ID, invoice(line(), wrongFooter, true)), pdf());
 
-        assertEquals("Invoice amount check failed: sum of line totals plus rounding must equal invoice amount.", error.getMessage());
+        assertEquals("ACTIVE", pending.getStatus());
+        assertEquals(false, pending.getStockReceived());
         verifyNoInteractions(purchases);
     }
 
     @Test
-    void blocksImportWhenPaidQuantityDoesNotMatchFooter() {
+    void savesInvoiceAsPendingWhenPaidQuantityDoesNotMatchFooter() {
         SupplierPdfFooter wrongFooter = new SupplierPdfFooter(bd("100.00"), bd("0"), bd("0"),
                 bd("0.17"), bd("100.17"), 3, 3);
 
-        ApiException error = assertThrows(ApiException.class, () -> service.importReviewed(
-                new SupplierPdfImportRequest(SUPPLIER_ID, invoice(line(), wrongFooter, true)), pdf()));
+        Grn pending = service.importReviewed(
+                new SupplierPdfImportRequest(SUPPLIER_ID, invoice(line(), wrongFooter, true)), pdf());
 
-        assertEquals("Quantity check failed: medicine Qty values must equal footer Total Qty.", error.getMessage());
+        assertEquals("ACTIVE", pending.getStatus());
+        assertEquals(false, pending.getStockReceived());
         verifyNoInteractions(purchases);
     }
 
     @Test
-    void blocksUnmatchedMedicineLine() {
+    void savesInvoiceAsPendingWhenMedicineIsUnmatched() {
         SupplierPdfLine unmatched = new SupplierPdfLine(1, "R-1", "M-22", 2, 3, "PAN 40MG INJ",
                 bd("22"), "VIAL", "B-1", LocalDate.now().plusYears(2), bd("54.24"), "30049099",
                 bd("20"), bd("0"), bd("0"), bd("0"), bd("0"), bd("100"), null, null, null);
 
-        ApiException error = assertThrows(ApiException.class, () -> service.importReviewed(
-                new SupplierPdfImportRequest(SUPPLIER_ID, invoice(unmatched, footer(), true)), pdf()));
+        Grn pending = service.importReviewed(
+                new SupplierPdfImportRequest(SUPPLIER_ID, invoice(unmatched, footer(), true)), pdf());
 
-        assertEquals("Invoice line 1 must be matched to a medicine.", error.getMessage());
+        assertEquals("ACTIVE", pending.getStatus());
+        assertEquals(false, pending.getStockReceived());
         verifyNoInteractions(purchases);
+    }
+
+    @Test
+    void receivingPaidAvenuesInvoiceCreatesSellableMedicineBatches() {
+        Grn invoice = Grn.builder().id("grn-1").branchId("branch-1").supplierId(SUPPLIER_ID)
+                .supplierInvoiceNo("F-26-855686").status("ACTIVE").stockReceived(false)
+                .items(java.util.stream.IntStream.range(0, 13).mapToObj(index -> Grn.Item.builder().build()).toList())
+                .build();
+        when(grns.findById("grn-1")).thenReturn(Optional.of(invoice));
+        when(medicines.findAll()).thenReturn(List.of());
+        when(medicines.save(any(Medicine.class))).thenAnswer(call -> {
+            Medicine medicine = call.getArgument(0);
+            medicine.setId(java.util.UUID.randomUUID().toString());
+            return medicine;
+        });
+        when(mongo.save(any(Batch.class))).thenAnswer(call -> {
+            Batch batch = call.getArgument(0);
+            batch.setId(java.util.UUID.randomUUID().toString());
+            return batch;
+        });
+        when(grns.save(any(Grn.class))).thenAnswer(call -> call.getArgument(0));
+
+        Grn received = service.receiveStock("grn-1");
+
+        assertTrue(received.getStockReceived());
+        assertEquals(13, received.getItems().size());
+        assertEquals(20, received.getItems().get(0).getQty());
+        assertEquals("DOXY L-DR FORTE CAPS", received.getItems().get(0).getMedicineName());
+        assertTrue(received.getItems().stream().allMatch(item -> item.getMedicineId() != null));
+        verify(medicines, times(12)).save(any(Medicine.class));
+        verify(mongo, times(13)).insert(any(StockMovement.class));
     }
 
     @Test
@@ -237,15 +293,6 @@ class SupplierPdfImportServiceTest {
                 new SupplierPdfImportRequest(null, invoice(line(), footer(), true)), pdf()));
 
         assertEquals("Select a supplier from the supplier list before importing the PDF.", error.getMessage());
-        verifyNoInteractions(purchases);
-    }
-
-    @Test
-    void blocksImportUntilOcrReviewIsConfirmed() {
-        ApiException error = assertThrows(ApiException.class, () -> service.importReviewed(
-                new SupplierPdfImportRequest(SUPPLIER_ID, invoice(line(), footer(), false)), pdf()));
-
-        assertEquals("Review the OCR values and confirm them before importing stock.", error.getMessage());
         verifyNoInteractions(purchases);
     }
 

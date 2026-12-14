@@ -209,14 +209,15 @@ public class PurchaseService {
         Grn grn = grns.save(Grn.builder().branchId(branchId)
                 .supplierId(supplier.getId()).supplierName(supplier.getName())
                 .supplierGstin(supplierGstin).supplierDrugLicenceNo(supplier.getDrugLicenceNo())
-                .supplierEmail(supplier.getEmail()).supplierInvoiceNo(invoiceNo).invoiceDate(request.invoiceDate())
+                .supplierEmail(supplier.getEmail()).supplierPhone(supplier.getPhone())
+                .supplierInvoiceNo(invoiceNo).invoiceDate(request.invoiceDate())
                 .customerCode(customerCode).representativeCode(representativeCode)
                 .representativeName(representativeName).salesmanMobile(salesmanMobile).edOrderNo(edOrderNo)
                 .receivedDate(today).dueDate(request.dueDate()).items(grnItems)
                 .subtotal(subtotal).discountAmount(discountAmount)
                 .cgstAmount(cgst).sgstAmount(sgst).igstAmount(igst).roundOff(roundOff)
                 .total(net).amountPaid(ZERO).paymentStatus("UNPAID").source(source)
-                .status("ACTIVE").createdAt(now).createdBy(user).build());
+                .status("ACTIVE").stockReceived(true).createdAt(now).createdBy(user).build());
 
         for (int i = 0; i < prepared.size(); i++) {
             PreparedItem p = prepared.get(i);
@@ -260,7 +261,10 @@ public class PurchaseService {
                 .filter(grn -> filters.to() == null || !purchaseDate(grn).isAfter(filters.to()))
                 .filter(grn -> blank(filters.supplierId()) || filters.supplierId().equals(grn.getSupplierId()))
                 .filter(grn -> blank(filters.paymentStatus())
-                        || ("VOIDED".equals(filters.paymentStatus()) ? !isActive(grn)
+                        || ("PENDING_IMPORT".equals(filters.paymentStatus())
+                        ? "PENDING_IMPORT".equals(grn.getStatus())
+                        : "VOIDED".equals(filters.paymentStatus())
+                        ? !isActive(grn) && !"PENDING_IMPORT".equals(grn.getStatus())
                         : isActive(grn) && paymentStatus(grn).equals(filters.paymentStatus())))
                 .filter(grn -> blank(filters.source()) || source(grn).equals(filters.source()))
                 .filter(grn -> blank(filters.q()) || lower(grn.getSupplierInvoiceNo()).contains(filters.q().trim().toLowerCase(Locale.ROOT)))

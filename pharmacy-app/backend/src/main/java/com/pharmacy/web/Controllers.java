@@ -167,6 +167,11 @@ public final class Controllers {
         private final SupplierPdfImportDraftService pdfDrafts;
         private final SupplierInvoiceDocumentService invoiceDocuments;
         private final ObjectMapper objectMapper;
+        @PostMapping("/{id}/receive-stock")
+        @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")
+        public Grn receiveInvoiceStock(@PathVariable String id) {
+            return pdfImports.receiveStock(id);
+        }
         @PostMapping("/grn") @ResponseStatus(HttpStatus.CREATED) @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")
         public Grn grn(@Valid @RequestBody GrnRequest r) { return svc.createGrn(r); }
         @GetMapping("/import-template")

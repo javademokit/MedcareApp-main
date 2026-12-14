@@ -86,7 +86,14 @@ class SupplierPdfImportDraftServiceTest {
         stored.setSupplierId("supplier-1");
         stored.setFileName("invoice.pdf");
         stored.setPdfContent("%PDF-1.4 test".getBytes());
-        stored.setInvoice(invoice);
+        stored.setInvoice(new SupplierPdfImportDraft.Invoice(
+                invoice.invoiceNo(), invoice.invoiceDate(), invoice.dueDate(), invoice.customerCode(),
+                invoice.supplierGstin(), invoice.supplierName(), invoice.supplierDrugLicenceNo(),
+                invoice.supplierPhone(), invoice.supplierEmail(), invoice.supplierAddress(), List.of(),
+                new SupplierPdfImportDraft.Footer(null, null, null, null, null, null, null,
+                        null, null, null, null), invoice.ocrWarnings(), invoice.reviewConfirmed(),
+                invoice.representativeCode(), invoice.representativeName(), invoice.salesmanMobile(),
+                invoice.edOrderNo()));
         Grn imported = Grn.builder().id("purchase-1").build();
         when(mongo.findOne(any(), org.mockito.ArgumentMatchers.eq(SupplierPdfImportDraft.class)))
                 .thenReturn(stored);
