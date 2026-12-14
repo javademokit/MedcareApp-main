@@ -38,9 +38,9 @@ app:
   cors-origin: "http://localhost:5173,http://127.0.0.1:5173"
   sms:
     twilio:
-      account-sid: ""
-      auth-token: ""
-      from-number: ""
+      account-sid: "AC08a324ebbcd15943a4663c041f34dc0f"
+      auth-token: "a7feb3c0a7a082d331b3ffdd5b486ea4"
+      from-number: "+918095042235"
 pharmacy:
   name: PharmaOne 360
   state-code: "29"
