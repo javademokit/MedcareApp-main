@@ -35,7 +35,7 @@ app:
         - ADMIN
       active: true
   # Update to the deployed frontend origin before a production build.
-  cors-origin: "http://localhost:5173"
+  cors-origin: "http://localhost:5173,http://127.0.0.1:5173"
   sms:
     twilio:
       account-sid: ""
