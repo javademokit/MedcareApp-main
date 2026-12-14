@@ -283,6 +283,8 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; colo
 .purchase-total-preview { justify-content: flex-end; gap: 16px; padding: 8px 0; color: var(--muted); }
 .purchase-total-preview b { color: var(--text); }
 .purchase-reports { margin-top: 24px; }
+.supplier-audit-page .supplier-audit-filters { align-items: end; }
+.supplier-audit-page .supplier-audit-filter-action { display: flex; align-items: end; }
 .more-actions { position: relative; }
 .more-actions summary { list-style: none; }
 .more-actions summary::-webkit-details-marker { display: none; }

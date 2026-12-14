@@ -12,6 +12,7 @@ import Suppliers from './pages/Suppliers';
 import SupplierOrders from './pages/SupplierOrders';
 import Sales from './pages/Sales';
 import AuditInvoices from './pages/AuditInvoices';
+import SupplierAudit from './pages/SupplierAudit';
 import Registers from './pages/Registers';
 import UserManagement from './pages/UserManagement';
 import CreateUser from './pages/CreateUser';
@@ -49,6 +50,7 @@ export default function App() {
         <Route path="pos" element={<Pos />} />
         <Route path="sales" element={<Sales />} />
         <Route path="audit-invoices" element={<AdminOnly><AuditInvoices /></AdminOnly>} />
+        <Route path="supplier-audit" element={<SupplierAudit />} />
         <Route path="medicines" element={<Medicines />} />
         <Route path="inventory" element={<Inventory />} />
         <Route path="purchases" element={<Purchases />} />

@@ -80,7 +80,7 @@ export default function Purchases() {
   const location = useLocation();
   const navigate = useNavigate();
   const [list, setList] = useState([]);
-  const [purchasePage, setPurchasePage] = useState({ page: 0, pageSize: 25, total: 0, netTotal: 0, paidTotal: 0, balanceTotal: 0 });
+  const [purchasePage, setPurchasePage] = useState({ page: 0, pageSize: 25, total: 0 });
   const [purchaseError, setPurchaseError] = useState('');
   const [stockReceivingId, setStockReceivingId] = useState(null);
   const [invoicePdfError, setInvoicePdfError] = useState('');
@@ -180,7 +180,6 @@ export default function Purchases() {
       setList(data.purchases || []);
       setPurchasePage({
         page: data.page, pageSize: data.pageSize, total: data.total,
-        netTotal: data.netTotal, paidTotal: data.paidTotal, balanceTotal: data.balanceTotal,
       });
     } catch (error) {
       setPurchaseError(errMsg(error));
@@ -843,12 +842,7 @@ export default function Purchases() {
       )}
       {purchaseError && <div className="alert err" role="alert">{purchaseError}</div>}
       <section className="panel">
-        <div className="ledger purchase-ledger">
-          <div><span>Filtered invoices</span><b>{purchasePage.total}</b></div>
-          <div><span>Net amount</span><b>{money(purchasePage.netTotal)}</b></div>
-          <div><span>Paid</span><b>{money(purchasePage.paidTotal)}</b></div>
-          <div><span>Outstanding</span><b>{money(purchasePage.balanceTotal)}</b></div>
-        </div>
+        <p className="import-help">Invoice bill, paid amount, and balance are shown separately on each invoice row.</p>
         <form className="row purchase-filters" onSubmit={(event) => {
           event.preventDefault();
           setFilters((current) => ({ ...current, page: 0 }));
