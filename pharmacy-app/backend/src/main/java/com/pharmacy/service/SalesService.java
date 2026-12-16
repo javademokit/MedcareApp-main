@@ -12,9 +12,11 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.regex.Pattern;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -22,10 +24,13 @@ import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 @RequiredArgsConstructor
 public class SalesService {
+    private static final Logger log = Logger.getLogger(SalesService.class.getName());
     static final Set<String> RESTRICTED = Set.of("H", "H1", "X", "NDPS");
     private static final Set<String> STATUTORY_REGISTER_SCHEDULES = Set.of("H1", "X", "NDPS");
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
@@ -40,6 +45,7 @@ public class SalesService {
     private final AuditService audit;
     private final DiscountSettingsService discountSettings;
     private final PharmacyProfileService pharmacyProfile;
+    private final InvoiceSmsService invoiceSms;
 
     @Value("${pharmacy.max-discount-percent:30}") private int maxDiscount;
     @Value("${pharmacy.admin-max-discount-percent:50}") private int adminMaxDiscount;
@@ -240,6 +246,16 @@ public class SalesService {
                     .pharmacistRegNo(dispensingPharmacist.getPharmacistRegNo()).at(saleAt).build());
         }
         audit.log("SALE", "Sale", sale.getId(), sale.getInvoiceNo() + " Rs." + grand);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                try {
+                    invoiceSms.sendInvoiceTotal(sale);
+                } catch (RuntimeException e) {
+                    log.log(Level.SEVERE, "Could not process invoice SMS for " + sale.getInvoiceNo(), e);
+                }
+            }
+        });
         return sale;
     }
 
@@ -311,8 +327,15 @@ public class SalesService {
     }
 
     public List<Sale> recent(int limit) {
+        return recent(limit, null);
+    }
+
+    public List<Sale> recent(int limit, String mobileNo) {
         PharmacyProfileResponse profile = pharmacyProfile.get();
-        return sales.findAllByBranchIdOrderByInvoiceDateDesc(BranchContext.requireBranchId(), PageRequest.of(0, limit)).stream()
+        var invoices = query(where("branchId").is(BranchContext.requireBranchId()));
+        if (mobileNo != null && !mobileNo.isBlank())
+            invoices.addCriteria(where("customerPhone").regex(Pattern.compile(Pattern.quote(mobileNo.trim()))));
+        return mongo.find(invoices.with(Sort.by(Sort.Direction.DESC, "invoiceDate")).limit(limit), Sale.class).stream()
                 .map(sale -> applyPharmacyProfileFallback(sale, profile)).toList();
     }
 

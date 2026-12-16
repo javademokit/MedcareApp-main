@@ -415,7 +415,10 @@ public final class Controllers {
         public LookupRow lookupMedicine(@PathVariable String medicineId) { return svc.lookupById(medicineId); }
         @PostMapping @ResponseStatus(HttpStatus.CREATED) @PreAuthorize("hasAnyRole('ADMIN','MANAGER','PHARMACIST','CASHIER')")
         public Sale create(@Valid @RequestBody SaleRequest r, Authentication a) { return svc.create(r, a); }
-        @GetMapping public List<Sale> recent(@RequestParam(defaultValue = "50") int limit) { return svc.recent(Math.min(limit, 200)); }
+        @GetMapping public List<Sale> recent(@RequestParam(defaultValue = "50") int limit,
+                                             @RequestParam(required = false) String mobileNo) {
+            return svc.recent(Math.min(limit, 200), mobileNo);
+        }
         @GetMapping("/drafts") @PreAuthorize("hasAnyRole('ADMIN','MANAGER','PHARMACIST','CASHIER')")
         public List<SaleDraftSummary> drafts(Authentication a) { return draftService.list(a.getName()); }
         @PostMapping("/drafts") @ResponseStatus(HttpStatus.CREATED)
