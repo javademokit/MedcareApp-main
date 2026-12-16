@@ -829,8 +829,9 @@ export default function Purchases() {
       {supplierError && <div className="alert err" role="alert">{supplierError} <button className="link" onClick={() => navigate('/suppliers')}>Open suppliers</button></div>}
       {stockImportError && !stockImportOpen && <div className="alert err" role="alert">{stockImportError}</div>}
       {stockImportResult && (
-        <div className={`alert ${stockImportResult.stockReceived === false ? 'warn' : 'ok'}`} role="status">
+        <div className={`alert ${stockImportResult.stockReceived === false || stockImportResult.stockReceiveWarning ? 'warn' : 'ok'}`} role="status">
           <b>{stockImportResult.stockReceived === false ? 'Invoice saved to the database.' : `Invoice ${stockImportResult.supplierInvoiceNo} received from ${stockImportResult.supplierName}.`}</b>
+          {stockImportResult.stockReceiveWarning && <div>{stockImportResult.stockReceiveWarning}</div>}
           <div>{stockImportResult.stockReceived === false
             ? 'No stock was added. You can record the supplier payment now.'
             : `${stockImportResult.items?.length || 0} line items · Total ${money(stockImportResult.total)}. Stock is now available to inventory and POS.`}</div>
@@ -967,6 +968,7 @@ export default function Purchases() {
         <Modal title={`Purchase ${detail.purchase.supplierInvoiceNo}`} wide scrollable onClose={() => setDetail(null)}>
           <div className="purchase-detail-summary">
             {detail.purchase.stockReceived === false && <div className="alert warn">This invoice is saved in the database, but stock has not been added. Supplier payments can still be recorded.</div>}
+            {detail.purchase.stockReceiveWarning && <div className="alert warn">{detail.purchase.stockReceiveWarning}</div>}
             <p><b>{detail.purchase.supplierName}</b> · Invoice date {date(detail.purchase.invoiceDate)} · Received {date(detail.purchase.receivedDate)}</p>
             <p>Supplier GSTIN {detail.purchase.supplierGstin || '—'} · Supplier phone {detail.purchase.supplierPhone || '—'} · Licence {detail.purchase.supplierDrugLicenceNo || '—'}</p>
             <p>Customer code {detail.purchase.customerCode || '—'} · Due date {date(detail.purchase.dueDate)}</p>
@@ -982,7 +984,7 @@ export default function Purchases() {
           </div>
           <div className="scroll">
             <table className="tbl"><thead><tr><th>Medicine</th><th>Pack</th><th>Batch</th><th>Expiry</th><th className="num">Invoice Qty + free</th><th className="num">Stock units</th><th className="num">S.Rate</th><th className="num">Effective cost / pack</th><th className="num">Old MRP</th><th className="num">New MRP</th><th className="num">GST</th><th className="num">Line total</th></tr></thead>
-              <tbody>{detail.purchase.items?.map((item, index) => <tr key={`${item.batchNo}-${index}`}><td>{item.medicineName}</td><td>{item.pack || '—'}</td><td>{item.batchNo}</td><td>{date(item.expiryDate)}</td><td className="num">{item.packs || item.qty} + {item.freePacks || item.freeQty} free</td><td className="num">{Number(item.qty || 0) + Number(item.freeQty || 0)}</td><td className="num">{money(item.saleRate ?? item.rate)}</td><td className="num">{item.effectiveUnitCost != null ? money(item.effectiveUnitCost) : '—'}</td><td className="num">{item.oldMrp != null ? money(item.oldMrp) : '—'}</td><td className="num">{money(item.mrp)}</td><td className="num">{item.gstPercent}%</td><td className="num">{money(item.lineTotal || 0)}</td></tr>)}</tbody>
+              <tbody>{detail.purchase.items?.map((item, index) => <tr key={`${item.batchNo}-${index}`}><td>{item.medicineName || item.supplierItemName || '—'}</td><td>{item.pack || '—'}</td><td>{item.batchNo || '—'}</td><td>{date(item.expiryDate)}</td><td className="num">{item.packs || item.qty || 0} + {item.freePacks || item.freeQty || 0} free</td><td className="num">{Number(item.qty || 0) + Number(item.freeQty || 0)}</td><td className="num">{item.saleRate != null || item.rate != null ? money(item.saleRate ?? item.rate) : '—'}</td><td className="num">{item.effectiveUnitCost != null ? money(item.effectiveUnitCost) : '—'}</td><td className="num">{item.oldMrp != null ? money(item.oldMrp) : '—'}</td><td className="num">{item.mrp != null ? money(item.mrp) : '—'}</td><td className="num">{item.gstPercent != null ? `${item.gstPercent}%` : '—'}</td><td className="num">{item.lineTotal != null ? money(item.lineTotal) : '—'}</td></tr>)}</tbody>
             </table>
           </div>
           <h3>Payments</h3>
@@ -1195,45 +1197,21 @@ export default function Purchases() {
                   {pdfPreview.duplicateInvoice && (
                     <div className="alert err">Invoice {pdfInvoice.invoiceNo} from {pdfPreview.supplierName} has already been imported. This invoice cannot add stock twice.</div>
                   )}
-                  <SupplierDetails supplier={selectedPdfSupplier} />
                   <div className="form purchase-invoice-fields">
-                    <Field label="Supplier shown on invoice"><input readOnly value={pdfInvoice.supplierName || selectedPdfSupplier?.name || ''} /></Field>
                     <Field label="Invoice number"><input readOnly value={pdfInvoice.invoiceNo || ''} /></Field>
                     <Field label="Invoice date"><input readOnly value={pdfInvoice.invoiceDate || ''} /></Field>
-                    <Field label="Due date"><input readOnly value={pdfInvoice.dueDate || ''} /></Field>
-                    <Field label="Customer code"><input readOnly value={pdfInvoice.customerCode || ''} /></Field>
-                    <Field label="Supplier GSTIN"><input readOnly value={pdfInvoice.supplierGstin || ''} /></Field>
-                    <Field label="Representative code"><input readOnly value={pdfInvoice.representativeCode || ''} /></Field>
-                    <Field label="Representative name"><input readOnly value={pdfInvoice.representativeName || ''} /></Field>
-                    <Field label="Salesman mobile"><input readOnly value={pdfInvoice.salesmanMobile || ''} /></Field>
-                    <Field label="ED Order"><input readOnly value={pdfInvoice.edOrderNo || ''} /></Field>
-                  </div>
-                  <div className="form pdf-footer-fields">
-                    {supplierPdfFooterFields.map(([field, label, type]) => (
-                      <Field key={field} label={label}>
-                        <input readOnly type="number" step={type === 'quantity' ? '1' : 'any'} value={pdfFooter[field] ?? ''} />
-                      </Field>
-                    ))}
                   </div>
                   <div className="pdf-import-checks" aria-live="polite">
                     <div className={`alert ${pdfChecks.amountMatches ? 'ok' : 'warn'}`}>
                       {pdfChecks.amountMatches ? 'Line totals + rounding match the invoice amount.'
                         : `Amount check: ${pdfChecks.amountDifference === null ? 'enter all line totals and footer values.' : `difference ${pdfChecks.amountDifference.toFixed(2)}.`}`}
                     </div>
-                    <div className={`alert ${pdfChecks.qtyMatches ? 'ok' : 'warn'}`}>
-                      {pdfChecks.qtyMatches ? 'Line Qty matches footer Total Qty.'
-                        : `Qty check: ${pdfChecks.qtyDifference === null ? 'enter line quantities and footer Total Qty.' : `difference ${pdfChecks.qtyDifference}.`}`}
-                    </div>
-                    <div className={`alert ${pdfChecks.freeQtyMatches ? 'ok' : 'warn'}`}>
-                      {pdfChecks.freeQtyMatches ? 'Line FQty matches footer Total F.Qty.'
-                        : `Free Qty check: ${pdfChecks.freeQtyDifference === null ? 'enter line FQty and footer Total F.Qty.' : `difference ${pdfChecks.freeQtyDifference}.`}`}
-                    </div>
                   </div>
                   {pdfInvoice.lines.some((line) => line.lowConfidenceFields?.length > 0) && (
                     <div className="alert warn">Some text was difficult for the PDF reader to recognize. If required information or a medicine match is missing, the import button will explain what stopped the import.</div>
                   )}
                   <div className="pdf-table-scroll-toolbar">
-                    <p>Invoice fields are shown in the same order as the PDF. Use the arrows to view remaining columns.</p>
+                    <p>Review the main medicine and stock details below. Scroll horizontally if needed.</p>
                     <div className="pdf-table-scroll-controls">
                       <button type="button" className="btn ghost sm" onClick={() => scrollPdfTable(-1)}>Scroll left</button>
                       <button type="button" className="btn ghost sm" onClick={() => scrollPdfTable(1)}>Scroll right</button>
@@ -1242,36 +1220,21 @@ export default function Purchases() {
                   <div className="pdf-import-table-scroll" ref={pdfTableScrollRef}>
                     <table className="tbl pdf-import-table">
                       <thead><tr>
-                        <th>Line</th><th>Rack</th><th>MFR code</th><th>Qty</th><th>FQty</th>
-                        <th>Item name</th><th>Old MRP</th><th>Pack</th><th>Batch</th><th>Expiry</th>
-                        <th>New MRP</th><th>HSN</th><th>S.Rate</th><th>Scheme %</th><th>Disc %</th>
-                        <th>GST %</th><th>Amount</th><th>Line total</th><th>Matched medicine</th><th />
+                        <th>Item description / Item name</th><th className="num">Qty</th><th>Batch</th><th>Expiry</th>
+                        <th className="num">MRP</th><th className="num">S.Rate</th><th>HSN code</th>
+                        <th className="num">Total Amount</th>
                       </tr></thead>
                       <tbody>
                         {pdfInvoice.lines.map((line, index) => (
                           <tr key={`${line.lineNumber || index}-${index}`}>
-                            <td>{line.lineNumber || index + 1}</td>
-                            <td>{updatePdfLineField(index, line, 'rackCode')}</td>
-                            <td>{updatePdfLineField(index, line, 'mfrCode')}</td>
-                            <td>{updatePdfLineField(index, line, 'qty', 'number')}</td>
-                            <td>{updatePdfLineField(index, line, 'freeQty', 'number')}</td>
                             <td className="pdf-item-name-cell">{updatePdfLineField(index, line, 'supplierItemName')}</td>
-                            <td>{updatePdfLineField(index, line, 'oldMrp', 'number')}</td>
-                            <td>{updatePdfLineField(index, line, 'pack')}</td>
+                            <td className="num">{updatePdfLineField(index, line, 'qty', 'number')}</td>
                             <td>{updatePdfLineField(index, line, 'batchNo')}</td>
                             <td>{updatePdfLineField(index, line, 'expiryDate', 'date')}</td>
-                            <td>{updatePdfLineField(index, line, 'mrp', 'number')}</td>
+                            <td className="num">{updatePdfLineField(index, line, 'mrp', 'number')}</td>
+                            <td className="num">{updatePdfLineField(index, line, 'saleRate', 'number')}</td>
                             <td>{updatePdfLineField(index, line, 'hsnCode')}</td>
-                            <td>{updatePdfLineField(index, line, 'saleRate', 'number')}</td>
-                            <td>{updatePdfLineField(index, line, 'schemePercent', 'number')}</td>
-                            <td>{updatePdfLineField(index, line, 'discountPercent', 'number')}</td>
-                            <td>{updatePdfLineField(index, line, 'gstPercent', 'number')}</td>
-                            <td>{updatePdfLineField(index, line, 'gstAmount', 'number')}</td>
-                            <td>{updatePdfLineField(index, line, 'lineTotal', 'number')}</td>
-                            <td className="pdf-medicine-match-cell">
-                              {meds.find((medicine) => medicine.id === line.medicineId)?.brandName || 'No catalogue match'}
-                            </td>
-                            <td />
+                            <td className="num">{updatePdfLineField(index, line, 'lineTotal', 'number')}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -1281,6 +1244,7 @@ export default function Purchases() {
                     <h3>Supplier invoice totals</h3>
                     <div className="pdf-footer-summary-grid">
                       {supplierPdfFooterFields.map(([field, label, type]) => {
+                        if (field !== 'invoiceAmount') return null;
                         const value = pdfFooter[field];
                         const missing = value === null || value === undefined || value === '';
                         return (

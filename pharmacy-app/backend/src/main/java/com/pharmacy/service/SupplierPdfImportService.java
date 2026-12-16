@@ -207,7 +207,9 @@ public class SupplierPdfImportService {
             throw ApiException.bad("No medicine lines were found on this invoice.");
 
         List<Medicine> catalog = new ArrayList<>(medicines.findAll());
-        List<Grn.Item> receivedItems = new ArrayList<>();
+        List<Grn.Item> receivedItems = new ArrayList<>(sourceItems);
+        List<Integer> skippedLines = new ArrayList<>();
+        int receivedLineCount = 0;
         LocalDate today = LocalDate.now(InventoryService.IST);
         LocalDateTime now = LocalDateTime.now(InventoryService.IST);
         for (int index = 0; index < sourceItems.size(); index++) {
@@ -216,9 +218,13 @@ public class SupplierPdfImportService {
             if (brandName == null) brandName = trim(item.getMedicineName());
             if (brandName == null || blank(item.getBatchNo()) || item.getExpiryDate() == null
                     || item.getExpiryDate().isBefore(today.plusDays(1)) || item.getRate() == null
-                    || item.getMrp() == null || item.getQty() < 1 || blank(item.getPack()))
-                throw ApiException.bad("Invoice line " + (index + 1)
-                        + " is missing its medicine name, batch, future expiry, pack, quantity, rate, or MRP.");
+                    || item.getMrp() == null
+                    || (item.getQty() < 1 && item.getPacks() < 1
+                    && item.getFreeQty() < 1 && item.getFreePacks() < 1)
+                    || blank(item.getPack())) {
+                skippedLines.add(index + 1);
+                continue;
+            }
 
             String normalizedBrand = normalizeName(brandName);
             Medicine medicine = catalog.stream().filter(Medicine::isActive)
@@ -275,7 +281,8 @@ public class SupplierPdfImportService {
                     .saleRate(item.getRate()).schemePercent(item.getSchemePercent()).rackCode(item.getRackCode())
                     .mfrCode(item.getMfrCode()).supplierItemName(brandName).hsnCode(item.getHsnCode())
                     .pack(item.getPack()).build();
-            receivedItems.add(received);
+            receivedItems.set(index, received);
+            receivedLineCount++;
             saveMapping(purchase.getSupplierId(), new SupplierPdfLine(index + 1, item.getRackCode(),
                     item.getMfrCode(), packs, freePacks, brandName, item.getOldMrp(), item.getPack(),
                     batchNo, item.getExpiryDate(), item.getMrp(), item.getHsnCode(), item.getRate(),
@@ -283,7 +290,17 @@ public class SupplierPdfImportService {
                     item.getLineTaxAmount(), item.getLineTotal(), medicine.getId(), Map.of(), List.of()));
         }
         purchase.setItems(receivedItems);
-        purchase.setStockReceived(true);
+        purchase.setStockReceived(receivedLineCount > 0);
+        if (skippedLines.isEmpty()) {
+            purchase.setStockReceiveWarning(null);
+        } else {
+            String prefix = receivedLineCount > 0
+                    ? "Stock received for complete invoice lines."
+                    : "No stock was received because all invoice lines are incomplete.";
+            purchase.setStockReceiveWarning(prefix + " Ignored incomplete PDF/OCR lines: "
+                    + skippedLines.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(", "))
+                    + ". The original lines remain listed for review.");
+        }
         return grns.save(purchase);
     }
 

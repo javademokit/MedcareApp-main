@@ -225,13 +225,27 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; colo
 .pdf-table-scroll-toolbar p { margin: 0; color: var(--muted); font-size: 12px; }
 .pdf-table-scroll-controls { display: flex; flex: 0 0 auto; gap: 8px; }
 .pdf-import-table-scroll { width: 100%; max-width: 100%; min-width: 0; overflow-x: auto; overflow-y: hidden; border: 1px solid var(--line); border-radius: var(--radius); -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
-.pdf-import-table { width: max-content; min-width: 2500px; }
-.pdf-import-table th { position: sticky; top: 0; z-index: 1; }
-.pdf-import-table td { min-width: 90px; padding: 5px; }
-.pdf-import-table td.pdf-item-name-cell { min-width: 210px; }
-.pdf-import-table td.pdf-medicine-match-cell { min-width: 220px; }
-.pdf-import-table input, .pdf-import-table select { min-width: 88px; padding: 6px; }
-.pdf-import-table td.pdf-item-name-cell input, .pdf-import-table td.pdf-medicine-match-cell select { min-width: 200px; }
+.pdf-import-table { width: 100%; min-width: 820px; table-layout: auto; }
+.pdf-import-table th { position: sticky; top: 0; z-index: 1; padding: 7px 6px; }
+.pdf-import-table td { min-width: 0; padding: 4px; }
+.pdf-import-table th:nth-child(1), .pdf-import-table td:nth-child(1) { width: 24%; }
+.pdf-import-table th:nth-child(2), .pdf-import-table td:nth-child(2) { width: 58px; }
+.pdf-import-table th:nth-child(3), .pdf-import-table td:nth-child(3) { width: 82px; }
+.pdf-import-table th:nth-child(4), .pdf-import-table td:nth-child(4) { width: 112px; }
+.pdf-import-table th:nth-child(5), .pdf-import-table td:nth-child(5) { width: 82px; }
+.pdf-import-table th:nth-child(6), .pdf-import-table td:nth-child(6) { width: 82px; }
+.pdf-import-table th:nth-child(7), .pdf-import-table td:nth-child(7) { width: 92px; }
+.pdf-import-table th:nth-child(8), .pdf-import-table td:nth-child(8) { width: 96px; }
+.pdf-import-table td.pdf-item-name-cell { min-width: 0; }
+.pdf-import-table input, .pdf-import-table select { width: 100%; min-width: 0; box-sizing: border-box; padding: 5px 6px; }
+.pdf-import-table td.pdf-item-name-cell input { min-width: 0; }
+.pdf-import-table td:nth-child(2) input { width: 58px; }
+.pdf-import-table td:nth-child(3) input { width: 82px; }
+.pdf-import-table td:nth-child(4) input { width: 112px; }
+.pdf-import-table td:nth-child(5) input { width: 82px; }
+.pdf-import-table td:nth-child(6) input { width: 82px; }
+.pdf-import-table td:nth-child(7) input { width: 92px; }
+.pdf-import-table td:nth-child(8) input { width: 96px; }
 .pdf-import-table .pdf-ocr-low-confidence { border-color: #d98a18; background: #fff8e9; }
 .pdf-review-confirm { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
 .pdf-review-confirm input { width: auto; }

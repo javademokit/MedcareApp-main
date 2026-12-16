@@ -48,6 +48,7 @@ public class Grn {
     private String source;
     private String status;
     private Boolean stockReceived;
+    private String stockReceiveWarning;
     private String voidReason;
     private String voidedBy;
     private LocalDateTime voidedAt;

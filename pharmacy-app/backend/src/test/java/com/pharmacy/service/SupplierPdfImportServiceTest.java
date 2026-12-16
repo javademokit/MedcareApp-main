@@ -231,6 +231,38 @@ class SupplierPdfImportServiceTest {
     }
 
     @Test
+    void receivesCompleteLinesAndReturnsWarningForIncompletePdfLines() {
+        Grn.Item incomplete = Grn.Item.builder().supplierItemName("OCR medicine").build();
+        Grn.Item complete = Grn.Item.builder().medicineName("PAN 40MG INJ")
+                .supplierItemName("PAN 40MG INJ").batchNo("B-1")
+                .expiryDate(LocalDate.now().plusYears(2)).qty(0).freeQty(2).rate(BigDecimal.ZERO)
+                .mrp(new BigDecimal("54.24")).lineTotal(BigDecimal.ZERO)
+                .pack("1").build();
+        Grn invoice = Grn.builder().id("grn-mixed").branchId("branch-1").supplierId(SUPPLIER_ID)
+                .supplierInvoiceNo("INV-MIXED").status("ACTIVE").stockReceived(false)
+                .items(List.of(incomplete, complete)).build();
+        when(grns.findById("grn-mixed")).thenReturn(Optional.of(invoice));
+        when(mongo.save(any(Batch.class))).thenAnswer(call -> {
+            Batch batch = call.getArgument(0);
+            batch.setId("batch-1");
+            return batch;
+        });
+        when(grns.save(any(Grn.class))).thenAnswer(call -> call.getArgument(0));
+
+        Grn received = service.receiveStock("grn-mixed");
+
+        assertTrue(received.getStockReceived());
+        assertEquals(2, received.getItems().size());
+        assertEquals("OCR medicine", received.getItems().get(0).getSupplierItemName());
+        assertEquals("PAN 40MG INJ", received.getItems().get(1).getMedicineName());
+        assertEquals(0, received.getItems().get(1).getQty());
+        assertEquals(2, received.getItems().get(1).getFreeQty());
+        assertTrue(received.getStockReceiveWarning().contains("Ignored incomplete PDF/OCR lines: 1"));
+        verify(mongo).save(any(Batch.class));
+        verify(mongo).insert(any(StockMovement.class));
+    }
+
+    @Test
     void previewPrefersRackAndManufacturerMappingOverNameFallback() {
         SupplierPdfLine extractedLine = new SupplierPdfLine(1, "r-1", "m-22", 2, 3, "PAN 40MG INJ",
                 bd("22"), "VIAL", "B-1", LocalDate.now().plusYears(2), bd("54.24"), "30049099",
