@@ -124,7 +124,6 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
 /* ---- login ---- */
 .login { background: linear-gradient(100deg, rgba(10, 42, 35, .72), rgba(10, 42, 35, .28) 62%, rgba(10, 42, 35, .10)), url('/login-pharmacy.png') center / cover no-repeat; }
 .login form { background: rgba(255, 255, 255, .94); border: 1px solid #fff; border-radius: 24px; padding: 36px; box-shadow: 0 30px 80px rgba(6, 28, 22, .45); }
-.login-brand h1 { font-size: 28px; color: var(--ink); }
 .login form > .btn { border-radius: 12px; min-height: 46px; font-size: 15px; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

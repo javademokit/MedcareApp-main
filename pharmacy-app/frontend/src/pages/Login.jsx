@@ -28,10 +28,9 @@ export default function Login() {
   return (
     <div className="login">
       <form onSubmit={submit}>
-        <div className="login-brand">
-          <img src="/pharmaone-360.png" alt="" />
-          <h1>PharmaOne 360</h1>
-        </div>
+        <h1 className="login-brand">
+          <img src="/zavetra-logo.png" alt="Zavetra Pharmacy Software" />
+        </h1>
         <div>
           <div style={{ color: 'var(--muted)' }}>Sign in to start billing and managing stock.</div>
         </div>
