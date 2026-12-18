@@ -309,3 +309,19 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
 .loy-result.diamond .loy-bar i{background:#2f8fd0}
 .loy-note{font-size:14px;color:#41625a}
 .loy-note.ok{color:#0b5a40;font-weight:700}
+
+/* Tax & audit */
+.ta-pick{display:flex;gap:12px}.ta-pick label,.ta-form label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600}
+.ta-pick select,.ta-form input{padding:8px 10px;border:1px solid #cfd8d0;border-radius:8px;font-size:14px}
+.ta-tabs{display:flex;gap:8px;margin:12px 0}.ta-tabs button{padding:9px 16px;border:1px solid #cfd8d0;background:#fff;border-radius:999px;font-weight:600;cursor:pointer}
+.ta-tabs button.on{background:#1f4d3a;color:#fff;border-color:#1f4d3a}
+.ta-card{background:#fff;border:1px solid #dfe6e0;border-radius:12px;padding:16px 18px;margin-bottom:14px}.ta-card h3{margin:0 0 10px}
+.ta-check{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:8px;margin-bottom:8px}
+.ta-check.error{background:#fdecec;border-left:4px solid #c0392b}.ta-check.warn{background:#fff6e0;border-left:4px solid #d9a21b}
+.ta-check span{font-size:13px;color:#555}.ta-ok{color:#1f7a4d;font-weight:600}.ta-warn{color:#a15c00;font-weight:600}.ta-err{color:#c0392b}
+.ta-table{width:100%;border-collapse:collapse}.ta-table th,.ta-table td{padding:8px 10px;border-bottom:1px solid #eef1ee;text-align:right}
+.ta-table th:first-child,.ta-table td:first-child{text-align:left}.ta-table tr.tot td{font-weight:600;background:#f6f9f6}.ta-table tr.pay td{font-weight:700;background:#e8f3ec}
+.ta-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:10px 0}
+.ta-kpis div{background:#f6f9f6;border-radius:10px;padding:10px 12px;display:flex;flex-direction:column}.ta-kpis span{font-size:12px;color:#666}.ta-kpis b{font-size:18px}
+.ta-form{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 0}.ta-list{margin:0;padding-left:18px;line-height:1.8}
+.ta-btns{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px}

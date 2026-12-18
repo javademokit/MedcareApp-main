@@ -216,7 +216,8 @@ public final class Dto {
                               @Min(0) @Max(120) Integer patientAge, @Size(max = 120) String doctorName,
                               @Size(max = 100) String doctorRegNo, @Size(max = 50) String dispensingPharmacistUsername,
                               boolean interState, @NotBlank String paymentMode,
-                              @NotEmpty @Valid List<SaleItemReq> items, Boolean sendSms, Integer redeemPoints) {}
+                              @NotEmpty @Valid List<SaleItemReq> items, Boolean sendSms, Integer redeemPoints,
+                              @Size(max = 15) String customerGstin) {}
     public record DiscountSettingsUpdateRequest(@Min(0) @Max(100) int pharmacistDiscountPercent) {}
     public record DiscountSettingsResponse(int pharmacistDiscountPercent, int staffDiscountPercent,
                                            int adminDiscountPercent, String updatedBy,
