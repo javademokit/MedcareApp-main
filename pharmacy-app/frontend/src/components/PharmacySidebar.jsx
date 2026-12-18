@@ -94,7 +94,6 @@ export default function PharmacySidebar({
   user,
   onLogout,
   hasRole,
-  pharmacyName,
 }) {
   const { pathname } = useLocation();
   const [open, setOpen] = useState({ sales: true });
@@ -134,10 +133,12 @@ export default function PharmacySidebar({
   return (
     <aside className={`ps${collapsed ? ' is-collapsed' : ''}`} aria-label="Main menu">
       <div className="ps-head">
-        <div className="ps-logo" aria-hidden="true"><Pill size={22} /></div>
+        <div className="ps-logo" aria-hidden="true">
+          <img src="/zavetra-mark.png" alt="" />
+        </div>
         <div className="ps-brand">
-          <strong>{pharmacyName || 'Pharmacy Sree'}</strong>
-          <span>Dispensing and stock</span>
+          <strong>Zavetra</strong>
+          <span>Pharmacy software</span>
         </div>
         <button
           className="ps-toggle"

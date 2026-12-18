@@ -56,9 +56,8 @@ export default function SiteHeader() {
     <header className="site-header">
       <div className="site-header-inner">
         <div className="site-header-brand">
-          <Link className="site-brand" to="/" aria-label="PharmaOne 360 home">
-            <img src="/pharmaone-360.png" alt="" />
-            <span>PharmaOne 360</span>
+          <Link className="site-brand" to="/" aria-label="Zavetra home">
+            <img src="/zavetra-logo.png" alt="Zavetra Pharmacy Software" />
           </Link>
           {branchName && <span className="site-branch-label">Branch: {branchName}</span>}
         </div>

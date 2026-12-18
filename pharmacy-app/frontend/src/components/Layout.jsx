@@ -66,15 +66,6 @@ export default function Layout() {
     ? branches.find((branch) => branch.id === selectedBranchId)
     : currentBranch;
   const branchName = activeBranch?.branchName || user?.branchName;
-  const configuredPharmacyName = activeBranch?.pharmacyName?.trim();
-  const licenceNumber = activeBranch?.drugLicenceNo?.trim();
-  const branchNamePharmacy = branchName?.includes('-')
-    ? branchName.slice(branchName.indexOf('-') + 1).trim()
-    : '';
-  const displayedPharmacyName = configuredPharmacyName
-    && configuredPharmacyName.toLowerCase() !== licenceNumber?.toLowerCase()
-    ? configuredPharmacyName
-    : branchNamePharmacy || 'Pharmacy';
   const pageTitle = PAGE_TITLES[pathname] || 'Pharmacy';
 
   return (
@@ -87,7 +78,6 @@ export default function Layout() {
         user={user}
         onLogout={logout}
         hasRole={hasRole}
-        pharmacyName={displayedPharmacyName}
       />
       <main className="main pharmacy-main">
         <AppHeader

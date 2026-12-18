@@ -42,6 +42,7 @@
 .ps-logo {
   display: grid;
   flex: none;
+  overflow: hidden;
   width: 38px;
   height: 38px;
   place-items: center;
@@ -51,6 +52,7 @@
   box-shadow: 0 8px 18px -8px rgba(31, 163, 179, 0.8);
   color: #fff;
 }
+.ps-logo img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .ps-brand { min-width: 0; flex: 1; }
 .ps-brand strong { display: block; overflow: hidden; font-size: 14px; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
 .ps-brand > span { color: var(--ink-soft); font-size: 11.5px; }
