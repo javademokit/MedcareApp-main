@@ -229,13 +229,16 @@ public class SalesService {
         BigDecimal pointsDiscount = loyalty.discountFor(patient, req.redeemPoints(), gross);
         BigDecimal net = gross.subtract(pointsDiscount);
         BigDecimal grand = roundGrandTotal(net);
+        String gstin = req.customerGstin() == null || req.customerGstin().isBlank() ? null : req.customerGstin().trim().toUpperCase();
+        if (gstin != null && !gstin.matches("^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$"))
+            throw new IllegalArgumentException("Customer GSTIN is not valid. It has 15 characters, for example 33ABCDE1234F1Z5.");
         int redeemedPoints = pointsDiscount.signum() > 0 ? req.redeemPoints() : 0;
         int earnedPoints = loyalty.pointsForNewBill();
         LocalDateTime saleAt = LocalDateTime.now(InventoryService.IST);
 
         Sale sale = sales.save(Sale.builder().branchId(branchId).invoiceNo(nextInvoiceNo()).invoiceDate(saleAt)
                 .patientRegNo(patient == null ? null : patient.getPatientRegNo()).customerName(patientName)
-                .customerPhone(patientPhone).customerAddress(patientAddress)
+                .customerPhone(patientPhone).customerAddress(patientAddress).customerGstin(gstin)
                 .patientType(patientType).patientAge(patientAge).doctorName(req.doctorName())
                 .doctorRegNo(req.doctorRegNo()).interState(req.interState()).items(lines).taxable(taxable).cgst(cgst)
                 .sgst(sgst).igst(igst).roundOff(grand.subtract(net)).grandTotal(grand)

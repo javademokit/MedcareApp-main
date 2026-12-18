@@ -13,7 +13,7 @@ const normalizeMobileForLookup = (phone) => {
   if (digits.length === 11 && digits.startsWith('0')) digits = digits.slice(1);
   return digits.length === 10 ? digits : '';
 };
-const EMPTY_CUSTOMER = { patientRegNo: '', name: '', phone: '', address: '' };
+const EMPTY_CUSTOMER = { patientRegNo: '', name: '', phone: '', address: '', gstin: '' };
 
 const roundHalfUp = (value, places) => {
   const scale = 10 ** places;
@@ -340,7 +340,7 @@ export default function Pos() {
   };
 
   const checkoutPayload = () => ({
-    customerName: cust.name, customerPhone: cust.phone, customerAddress: cust.address,
+    customerName: cust.name, customerPhone: cust.phone, customerAddress: cust.address, customerGstin: (cust.gstin || '').trim() || null,
     patientType: patientType || null, patientAge: patientAge.trim() === '' ? null : Number(patientAge),
     doctorName: doc.name, doctorRegNo: doc.regNo,
     dispensingPharmacistUsername: needsRx && isAdmin && !isPharmacist
@@ -712,6 +712,10 @@ export default function Pos() {
             <label className="f full">Address (optional)
               <textarea rows={2} maxLength={500} placeholder="House no., street, area" value={cust.address}
                 onChange={(e) => setCust({ ...cust, address: e.target.value })} />
+            </label>
+            <label className="f full">Customer GSTIN (only for clinics, hospitals and other registered buyers)
+              <input maxLength={15} placeholder="Leave empty for normal customers" value={cust.gstin || ''}
+                onChange={(e) => setCust({ ...cust, gstin: e.target.value.toUpperCase() })} />
             </label>
             <div className="checkout-fields">
               <label className="f">Medicine type (optional)

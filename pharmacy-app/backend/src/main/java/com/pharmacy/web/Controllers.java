@@ -526,6 +526,13 @@ public final class Controllers {
                     .body(svc.gstr1(java.time.YearMonth.parse(month)));
         }
 
+        @GetMapping(value = "/gstr3b.json", produces = "application/json")
+        public org.springframework.http.ResponseEntity<java.util.Map<String, Object>> gstr3b(@RequestParam String month) {
+            return org.springframework.http.ResponseEntity.ok()
+                    .header("Content-Disposition", "attachment; filename=\"GSTR3B-" + month + ".json\"")
+                    .body(svc.gstr3bJson(java.time.YearMonth.parse(month)));
+        }
+
         @GetMapping("/pack.xlsx")
         public org.springframework.http.ResponseEntity<byte[]> xlsx(@RequestParam int fy,
                 @RequestParam(required = false) java.math.BigDecimal openingStock,

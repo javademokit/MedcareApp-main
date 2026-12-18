@@ -22,6 +22,8 @@ public class Sale {
     private String customerName;
     private String customerPhone;
     private String customerAddress;
+    /** Optional GSTIN of a registered buyer (clinic, hospital): such bills go in GSTR-1 B2B. */
+    private String customerGstin;
     private PatientType patientType;
     private Integer patientAge;
     private String doctorName;

@@ -41,7 +41,8 @@ public class TaxReportService {
     public record ItrPack(int fyStart, String from, String to, BigDecimal turnover, BigDecimal cashTurnover,
                           BigDecimal cashSharePercent, BigDecimal purchases, BigDecimal closingStock,
                           BigDecimal salesGst, BigDecimal purchaseGst, int invoices, int purchaseInvoices,
-                          boolean taxAuditLikely, String taxAuditNote) {}
+                          boolean taxAuditLikely, String taxAuditNote,
+                          BigDecimal presumptiveProfit, String presumptiveNote) {}
 
     private LocalDateTime start(LocalDate d) { return d.atStartOfDay(); }
     private LocalDateTime end(LocalDate d) { return d.plusDays(1).atStartOfDay(); }
@@ -111,16 +112,40 @@ public class TaxReportService {
         String gstin = profile.get().gstin();
         String pos = gstin != null && gstin.length() >= 2 ? gstin.substring(0, 2) : stateCode;
         Map<String, BigDecimal[]> b2cs = new TreeMap<>();
+        Map<String, List<Map<String, Object>>> b2b = new TreeMap<>();
         Map<String, Object[]> hsn = new TreeMap<>();
         String first = null, last = null; int total = 0, cancel = 0;
         for (Sale s : all) {
             total++; if (first == null) first = s.getInvoiceNo(); last = s.getInvoiceNo();
             if (!"COMPLETED".equals(s.getStatus())) { cancel++; continue; }
+            boolean regBuyer = s.getCustomerGstin() != null && !s.getCustomerGstin().isBlank();
+            if (regBuyer) {
+                Map<String, BigDecimal[]> byRate = new TreeMap<>();
+                BigDecimal invTotal = ZERO;
+                for (Sale.Line l : s.getItems()) {
+                    BigDecimal[] a = byRate.computeIfAbsent(n(l.getGstPercent()).stripTrailingZeros().toPlainString(), k -> new BigDecimal[]{ZERO, ZERO, ZERO, ZERO});
+                    a[0] = a[0].add(n(l.getTaxable())); a[1] = a[1].add(n(l.getCgst())); a[2] = a[2].add(n(l.getSgst())); a[3] = a[3].add(n(l.getIgst()));
+                    invTotal = invTotal.add(n(l.getTaxable())).add(n(l.getCgst())).add(n(l.getSgst())).add(n(l.getIgst()));
+                }
+                List<Map<String, Object>> itms = new ArrayList<>(); int k = 1;
+                for (var e : byRate.entrySet()) {
+                    Map<String, Object> det = new LinkedHashMap<>();
+                    det.put("rt", new BigDecimal(e.getKey())); det.put("txval", r2(e.getValue()[0])); det.put("iamt", r2(e.getValue()[3]));
+                    det.put("camt", r2(e.getValue()[1])); det.put("samt", r2(e.getValue()[2])); det.put("csamt", ZERO);
+                    itms.add(Map.of("num", k++, "itm_det", det));
+                }
+                Map<String, Object> inv = new LinkedHashMap<>();
+                inv.put("inum", s.getInvoiceNo()); inv.put("idt", s.getInvoiceDate().toLocalDate().format(java.time.format.DateTimeFormatter.ofPattern("dd-MM-yyyy")));
+                inv.put("val", r2(invTotal)); inv.put("pos", s.getCustomerGstin().substring(0, 2)); inv.put("rchrg", "N"); inv.put("inv_typ", "R"); inv.put("itms", itms);
+                b2b.computeIfAbsent(s.getCustomerGstin(), x -> new ArrayList<>()).add(inv);
+            }
             for (Sale.Line l : s.getItems()) {
                 String rt = n(l.getGstPercent()).stripTrailingZeros().toPlainString();
+                if (!regBuyer) {
                 String key = (s.isInterState() ? "INTER" : "INTRA") + "|" + rt;
                 BigDecimal[] a = b2cs.computeIfAbsent(key, k -> new BigDecimal[]{ZERO, ZERO, ZERO, ZERO});
                 a[0] = a[0].add(n(l.getTaxable())); a[1] = a[1].add(n(l.getCgst())); a[2] = a[2].add(n(l.getSgst())); a[3] = a[3].add(n(l.getIgst()));
+                }
                 String hk = (l.getHsn() == null ? "" : l.getHsn()) + "|" + rt;
                 Object[] h = hsn.computeIfAbsent(hk, k -> new Object[]{l.getHsn(), n(l.getGstPercent()), 0, ZERO, ZERO, ZERO, ZERO});
                 h[2] = (int) h[2] + l.getQty(); h[3] = ((BigDecimal) h[3]).add(n(l.getTaxable()));
@@ -151,9 +176,28 @@ public class TaxReportService {
         Map<String, Object> root = new LinkedHashMap<>();
         root.put("gstin", gstin == null ? "" : gstin);
         root.put("fp", String.format("%02d%d", month.getMonthValue(), month.getYear()));
+        List<Map<String, Object>> b2bList = new ArrayList<>();
+        b2b.forEach((ctin, invs) -> b2bList.add(Map.of("ctin", ctin, "inv", invs)));
+        if (!b2bList.isEmpty()) root.put("b2b", b2bList);
         root.put("b2cs", b2csList);
         root.put("hsn", Map.of("data", hsnList));
         root.put("doc_issue", Map.of("doc_det", List.of(docDet)));
+        return root;
+    }
+
+    /** GSTR-3B draft in the offline-tool JSON layout: table 3.1(a) outward supplies and table 4 eligible ITC. */
+    public Map<String, Object> gstr3bJson(YearMonth month) {
+        Gst3b g = gst3b(month.atDay(1), month.atEndOfMonth());
+        String gstin = profile.get().gstin();
+        Map<String, Object> osup = new LinkedHashMap<>();
+        osup.put("txval", g.outTaxable()); osup.put("iamt", g.outIgst()); osup.put("camt", g.outCgst()); osup.put("samt", g.outSgst()); osup.put("csamt", ZERO);
+        Map<String, Object> itc = new LinkedHashMap<>();
+        itc.put("ty", "OTH"); itc.put("iamt", g.itcIgst()); itc.put("camt", g.itcCgst()); itc.put("samt", g.itcSgst()); itc.put("csamt", ZERO);
+        Map<String, Object> root = new LinkedHashMap<>();
+        root.put("gstin", gstin == null ? "" : gstin);
+        root.put("ret_period", String.format("%02d%d", month.getMonthValue(), month.getYear()));
+        root.put("sup_details", Map.of("osup_det", osup));
+        root.put("itc_elg", Map.of("itc_avl", List.of(itc)));
         return root;
     }
 
@@ -195,9 +239,18 @@ public class TaxReportService {
                 ? "Turnover is within Rs.1 crore, so a tax audit under section 44AB is normally not needed."
                 : audit ? "Turnover is above the tax-audit limit for this cash share. Your CA will need Form 3CA/3CB and 3CD by 30 September."
                 : "Turnover is above Rs.1 crore but cash receipts are 5% or less, so the Rs.10 crore limit applies. Confirm with your CA.";
+        BigDecimal twoCr = new BigDecimal("20000000"), threeCr = new BigDecimal("30000000");
+        boolean p44ad = turnover.compareTo(twoCr) <= 0 || (turnover.compareTo(threeCr) <= 0 && share.compareTo(BigDecimal.valueOf(5)) <= 0);
+        BigDecimal digital = turnover.subtract(cash);
+        BigDecimal presumptive = p44ad ? r2(cash.multiply(new BigDecimal("0.08")).add(digital.multiply(new BigDecimal("0.06")))) : ZERO;
+        String presumptiveNote = p44ad
+                ? "Option under section 44AD: deemed profit is 8% of cash sales and 6% of bank/UPI/card sales, with no books audit. Your CA decides if this suits you."
+                : "Section 44AD is not available at this turnover. Full books of account are needed.";
         return new ItrPack(fyStart, from.toString(), to.toString(), r2(turnover), r2(cash), share, r2(purchases),
-                closingStockValue(), r2(salesGst), r2(purchaseGst), inv, grns.size(), audit, note);
+                closingStockValue(), r2(salesGst), r2(purchaseGst), inv, grns.size(), audit, note, presumptive, presumptiveNote);
     }
+
+    private String stateCodeOf(String gstin) { return gstin != null && gstin.length() >= 2 ? gstin.substring(0, 2) : stateCode; }
 
     public List<Check> checks(LocalDate from, LocalDate to) {
         List<Check> out = new ArrayList<>();
@@ -217,6 +270,12 @@ public class TaxReportService {
         if (noHsn > 0) out.add(new Check("error", "Bill lines without an HSN code", "GSTR-1 needs an HSN for every item. Add HSN codes to these medicines.", noHsn));
         if (h1NoDoctor > 0) out.add(new Check("error", "Schedule H1/X/NDPS sales without a doctor name", "The register needs the prescribing doctor for each sale.", h1NoDoctor));
         if (interState > 0) out.add(new Check("warn", "Inter-state sales to unregistered customers", "Their place of supply is not recorded. GSTR-1 uses your own state; check them if any bill is above Rs.2.5 lakh.", interState));
+        int b2bMismatch = 0;
+        for (Sale s : sales(from, to, false)) {
+            String g = s.getCustomerGstin();
+            if (g != null && g.length() >= 2 && !s.isInterState() != g.startsWith(stateCodeOf(p.gstin()))) b2bMismatch++;
+        }
+        if (b2bMismatch > 0) out.add(new Check("error", "Registered-buyer bills where inter-state is set wrongly", "The buyer's GSTIN state and the CGST/SGST or IGST split do not agree. Cancel and re-bill these.", b2bMismatch));
         if (pointsDiscount > 0) out.add(new Check("warn", "Bills with a reward-points discount", "Tax on these bills is worked out before the points discount. Ask your CA how to treat it.", pointsDiscount));
         int noGstin = 0;
         for (Grn g : purchases(from, to)) if (g.getSupplierGstin() == null || g.getSupplierGstin().isBlank()) noGstin++;
