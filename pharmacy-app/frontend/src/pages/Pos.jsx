@@ -73,6 +73,13 @@ export default function Pos() {
   const [doc, setDoc] = useState({ name: '', regNo: '' });
   const [pay, setPay] = useState('CASH');
   const [inter, setInter] = useState(false);
+  const [sendSms, setSendSmsState] = useState(() => {
+    try { return localStorage.getItem('pos.sendSms') !== 'false'; } catch { return true; }
+  });
+  const setSendSms = (v) => {
+    setSendSmsState(v);
+    try { localStorage.setItem('pos.sendSms', String(v)); } catch { /* ignore */ }
+  };
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [invoice, setInvoice] = useState(null);
@@ -322,7 +329,7 @@ export default function Pos() {
     doctorName: doc.name, doctorRegNo: doc.regNo,
     dispensingPharmacistUsername: needsRx && isAdmin && !isPharmacist
       ? selectedDispensingPharmacist || null : null,
-    interState: inter, paymentMode: pay,
+    interState: inter, paymentMode: pay, sendSms,
     items: cartItems,
   });
 
@@ -652,17 +659,28 @@ export default function Pos() {
                   onChange={(e) => setCust({ ...cust, name: e.target.value })} />
               </label>
               <label className="f">Mobile number (required)
-                <input required type="tel" maxLength={20} placeholder="10-digit mobile number" value={cust.phone}
-                  onChange={(e) => {
-                    const phone = e.target.value;
-                    if (cust.phone !== phone) { setPatientType(''); setPatientAge(''); }
-                    setCust((current) => current.phone === phone ? current : {
-                      ...current, phone, patientRegNo: '', name: current.patientRegNo ? '' : current.name,
-                      address: current.patientRegNo ? '' : current.address,
-                    });
-                  }} />
+                <span style={{ display: 'flex', alignItems: 'stretch' }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', padding: '0 10px', border: '1px solid var(--border, #d5dedb)', borderRight: 0, borderRadius: '8px 0 0 8px', background: 'rgba(15,138,102,.08)', fontWeight: 700 }}>+91</span>
+                  <input required type="tel" inputMode="numeric" maxLength={14} placeholder="10-digit mobile number" value={cust.phone}
+                    style={{ borderRadius: '0 8px 8px 0', flex: 1, minWidth: 0 }}
+                    onChange={(e) => {
+                      let phone = e.target.value.replace(/\D/g, '');
+                      if (phone.length > 10 && phone.startsWith('91')) phone = phone.slice(2);
+                      if (phone.length > 10 && phone.startsWith('0')) phone = phone.slice(1);
+                      phone = phone.slice(0, 10);
+                      if (cust.phone !== phone) { setPatientType(''); setPatientAge(''); }
+                      setCust((current) => current.phone === phone ? current : {
+                        ...current, phone, patientRegNo: '', name: current.patientRegNo ? '' : current.name,
+                        address: current.patientRegNo ? '' : current.address,
+                      });
+                    }} />
+                </span>
               </label>
             </div>
+            <label className="f full" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <input type="checkbox" checked={sendSms} onChange={(e) => setSendSms(e.target.checked)} />
+              <span>Send bill SMS to customer</span>
+            </label>
             <label className="f full">Customer address
               <textarea rows={2} maxLength={500} placeholder="Address (optional)" value={cust.address}
                 onChange={(e) => setCust({ ...cust, address: e.target.value })} />

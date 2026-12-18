@@ -9,8 +9,10 @@ spring:
       max-request-size: 16MB
   data:
     mongodb:
+      # LOCAL STANDALONE MODE: replicaSet=rs0 removed so the app starts on a plain mongod.
+      # Billing transactions need a replica set; restore "?replicaSet=rs0" once mongod runs with --replSet rs0.
       # Override with SPRING_DATA_MONGODB_URI when production MongoDB uses authentication.
-      uri: "${SPRING_DATA_MONGODB_URI:mongodb://localhost:27017/pharmacy?replicaSet=rs0}"
+      uri: "${SPRING_DATA_MONGODB_URI:mongodb://localhost:27017/pharmacy}"
   mail:
     host: ""
     port: 587
@@ -40,12 +42,33 @@ app:
     twilio:
       account-sid: "AC08a324ebbcd15943a4663c041f34dc0f"
       auth-token: "a7feb3c0a7a082d331b3ffdd5b486ea4"
-      from-number: "+918095042235"
+      from-number: "+12184167414"
+    invoice:
+      pharmacy-name: "Sri SAI Pharmacy"
+      # Placeholders: {pharmacy} {invoiceNo} {date} {total} {amount} {paymentMode} {customer}  ({amount} = Rs with comma format)
+      template: "Dear Customer,\nThank you for your purchase at {pharmacy}.\nYour payment of \u20b9{amount} has been successfully received.\n\nBill No.: {invoiceNo}\nDate: {date}\nPayment Mode: {paymentMode}\n\nYour invoice is available at the pharmacy counter.\nThank you for choosing {pharmacy}.\nGet well soon!"
 pharmacy:
+  mongo:
+    transactions: "${PHARMACY_MONGO_TRANSACTIONS:false}"
   name: PharmaOne 360
   state-code: "29"
+  ai:
+    invoice:
+      # Claude reads supplier invoice PDFs (any layout) during stock import. Invoice page images are sent to
+      # Anthropic when enabled. Set the key in the environment: export ANTHROPIC_API_KEY=...
+      # Set enabled to false to go back to the local Tesseract reader.
+      enabled: "${PHARMACY_AI_INVOICE_ENABLED:true}"
+      provider: "${PHARMACY_AI_INVOICE_PROVIDER:gemini}"   # gemini, anthropic or ollama
+      model: "${PHARMACY_AI_INVOICE_MODEL:gemini-3.5-flash-lite}"
+      base-url: "${PHARMACY_AI_INVOICE_BASE_URL:https://generativelanguage.googleapis.com}"
+      timeout-seconds: 180
+      api-key: "${PHARMACY_AI_INVOICE_API_KEY:AQ.Ab8RN6Kthbtrt5rWkZCbviIHgtIjHtBywUYo1ODvBTgefzNNOw}"
   ocr:
     tesseract-command: tesseract
+    # OpenAI vision fallback is opt-in. Invoice images leave this server only when this flag is true.
+    ai-enabled: "${PHARMACY_OCR_AI_ENABLED:false}"
+    ai-base-url: "${PHARMACY_OCR_AI_BASE_URL:https://api.openai.com/v1}"
+    ai-model: "${PHARMACY_OCR_AI_MODEL:gpt-4o-mini}"
   max-discount-percent: 30      # cap for non-admin staff other than pharmacists
   default-pharmacist-discount-percent: 50
   admin-max-discount-percent: 50

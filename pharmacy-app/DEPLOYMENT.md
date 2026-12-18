@@ -122,7 +122,13 @@ protected environment instead of committing credentials.
 
 SMS and SMTP are not required for billing or inventory.
 
-Scanned Avenues Pharma invoice import runs Tesseract locally on the backend host and does not send supplier PDFs to an OCR service. Install Tesseract 5, make it executable by the backend service account, and set `pharmacy.ocr.tesseract-command` in `application.yml` to the full executable path if it is not on `PATH`. The feature currently accepts one-page PDFs up to 15 MB. Test OCR and the manual review flow with a non-production invoice before importing live stock; OCR output is never posted until a user reviews and confirms it.
+Scanned Avenues Pharma invoice import runs Tesseract locally on the backend host. An optional OpenAI vision-model fallback can be enabled with `PHARMACY_OCR_AI_ENABLED=true`; it is **disabled by default**. When enabled, the fallback sends the rendered invoice page and local OCR hints to the configured OpenAI API endpoint only when required fields are missing, low-confidence, or totals do not reconcile. Before production use, have the customer approve external processing and review the current OpenAI data-processing terms.
+
+Set `OPENAI_API_KEY` through the backend service's protected environment/secret store. Never put the key in source control, `application.yml`, logs, email, or chat. `PHARMACY_OCR_AI_BASE_URL` defaults to `https://api.openai.com/v1` and `PHARMACY_OCR_AI_MODEL` defaults to `gpt-4o-mini`.
+
+AI output is marked low-confidence and the UI requires a user to verify it against the original PDF before stock can be added. The backend still requires complete fields and matching line totals/quantities. If OpenAI is unavailable, the key is missing, or the response is invalid while the flag is enabled, preview fails explicitly; no unverified AI values are applied. Keep the flag false in production until the integration has passed staging tests on representative supplier invoices and the customer has approved the external data processing. Do not enable AI automatically during deployment.
+
+Install Tesseract 5, make it executable by the backend service account, and set `pharmacy.ocr.tesseract-command` in `application.yml` to the full executable path if it is not on `PATH`. The feature currently accepts one-page PDFs up to 15 MB. Test OCR and the manual review flow with non-production invoices before importing live stock.
 
 ## Run the backend as a Windows service
 

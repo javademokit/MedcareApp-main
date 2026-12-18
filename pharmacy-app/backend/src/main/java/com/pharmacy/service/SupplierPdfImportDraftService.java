@@ -3,13 +3,11 @@ package com.pharmacy.service;
 import com.pharmacy.common.ApiException;
 import com.pharmacy.model.Grn;
 import com.pharmacy.model.SupplierPdfImportDraft;
-import com.pharmacy.model.SupplierPdfImportDraft.Footer;
 import com.pharmacy.model.SupplierPdfImportDraft.Line;
 import com.pharmacy.web.Dto.SupplierPdfDraftFile;
 import com.pharmacy.web.Dto.SupplierPdfDraftResponse;
 import com.pharmacy.web.Dto.SupplierPdfDraftSummary;
 import com.pharmacy.web.Dto.SupplierPdfImportRequest;
-import com.pharmacy.web.Dto.SupplierPdfFooter;
 import com.pharmacy.web.Dto.SupplierPdfLine;
 import com.pharmacy.web.Dto.SupplierPdfInvoice;
 import com.pharmacy.web.Dto.SupplierPdfPreview;
@@ -103,47 +101,23 @@ public class SupplierPdfImportDraftService {
     private SupplierPdfImportDraft.Invoice toModel(SupplierPdfInvoice invoice) {
         if (invoice == null) return null;
         List<Line> lines = invoice.lines() == null ? null : invoice.lines().stream()
-                .map(line -> new Line(line.lineNumber(), line.rackCode(), line.mfrCode(), line.qty(), line.freeQty(),
-                        line.supplierItemName(), line.oldMrp(), line.pack(), line.batchNo(), line.expiryDate(),
-                        line.mrp(), line.hsnCode(), line.saleRate(), line.schemePercent(), line.discountPercent(),
-                        line.gstPercent(), line.gstAmount(), line.lineTotal(), line.medicineId(),
-                        line.fieldConfidence(), line.lowConfidenceFields()))
+                .map(line -> new Line(null, null, null, line.qty(), null, line.itemName(), null, null,
+                        line.batchNo(), line.expiryDate(), line.mrp(), line.hsnCode(), line.rate(),
+                        null, null, null, null, line.totalAmount(), null, null, null))
                 .toList();
-        SupplierPdfFooter sourceFooter = invoice.footer();
-        Footer footer = sourceFooter == null ? null : new Footer(sourceFooter.goodsValue(),
-                sourceFooter.discountValue(), sourceFooter.gstValue(), sourceFooter.rounding(),
-                sourceFooter.invoiceAmount(), sourceFooter.totalQty(), sourceFooter.totalFreeQty(),
-                sourceFooter.schemeValue(), sourceFooter.tcsAmount(), sourceFooter.adjustmentValue(),
-                sourceFooter.debitNoteValue());
-        return new SupplierPdfImportDraft.Invoice(invoice.invoiceNo(), invoice.invoiceDate(), invoice.dueDate(),
-                invoice.customerCode(), invoice.supplierGstin(), invoice.supplierName(),
-                invoice.supplierDrugLicenceNo(), invoice.supplierPhone(), invoice.supplierEmail(),
-                invoice.supplierAddress(), lines, footer, invoice.ocrWarnings(), invoice.reviewConfirmed(),
-                invoice.representativeCode(), invoice.representativeName(), invoice.salesmanMobile(),
-                invoice.edOrderNo());
+        return new SupplierPdfImportDraft.Invoice(invoice.invoiceNo(), invoice.invoiceDate(), null,
+                null, null, null, null, null, null, null, lines, null, invoice.ocrWarnings(),
+                invoice.reviewConfirmed(), invoice.aiAssisted(), null, null, null, null);
     }
 
     private SupplierPdfInvoice toDto(SupplierPdfImportDraft.Invoice invoice) {
         if (invoice == null) return null;
         List<SupplierPdfLine> lines = invoice.lines() == null ? null : invoice.lines().stream()
-                .map(line -> new SupplierPdfLine(line.lineNumber(), line.rackCode(), line.mfrCode(), line.qty(),
-                        line.freeQty(), line.supplierItemName(), line.oldMrp(), line.pack(), line.batchNo(),
-                        line.expiryDate(), line.mrp(), line.hsnCode(), line.saleRate(), line.schemePercent(),
-                        line.discountPercent(), line.gstPercent(), line.gstAmount(), line.lineTotal(),
-                        line.medicineId(), line.fieldConfidence(), line.lowConfidenceFields()))
+                .map(line -> new SupplierPdfLine(line.supplierItemName(), line.qty(), line.batchNo(),
+                        line.expiryDate(), line.mrp(), line.saleRate(), line.hsnCode(), line.lineTotal()))
                 .toList();
-        Footer sourceFooter = invoice.footer();
-        SupplierPdfFooter footer = sourceFooter == null ? null : new SupplierPdfFooter(sourceFooter.goodsValue(),
-                sourceFooter.discountValue(), sourceFooter.gstValue(), sourceFooter.rounding(),
-                sourceFooter.invoiceAmount(), sourceFooter.totalQty(), sourceFooter.totalFreeQty(),
-                sourceFooter.schemeValue(), sourceFooter.tcsAmount(), sourceFooter.adjustmentValue(),
-                sourceFooter.debitNoteValue());
-        return new SupplierPdfInvoice(invoice.invoiceNo(), invoice.invoiceDate(), invoice.dueDate(),
-                invoice.customerCode(), invoice.supplierGstin(), invoice.supplierName(),
-                invoice.supplierDrugLicenceNo(), invoice.supplierPhone(), invoice.supplierEmail(),
-                invoice.supplierAddress(), lines, footer, invoice.ocrWarnings(), invoice.reviewConfirmed(),
-                invoice.representativeCode(), invoice.representativeName(), invoice.salesmanMobile(),
-                invoice.edOrderNo());
+        return new SupplierPdfInvoice(invoice.invoiceNo(), invoice.invoiceDate(), lines,
+                invoice.ocrWarnings(), invoice.reviewConfirmed(), invoice.aiAssisted());
     }
 
     private SupplierPdfImportDraft findOwned(String id, String username) {

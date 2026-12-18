@@ -32,8 +32,18 @@ public class SupplierPdfImportDraft {
             String invoiceNo, LocalDate invoiceDate, LocalDate dueDate, String customerCode, String supplierGstin,
             String supplierName, String supplierDrugLicenceNo, String supplierPhone,
             String supplierEmail, String supplierAddress, List<Line> lines, Footer footer,
-            List<String> ocrWarnings, boolean reviewConfirmed, String representativeCode,
-            String representativeName, String salesmanMobile, String edOrderNo) {}
+            List<String> ocrWarnings, boolean reviewConfirmed, boolean aiAssisted, String representativeCode,
+            String representativeName, String salesmanMobile, String edOrderNo) {
+        public Invoice(String invoiceNo, LocalDate invoiceDate, LocalDate dueDate, String customerCode,
+                       String supplierGstin, String supplierName, String supplierDrugLicenceNo, String supplierPhone,
+                       String supplierEmail, String supplierAddress, List<Line> lines, Footer footer,
+                       List<String> ocrWarnings, boolean reviewConfirmed, String representativeCode,
+                       String representativeName, String salesmanMobile, String edOrderNo) {
+            this(invoiceNo, invoiceDate, dueDate, customerCode, supplierGstin, supplierName, supplierDrugLicenceNo,
+                    supplierPhone, supplierEmail, supplierAddress, lines, footer, ocrWarnings, reviewConfirmed,
+                    false, representativeCode, representativeName, salesmanMobile, edOrderNo);
+        }
+    }
 
     public record Line(
             Integer lineNumber, String rackCode, String mfrCode, Integer qty, Integer freeQty,

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import ExpiryBell from './ExpiryBell';
 import { NavLink, useLocation } from 'react-router-dom';
 import {
   BookOpenCheck,
@@ -271,6 +272,7 @@ export function AppHeader({ pageTitle, branchName, user }) {
           </div>
         </div>
       )}
+      <ExpiryBell />
       <div className="ph-user">
         <span className="ph-avatar" aria-hidden="true">{userName.slice(0, 1).toUpperCase()}</span>
         <div className="ph-user-copy">

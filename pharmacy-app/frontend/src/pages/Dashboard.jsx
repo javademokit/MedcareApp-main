@@ -7,7 +7,7 @@ import { Empty } from '../components/ui';
 import DashboardOverview from '../components/DashboardOverview';
 
 const PAYMENT_LABELS = { CASH: 'Cash', UPI: 'UPI', CARD: 'Card', CREDIT: 'Customer credit', OTHER: 'Other' };
-const PAYMENT_COLORS = ['#23a36d', '#3478d4', '#8248c8', '#efa927', '#e45757'];
+const PAYMENT_COLORS = ['#14a67d', '#0f8a66', '#6b5bd6', '#f4a62a', '#e45757'];
 const localIsoDate = (value) => [
   value.getFullYear(),
   String(value.getMonth() + 1).padStart(2, '0'),
@@ -129,10 +129,10 @@ function buildLiveModel({ summary, sales, purchasePage, batches, medicines, expi
   const expiredCount = [...expiredIds].filter((id) => activeMedicineIds.has(id) && !sellableIds.has(id) && !lowStockIds.has(id)).length;
   const noStockCount = Math.max(0, activeMedicineIds.size - lowStockCount - inStockCount - expiredCount);
   const inventory = [
-    { label: 'In stock', value: inStockCount, color: '#3478d4' },
-    { label: 'Low stock', value: lowStockCount, color: '#efa927' },
+    { label: 'In stock', value: inStockCount, color: '#0f8a66' },
+    { label: 'Low stock', value: lowStockCount, color: '#f4a62a' },
     { label: 'Out of stock', value: noStockCount, color: '#e45757' },
-    { label: 'Expired', value: expiredCount, color: '#8248c8' },
+    { label: 'Expired', value: expiredCount, color: '#6b5bd6' },
   ];
   const payments = (summary.paymentBreakdown || []).map((item, index) => ({
     label: PAYMENT_LABELS[item.paymentMode] || item.paymentMode,
@@ -193,6 +193,7 @@ export default function Dashboard() {
   const canViewPurchases = hasRole('ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR');
   const [summary, setSummary] = useState(null);
   const [expiries, setExpiries] = useState([]);
+  const [smsDays, setSmsDays] = useState([]);
   const [sales, setSales] = useState([]);
   const [purchasePage, setPurchasePage] = useState(null);
   const [batches, setBatches] = useState([]);
@@ -222,6 +223,7 @@ export default function Dashboard() {
       { key: 'batches', label: 'Inventory batches', request: api.get('/inventory/batches') },
       { key: 'medicines', label: 'Medicine catalogue', request: api.get('/medicines', { params: { limit: 500 } }) },
       { key: 'sales', label: 'Recent sales', request: api.get('/sales', { params: { limit: 50 } }) },
+      { key: 'sms', label: 'SMS count', request: api.get('/dashboard/sms', { params: { days: 7 } }) },
     ];
     if (canViewPurchases) {
       tasks.push({ key: 'purchases', label: 'Recent purchases', request: api.get('/purchases', { params: { page: 0, pageSize: 10 } }) });
@@ -240,6 +242,7 @@ export default function Dashboard() {
     if (values.batches) setBatches(values.batches);
     if (values.medicines) setMedicines(values.medicines);
     if (values.sales) setSales(values.sales);
+    if (values.sms) setSmsDays(values.sms);
     setPurchasePage(values.purchases || null);
     setDashboardError(errors.join(' · '));
     setDashboardRefreshing(false);
@@ -298,6 +301,7 @@ export default function Dashboard() {
         onRefresh={loadDashboardData}
         refreshing={dashboardRefreshing}
         dataError={dashboardError}
+        smsDays={smsDays}
       />
       {stockRequestsPanel}
     </>

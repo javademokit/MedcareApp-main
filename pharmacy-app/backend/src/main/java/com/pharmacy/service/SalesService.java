@@ -246,16 +246,23 @@ public class SalesService {
                     .pharmacistRegNo(dispensingPharmacist.getPharmacistRegNo()).at(saleAt).build());
         }
         audit.log("SALE", "Sale", sale.getId(), sale.getInvoiceNo() + " Rs." + grand);
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                try {
-                    invoiceSms.sendInvoiceTotal(sale);
-                } catch (RuntimeException e) {
-                    log.log(Level.SEVERE, "Could not process invoice SMS for " + sale.getInvoiceNo(), e);
-                }
+        boolean smsEnabled = req.sendSms() == null || req.sendSms();
+        Runnable sendSms = () -> {
+            if (!smsEnabled) return;
+            try {
+                invoiceSms.sendInvoiceTotal(sale);
+            } catch (RuntimeException e) {
+                log.log(Level.SEVERE, "Could not process invoice SMS for " + sale.getInvoiceNo(), e);
             }
-        });
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() { sendSms.run(); }
+            });
+        } else {
+            sendSms.run();
+        }
         return sale;
     }
 

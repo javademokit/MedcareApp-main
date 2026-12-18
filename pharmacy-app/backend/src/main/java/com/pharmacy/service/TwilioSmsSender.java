@@ -35,7 +35,7 @@ public class TwilioSmsSender {
             return DeliveryStatus.NOT_CONFIGURED;
 
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
-        form.add("To", phoneNumber);
+        form.add("To", toE164(phoneNumber));
         form.add("From", fromNumber);
         form.add("Body", message);
 
@@ -52,6 +52,16 @@ public class TwilioSmsSender {
             log.log(Level.SEVERE, "Could not submit " + description, e);
             return DeliveryStatus.FAILED;
         }
+    }
+
+    /** Twilio needs E.164. Stored Indian mobiles are 10 digits, so add +91; numbers already starting with + are kept. */
+    static String toE164(String phone) {
+        String raw = phone == null ? "" : phone.trim();
+        if (raw.startsWith("+")) return "+" + raw.replaceAll("\\D", "");
+        String digits = raw.replaceAll("\\D", "");
+        if (digits.length() == 12 && digits.startsWith("91")) return "+" + digits;
+        if (digits.length() == 11 && digits.startsWith("0")) digits = digits.substring(1);
+        return "+91" + digits;
     }
 
     public enum DeliveryStatus {

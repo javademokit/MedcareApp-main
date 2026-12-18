@@ -308,8 +308,8 @@ public class PurchaseService {
         SupplierPayment payment = payments.save(SupplierPayment.builder().branchId(BranchContext.requireBranchId())
                 .supplierId(purchase.getSupplierId())
                 .purchaseId(purchase.getId()).amount(request.amount().setScale(2, RoundingMode.HALF_UP))
-                .paymentDate(request.paymentDate()).mode(request.mode()).referenceNo(trim(request.referenceNo()))
-                .notes(trim(request.notes())).enteredBy(AuditService.currentUser())
+                .paymentDate(request.paymentDate()).mode(request.mode()).referenceNo(referenceOrGenerate(request.referenceNo(), request.paymentDate()))
+                .notes(notesOrDefault(request.notes(), request.paymentDate())).enteredBy(AuditService.currentUser())
                 .createdAt(LocalDateTime.now(InventoryService.IST)).build());
         refreshPaymentFields(purchase);
         grns.save(purchase);
@@ -608,5 +608,25 @@ public class PurchaseService {
         private long salesBills;
         private long unitsSold;
         private BigDecimal salesRevenue = ZERO;
+    }
+
+    /** Uses the reference typed by the user, or generates a unique one (PAY-yyyyMMdd-XXXXXXXX) when left blank. */
+    private String referenceOrGenerate(String typed, LocalDate paymentDate) {
+        String ref = trim(typed);
+        if (ref != null && !ref.isBlank()) return ref;
+        String day = paymentDate.format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE);
+        String candidate;
+        do {
+            candidate = "PAY-" + day + "-" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
+        } while (mongo.exists(org.springframework.data.mongodb.core.query.Query.query(
+                org.springframework.data.mongodb.core.query.Criteria.where("referenceNo").is(candidate)), SupplierPayment.class));
+        return candidate;
+    }
+
+    /** Uses the typed note, or "Paid-dd-MM-yyyy" (the payment date) when left blank. */
+    private String notesOrDefault(String typed, LocalDate paymentDate) {
+        String note = trim(typed);
+        if (note != null && !note.isBlank()) return note;
+        return "Paid-" + paymentDate.format(java.time.format.DateTimeFormatter.ofPattern("dd-MM-yyyy"));
     }
 }

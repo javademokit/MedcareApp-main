@@ -210,8 +210,9 @@ public final class Controllers {
         @PostMapping(value = "/import/pdf/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
         @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")
         public SupplierPdfPreview previewSupplierPdf(@RequestParam String supplierId,
+                                                     @RequestParam(defaultValue = "false") boolean useAi,
                                                      @RequestParam("file") MultipartFile file) {
-            return pdfImports.preview(supplierId, file);
+            return pdfImports.preview(supplierId, file, useAi);
         }
         @GetMapping("/import/pdf/drafts")
         @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")
@@ -490,6 +491,14 @@ public final class Controllers {
                                         @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                                         @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
             return svc.register(type, from, to, repo);
+        }
+    }
+
+    @RestController @RequestMapping("/api/v1/dashboard/sms") @RequiredArgsConstructor
+    public static class SmsStatsController {
+        private final com.pharmacy.service.SmsLogService smsLog;
+        @GetMapping public List<com.pharmacy.service.SmsLogService.DayCount> days(@RequestParam(defaultValue = "7") int days) {
+            return smsLog.lastDays(days);
         }
     }
 

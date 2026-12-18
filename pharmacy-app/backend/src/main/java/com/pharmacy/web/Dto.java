@@ -142,11 +142,8 @@ public final class Dto {
         }
     }
     public record SupplierPdfLine(
-            Integer lineNumber, String rackCode, String mfrCode, Integer qty, Integer freeQty,
-            String supplierItemName, BigDecimal oldMrp, String pack, String batchNo, LocalDate expiryDate,
-            BigDecimal mrp, String hsnCode, BigDecimal saleRate, BigDecimal schemePercent,
-            BigDecimal discountPercent, BigDecimal gstPercent, BigDecimal gstAmount, BigDecimal lineTotal,
-            String medicineId, Map<String, Double> fieldConfidence, List<String> lowConfidenceFields) {}
+            String itemName, Integer qty, String batchNo, LocalDate expiryDate, BigDecimal mrp,
+            BigDecimal rate, String hsnCode, BigDecimal totalAmount) {}
     public record SupplierPdfFooter(
             BigDecimal goodsValue, BigDecimal discountValue, BigDecimal gstValue, BigDecimal rounding,
             BigDecimal invoiceAmount, Integer totalQty, Integer totalFreeQty,
@@ -159,34 +156,10 @@ public final class Dto {
         }
     }
     public record SupplierPdfInvoice(
-            String invoiceNo, LocalDate invoiceDate, LocalDate dueDate, String customerCode, String supplierGstin,
-            String supplierName, String supplierDrugLicenceNo, String supplierPhone,
-            String supplierEmail, String supplierAddress,
-            List<SupplierPdfLine> lines, SupplierPdfFooter footer, List<String> ocrWarnings,
-            boolean reviewConfirmed, String representativeCode, String representativeName,
-            String salesmanMobile, String edOrderNo) {
-        public SupplierPdfInvoice(String invoiceNo, LocalDate invoiceDate, LocalDate dueDate, String customerCode,
-                                  String supplierGstin, String supplierName, String supplierDrugLicenceNo,
-                                  String supplierPhone, String supplierEmail, String supplierAddress,
-                                  List<SupplierPdfLine> lines, SupplierPdfFooter footer,
-                                  List<String> ocrWarnings, boolean reviewConfirmed) {
-            this(invoiceNo, invoiceDate, dueDate, customerCode, supplierGstin, supplierName,
-                    supplierDrugLicenceNo, supplierPhone, supplierEmail, supplierAddress,
-                    lines, footer, ocrWarnings, reviewConfirmed, null, null, null, null);
-        }
-
-        public SupplierPdfInvoice(String invoiceNo, LocalDate invoiceDate, LocalDate dueDate, String customerCode,
-                                  String supplierGstin, List<SupplierPdfLine> lines, SupplierPdfFooter footer,
-                                  List<String> ocrWarnings, boolean reviewConfirmed) {
-            this(invoiceNo, invoiceDate, dueDate, customerCode, supplierGstin, null, null, null, null, null,
-                    lines, footer, ocrWarnings, reviewConfirmed, null, null, null, null);
-        }
-    }
+            String invoiceNo, LocalDate invoiceDate, List<SupplierPdfLine> lines, List<String> ocrWarnings,
+            boolean reviewConfirmed, boolean aiAssisted) {}
     public record SupplierPdfPreview(
-            String supplierId, String supplierName, SupplierPdfInvoice invoice,
-            boolean duplicateInvoice, boolean amountMatches,
-            boolean qtyMatches, boolean freeQtyMatches, BigDecimal amountDifference,
-            Integer qtyDifference, Integer freeQtyDifference) {}
+            String supplierId, String supplierName, SupplierPdfInvoice invoice, boolean duplicateInvoice) {}
     public record SupplierPdfImportRequest(@NotBlank String supplierId,
                                           @NotNull @Valid SupplierPdfInvoice invoice) {}
     public record SupplierPdfDraftSummary(String id, String supplierId, String supplierName,
@@ -243,7 +216,7 @@ public final class Dto {
                               @Min(0) @Max(120) Integer patientAge, @Size(max = 120) String doctorName,
                               @Size(max = 100) String doctorRegNo, @Size(max = 50) String dispensingPharmacistUsername,
                               boolean interState, @NotBlank String paymentMode,
-                              @NotEmpty @Valid List<SaleItemReq> items) {}
+                              @NotEmpty @Valid List<SaleItemReq> items, Boolean sendSms) {}
     public record DiscountSettingsUpdateRequest(@Min(0) @Max(100) int pharmacistDiscountPercent) {}
     public record DiscountSettingsResponse(int pharmacistDiscountPercent, int staffDiscountPercent,
                                            int adminDiscountPercent, String updatedBy,
