@@ -462,6 +462,81 @@ public final class Controllers {
         }
     }
 
+    @RestController @RequestMapping("/api/v1/settings/sms") @RequiredArgsConstructor
+    public static class SmsSettingsController {
+        private final SmsSettingsService svc;
+
+        public record SmsUpdate(boolean billSmsEnabled) {}
+
+        @GetMapping
+        public SmsSettingsService.SmsSettings get() { return svc.get(); }
+
+        @PutMapping @PreAuthorize("hasRole('ADMIN')")
+        public SmsSettingsService.SmsSettings update(@RequestBody SmsUpdate request, Authentication auth) {
+            return svc.update(request.billSmsEnabled(), auth.getName());
+        }
+    }
+
+    @RestController @RequestMapping("/api/v1/settings/loyalty") @RequiredArgsConstructor
+    public static class LoyaltySettingsController {
+        private final LoyaltyService svc;
+
+        @GetMapping
+        public LoyaltyService.Policy get() { return svc.policy(); }
+
+        @PutMapping @PreAuthorize("hasRole('ADMIN')")
+        public LoyaltyService.Policy update(@RequestBody LoyaltyService.UpdateRequest request, Authentication auth) {
+            return svc.update(request, auth.getName());
+        }
+    }
+
+    @RestController @RequestMapping("/api/v1/loyalty") @RequiredArgsConstructor
+    public static class LoyaltyPointsController {
+        private final LoyaltyService svc;
+
+        @GetMapping("/points")
+        public LoyaltyService.PointsInfo points(@RequestParam String phone) { return svc.lookup(phone); }
+    }
+
+    @RestController @RequestMapping("/api/v1/reports/tax") @RequiredArgsConstructor
+    @PreAuthorize("hasAnyRole('ADMIN','MANAGER','AUDITOR')")
+    public static class TaxReportController {
+        private final TaxReportService svc;
+        private final TaxPackExportService pack;
+
+        @GetMapping("/gst-summary")
+        public TaxReportService.Gst3b gst(@RequestParam String month) {
+            java.time.YearMonth ym = java.time.YearMonth.parse(month);
+            return svc.gst3b(ym.atDay(1), ym.atEndOfMonth());
+        }
+
+        @GetMapping("/checks")
+        public java.util.List<TaxReportService.Check> checks(@RequestParam String month) {
+            java.time.YearMonth ym = java.time.YearMonth.parse(month);
+            return svc.checks(ym.atDay(1), ym.atEndOfMonth());
+        }
+
+        @GetMapping("/itr")
+        public TaxReportService.ItrPack itr(@RequestParam int fy) { return svc.itr(fy); }
+
+        @GetMapping(value = "/gstr1.json", produces = "application/json")
+        public org.springframework.http.ResponseEntity<java.util.Map<String, Object>> gstr1(@RequestParam String month) {
+            return org.springframework.http.ResponseEntity.ok()
+                    .header("Content-Disposition", "attachment; filename=\"GSTR1-" + month + ".json\"")
+                    .body(svc.gstr1(java.time.YearMonth.parse(month)));
+        }
+
+        @GetMapping("/pack.xlsx")
+        public org.springframework.http.ResponseEntity<byte[]> xlsx(@RequestParam int fy,
+                @RequestParam(required = false) java.math.BigDecimal openingStock,
+                @RequestParam(required = false) java.math.BigDecimal expenses) throws java.io.IOException {
+            return org.springframework.http.ResponseEntity.ok()
+                    .header("Content-Disposition", "attachment; filename=\"Tax-audit-pack-FY" + fy + "-" + (fy + 1) + ".xlsx\"")
+                    .contentType(org.springframework.http.MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                    .body(pack.build(fy, openingStock, expenses));
+        }
+    }
+
     @RestController @RequestMapping("/api/v1/settings/pharmacy-profile") @RequiredArgsConstructor
     public static class PharmacyProfileController {
         private final PharmacyProfileService svc;

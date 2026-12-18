@@ -23,7 +23,6 @@ function Donut({ segments, center, label }) {
 
 export default function DashboardOverview({ model, onRefresh, refreshing, dataError, smsDays = [] }) {
   const smsToday = smsDays[smsDays.length - 1] || { sent: 0, failed: 0 };
-  const smsMax = Math.max(1, ...smsDays.map((d) => d.sent + d.failed));
   const data = model || {};
   const today = new Date();
   const salesTrend = data.salesTrend || [];
@@ -72,22 +71,6 @@ export default function DashboardOverview({ model, onRefresh, refreshing, dataEr
             <small>{smsToday.failed ? `${smsToday.failed} not delivered` : 'Bill SMS to customers'}</small>
           </div>
         </article>
-      </section>
-
-      <section className="dashboard-panel sms-panel" aria-label="SMS sent each day">
-        <div className="dashboard-panel-heading">
-          <div><h2>SMS sent to customers</h2><span>Last 7 days, one message per bill</span></div>
-          <b className="sms-total">{smsDays.reduce((sum, d) => sum + d.sent, 0)} total</b>
-        </div>
-        <div className="sms-bars">
-          {smsDays.map((d) => (
-            <div className="sms-day" key={d.date} title={`${d.sent} sent${d.failed ? `, ${d.failed} not delivered` : ''}`}>
-              <span className="sms-num">{d.sent}</span>
-              <div className="sms-track"><div className="sms-fill" style={{ height: `${Math.max(d.sent ? 8 : 0, (d.sent / smsMax) * 100)}%` }} />{d.failed > 0 && <div className="sms-fail" style={{ height: `${Math.max(8, (d.failed / smsMax) * 100)}%` }} />}</div>
-              <small>{new Date(`${d.date}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric' })}</small>
-            </div>
-          ))}
-        </div>
       </section>
 
       <div className="dashboard-panels dashboard-primary-panels">

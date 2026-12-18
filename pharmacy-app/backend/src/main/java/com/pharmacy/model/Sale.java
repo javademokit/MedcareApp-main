@@ -34,6 +34,9 @@ public class Sale {
     @Field(targetType = FieldType.DECIMAL128) private BigDecimal igst;
     @Field(targetType = FieldType.DECIMAL128) private BigDecimal roundOff;
     @Field(targetType = FieldType.DECIMAL128) private BigDecimal grandTotal;
+    private Integer pointsEarned;
+    private Integer pointsRedeemed;
+    @Field(targetType = FieldType.DECIMAL128) private BigDecimal pointsDiscount;
     private String paymentMode;
     /** COMPLETED, CANCELLED */
     private String status;

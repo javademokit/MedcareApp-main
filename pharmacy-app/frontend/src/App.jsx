@@ -17,6 +17,7 @@ import Registers from './pages/Registers';
 import UserManagement from './pages/UserManagement';
 import CreateUser from './pages/CreateUser';
 import DiscountSettings from './pages/DiscountSettings';
+import RewardPoints from './pages/RewardPoints';
 import SiteHeader from './components/SiteHeader';
 import SiteFooter from './components/SiteFooter';
 import './components/SiteChrome.css';
@@ -58,6 +59,7 @@ export default function App() {
         <Route path="supplier-orders" element={<SupplierOrders />} />
         <Route path="medicine-orders" element={<MedicineOrders />} />
         <Route path="registers" element={<Registers />} />
+        <Route path="reward-points" element={<RewardPoints />} />
         <Route path="discount-settings" element={<AdminOnly><DiscountSettings /></AdminOnly>} />
         <Route path="users" element={<AdminOnly><UserManagement /></AdminOnly>} />
         <Route path="users/create" element={<AdminOnly><CreateUser /></AdminOnly>} />

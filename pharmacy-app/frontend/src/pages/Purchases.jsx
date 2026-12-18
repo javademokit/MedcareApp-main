@@ -899,11 +899,43 @@ export default function Purchases() {
                 <tbody>{purchaseReports.daily.map((row) => <tr key={row.date}><td>{date(row.date)}</td><td>{row.invoices}</td><td className="num">{money(row.taxable)}</td><td className="num">{money(row.gst)}</td><td className="num">{money(row.net)}</td></tr>)}</tbody>
               </table>
             </div>
-            <div className="scroll">
-              <h3>Supplier Purchase Transaction</h3>
-              <table className="tbl"><thead><tr><th>Supplier</th><th>GSTIN</th><th className="num">Invoices</th><th className="num">Purchased</th><th className="num">Paid</th><th className="num">Due</th></tr></thead>
-                <tbody>{purchaseReports.vendors.map((row) => <tr key={row.supplierId}><td>{row.supplierName}</td><td>{row.gstin || '—'}</td><td className="num">{row.invoices}</td><td className="num">{money(row.purchased)}</td><td className="num">{money(row.paid)}</td><td className="num">{money(row.outstanding)}</td></tr>)}</tbody>
-              </table>
+            <div className="pur-pie">
+              <h3>Purchases by supplier</h3>
+              {(() => {
+                const palette = ['#0f8a66', '#f4a62a', '#3b82c4', '#c4503a', '#7b5ea7', '#2aa6a6', '#8a9a5b', '#d97aa0'];
+                const rows = (purchaseReports.vendors || []).filter((v) => Number(v.purchased) > 0)
+                  .sort((a, b) => Number(b.purchased) - Number(a.purchased));
+                const total = rows.reduce((sum, v) => sum + Number(v.purchased), 0);
+                if (!total) return <Empty>No purchases in the last 30 days.</Empty>;
+                const R = 70; const C = 2 * Math.PI * R; let offset = 0;
+                return (
+                  <div className="pur-pie-body">
+                    <svg viewBox="0 0 200 200" role="img" aria-label="Share of purchases by supplier">
+                      <g transform="rotate(-90 100 100)">
+                        {rows.map((v, i) => {
+                          const len = (Number(v.purchased) / total) * C;
+                          const el = <circle key={v.supplierId} cx="100" cy="100" r={R} fill="none" stroke={palette[i % palette.length]} strokeWidth="34"
+                            strokeDasharray={`${len} ${C - len}`} strokeDashoffset={-offset}><title>{v.supplierName}: {money(v.purchased)}</title></circle>;
+                          offset += len;
+                          return el;
+                        })}
+                      </g>
+                      <text x="100" y="95" textAnchor="middle" className="pur-pie-label">Total</text>
+                      <text x="100" y="117" textAnchor="middle" className="pur-pie-total">{money(total)}</text>
+                    </svg>
+                    <ul className="pur-pie-legend">
+                      {rows.map((v, i) => (
+                        <li key={v.supplierId}>
+                          <i style={{ background: palette[i % palette.length] }} />
+                          <span>{v.supplierName}</span>
+                          <b>{money(v.purchased)}</b>
+                          <small>{((Number(v.purchased) / total) * 100).toFixed(1)}%</small>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })()}
             </div>
           </div>
           <div className="scroll">
@@ -1288,56 +1320,103 @@ export default function Purchases() {
               <Field label="Due date (optional)"><input type="date" min={h.invoiceDate} value={h.dueDate} onChange={(e) => setH({ ...h, dueDate: e.target.value })} /></Field>
               <Field label="Total invoice amount (as printed on the bill)"><input type="number" min="0" step="0.01" placeholder="e.g. 4715.00" value={invoiceTotal} onChange={(e) => setInvoiceTotal(e.target.value)} /></Field>
             </div>
-            <div className="scroll">
-              <table className="tbl manual-grn-table">
-                <thead><tr>
-                  <th>Item description / Item name</th><th className="num">Qty</th><th>Batch</th><th>Expiry</th>
-                  <th className="num">MRP</th><th className="num">S.Rate</th><th>HSN code</th><th className="num">Total Amount</th><th />
-                </tr></thead>
-                <tbody>
-                  {items.map((it, i) => {
-                    const medicine = it.medicineId === NEW_MED ? { gstPercent: it.newMed.gstPercent, hsnCode: it.newMed.hsnCode } : meds.find((row) => row.id === it.medicineId);
-                    const gross = Number(it.rate || 0) * Number(it.packs || 0);
-                    const discount = gross * Number(it.discountPercent || 0) / 100;
-                    const taxable = Math.max(0, gross - discount);
-                    const lineTotal = taxable + taxable * Number(medicine?.gstPercent || 0) / 100;
-                    return (
-                      <tr key={i}>
-                        <td className="manual-grn-medicine-cell">
-                          <select required value={it.medicineId} onChange={(e) => setItem(i, { medicineId: e.target.value })}>
-                            <option value="">Select</option>
-                            <option value={NEW_MED}>+ New medicine (not in catalogue)</option>
-                            {meds.map((m) => <option key={m.id} value={m.id}>{m.brandName} · {m.unitsPerPack} units/pack</option>)}
-                          </select>
-                          {it.medicineId === NEW_MED && (
-                            <div className="manual-grn-new-med">
-                              <input required placeholder="New medicine name" value={it.newMed.brandName} onChange={(e) => setItem(i, { newMed: { ...it.newMed, brandName: e.target.value } })} />
-                              <input placeholder="Generic name (optional)" value={it.newMed.genericName} onChange={(e) => setItem(i, { newMed: { ...it.newMed, genericName: e.target.value } })} />
-                              <label className="f">Units per pack<input type="number" min="1" required value={it.newMed.unitsPerPack} onChange={(e) => setItem(i, { newMed: { ...it.newMed, unitsPerPack: e.target.value } })} /></label>
-                              <label className="f">GST %<input type="number" min="0" step="0.01" required value={it.newMed.gstPercent} onChange={(e) => setItem(i, { newMed: { ...it.newMed, gstPercent: e.target.value } })} /></label>
-                              <input placeholder="HSN code" value={it.newMed.hsnCode} onChange={(e) => setItem(i, { newMed: { ...it.newMed, hsnCode: e.target.value } })} />
-                            </div>
-                          )}
-                          <details className="manual-grn-extra-fields">
-                            <summary>Other fields</summary>
-                            <label className="f">Mfg date<input type="date" value={it.mfgDate} onChange={(e) => setItem(i, { mfgDate: e.target.value })} /></label>
-                            <label className="f">Free packs<input type="number" min="0" value={it.freePacks} onChange={(e) => setItem(i, { freePacks: e.target.value })} /></label>
-                            <label className="f">Discount %<input type="number" min="0" max="100" step="0.01" value={it.discountPercent} onChange={(e) => setItem(i, { discountPercent: e.target.value })} /></label>
-                          </details>
-                        </td>
-                        <td className="num"><input aria-label={`Line ${i + 1} quantity (packs)`} type="number" min="1" required value={it.packs} onChange={(e) => setItem(i, { packs: e.target.value })} /></td>
-                        <td><input aria-label={`Line ${i + 1} batch`} required value={it.batchNo} onChange={(e) => setItem(i, { batchNo: e.target.value })} /></td>
-                        <td><input aria-label={`Line ${i + 1} expiry`} type="date" required value={it.expiryDate} onChange={(e) => setItem(i, { expiryDate: e.target.value })} /></td>
-                        <td className="num"><input aria-label={`Line ${i + 1} MRP`} type="number" step="0.01" min="0" required value={it.mrp} onChange={(e) => setItem(i, { mrp: e.target.value })} /></td>
-                        <td className="num"><input aria-label={`Line ${i + 1} sale rate`} type="number" step="0.01" min="0" required value={it.rate} onChange={(e) => setItem(i, { rate: e.target.value })} /></td>
-                        <td><input aria-label={`Line ${i + 1} HSN code`} readOnly value={medicine?.hsnCode || ''} /></td>
-                        <td className="num"><input aria-label={`Line ${i + 1} total amount`} readOnly value={lineTotal.toFixed(2)} /></td>
-                        <td>{items.length > 1 && <button type="button" className="link" onClick={() => setItems((a) => a.filter((_, j) => j !== i))}>Remove</button>}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+            <div className="mg-help">
+              <strong>How to fill</strong> Copy each line from the supplier's bill, one item card per line. Fields marked <b>*</b> are required. The line total is worked out for you.
+            </div>
+            <div className="mg-items">
+              {items.map((it, i) => {
+                const isNew = it.medicineId === NEW_MED;
+                const medicine = isNew ? { gstPercent: it.newMed.gstPercent, hsnCode: it.newMed.hsnCode } : meds.find((row) => row.id === it.medicineId);
+                const gross = Number(it.rate || 0) * Number(it.packs || 0);
+                const discount = gross * Number(it.discountPercent || 0) / 100;
+                const taxable = Math.max(0, gross - discount);
+                const lineTotal = taxable + taxable * Number(medicine?.gstPercent || 0) / 100;
+                const nm = (patch) => setItem(i, { newMed: { ...it.newMed, ...patch } });
+                return (
+                  <section className="mg-card" key={i} aria-label={`Item ${i + 1}`}>
+                    <header className="mg-card-head">
+                      <span className="mg-badge">Item {i + 1}</span>
+                      <span className="mg-line-total">Line total <b>{money(lineTotal)}</b></span>
+                      {items.length > 1 && <button type="button" className="link" onClick={() => setItems((a) => a.filter((_, j) => j !== i))}>Remove item</button>}
+                    </header>
+
+                    <div className="mg-step">1. Which medicine?</div>
+                    <label className="mg-f mg-wide">Medicine name *
+                      <select required value={it.medicineId} onChange={(e) => setItem(i, { medicineId: e.target.value })}>
+                        <option value="">Choose from your medicine list</option>
+                        <option value={NEW_MED}>+ Not in my list - add as a new medicine</option>
+                        {meds.map((m) => <option key={m.id} value={m.id}>{m.brandName} · {m.unitsPerPack} units/pack</option>)}
+                      </select>
+                      <small>Pick the medicine exactly as written on the bill.</small>
+                    </label>
+                    {isNew && (
+                      <div className="mg-grid mg-new">
+                        <label className="mg-f mg-wide">New medicine name *
+                          <input required placeholder="e.g. NEOMOL IV" value={it.newMed.brandName} onChange={(e) => nm({ brandName: e.target.value })} />
+                          <small>Brand name as printed on the bill.</small>
+                        </label>
+                        <label className="mg-f">Generic / salt name
+                          <input placeholder="e.g. Paracetamol" value={it.newMed.genericName} onChange={(e) => nm({ genericName: e.target.value })} />
+                          <small>Optional.</small>
+                        </label>
+                        <label className="mg-f">Units in one pack *
+                          <input type="number" min="1" required value={it.newMed.unitsPerPack} onChange={(e) => nm({ unitsPerPack: e.target.value })} />
+                          <small>Tablets in a strip, or 1 for a bottle, vial or tube.</small>
+                        </label>
+                        <label className="mg-f">GST % *
+                          <input type="number" min="0" step="0.01" required value={it.newMed.gstPercent} onChange={(e) => nm({ gstPercent: e.target.value })} />
+                          <small>Usually 5, 12 or 18 on the bill.</small>
+                        </label>
+                        <label className="mg-f">HSN code
+                          <input placeholder="e.g. 3004" value={it.newMed.hsnCode} onChange={(e) => nm({ hsnCode: e.target.value })} />
+                          <small>Optional. Printed next to the item.</small>
+                        </label>
+                      </div>
+                    )}
+                    {!isNew && medicine?.hsnCode && <p className="mg-note">HSN {medicine.hsnCode} · GST {medicine.gstPercent}%</p>}
+
+                    <div className="mg-step">2. What did you receive?</div>
+                    <div className="mg-grid">
+                      <label className="mg-f">Packs received *
+                        <input aria-label={`Line ${i + 1} quantity (packs)`} type="number" min="1" required value={it.packs} onChange={(e) => setItem(i, { packs: e.target.value })} />
+                        <small>"Qty" on the bill.</small>
+                      </label>
+                      <label className="mg-f">Free packs
+                        <input type="number" min="0" value={it.freePacks} onChange={(e) => setItem(i, { freePacks: e.target.value })} />
+                        <small>Free / scheme packs. Put 0 if none.</small>
+                      </label>
+                      <label className="mg-f">Batch number *
+                        <input aria-label={`Line ${i + 1} batch`} required placeholder="e.g. B2417" value={it.batchNo} onChange={(e) => setItem(i, { batchNo: e.target.value })} />
+                        <small>Printed on the strip or bill.</small>
+                      </label>
+                      <label className="mg-f">Expiry date *
+                        <input aria-label={`Line ${i + 1} expiry`} type="date" required value={it.expiryDate} onChange={(e) => setItem(i, { expiryDate: e.target.value })} />
+                        <small>Pick the last day of the expiry month.</small>
+                      </label>
+                      <label className="mg-f">Manufacturing date
+                        <input type="date" value={it.mfgDate} onChange={(e) => setItem(i, { mfgDate: e.target.value })} />
+                        <small>Optional.</small>
+                      </label>
+                    </div>
+
+                    <div className="mg-step">3. Prices on the bill</div>
+                    <div className="mg-grid">
+                      <label className="mg-f">MRP per pack (Rs) *
+                        <input aria-label={`Line ${i + 1} MRP`} type="number" step="0.01" min="0" required value={it.mrp} onChange={(e) => setItem(i, { mrp: e.target.value })} />
+                        <small>Maximum retail price printed on the pack.</small>
+                      </label>
+                      <label className="mg-f">Your buying rate per pack (Rs) *
+                        <input aria-label={`Line ${i + 1} sale rate`} type="number" step="0.01" min="0" required value={it.rate} onChange={(e) => setItem(i, { rate: e.target.value })} />
+                        <small>"S.Rate" column: what the supplier charges you, before GST.</small>
+                      </label>
+                      <label className="mg-f">Discount %
+                        <input type="number" min="0" max="100" step="0.01" value={it.discountPercent} onChange={(e) => setItem(i, { discountPercent: e.target.value })} />
+                        <small>Supplier discount on this line. Put 0 if none.</small>
+                      </label>
+                    </div>
+                  </section>
+                );
+              })}
             </div>
             <div className="row purchase-total-preview">
               <span>Subtotal {money(manualTotals.subtotal)}</span><span>Discount {money(manualTotals.discount)}</span>
@@ -1350,7 +1429,7 @@ export default function Purchases() {
               })()}
             </div>
             <div className="row">
-              <button type="button" className="btn ghost" onClick={() => setItems((a) => [...a, { ...blankItem }])}>Add another item</button>
+              <button type="button" className="btn ghost" onClick={() => setItems((a) => [...a, { ...blankItem }])}>+ Add another item</button>
               <span className="grow" />
               <button className="btn">Save and add to stock</button>
             </div>

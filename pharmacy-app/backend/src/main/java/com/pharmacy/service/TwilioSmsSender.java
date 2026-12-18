@@ -48,6 +48,9 @@ public class TwilioSmsSender {
                     .retrieve()
                     .toBodilessEntity();
             return DeliveryStatus.SUBMITTED;
+        } catch (org.springframework.web.client.RestClientResponseException e) {
+            log.severe("Twilio rejected " + description + ": HTTP " + e.getStatusCode().value() + " " + e.getResponseBodyAsString());
+            return DeliveryStatus.FAILED;
         } catch (RestClientException e) {
             log.log(Level.SEVERE, "Could not submit " + description, e);
             return DeliveryStatus.FAILED;

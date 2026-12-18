@@ -17,6 +17,11 @@ public class PharmacySettings {
     private String pharmacyAddress;
     private String drugLicenceNo;
     private String gstin;
+    private Boolean billSmsEnabled;
+    private Boolean loyaltyEnabled;
+    private Integer pointsPerBill;
+    private Integer redeemPoints;
+    private java.math.BigDecimal redeemValue;
     private String updatedBy;
     private LocalDateTime updatedAt;
 }

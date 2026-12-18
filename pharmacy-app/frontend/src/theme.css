@@ -238,3 +238,74 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
 .sms-fail { background: #d4412f; }
 .sms-day small { color: var(--muted); font-size: 11.5px; }
 .sms-day:last-child .sms-track { box-shadow: 0 0 0 2px rgba(244, 166, 42, .55); }
+
+/* ---- Manual stock entry: item cards ---- */
+.mg-help{background:#eef8f4;border:1px solid #cfe9df;color:#0c2e27;border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.5}
+.mg-help strong{margin-right:6px}
+.mg-items{display:flex;flex-direction:column;gap:16px}
+.mg-card{border:1px solid #d9e5e0;border-radius:16px;background:#fff;padding:16px 18px;box-shadow:0 1px 0 rgba(12,46,39,.04)}
+.mg-card-head{display:flex;align-items:center;gap:12px;margin-bottom:6px}
+.mg-badge{background:#0f8a66;color:#fff;border-radius:999px;padding:4px 12px;font-weight:700;font-size:14px}
+.mg-line-total{margin-left:auto;color:#41625a;font-size:14px}
+.mg-line-total b{color:#0c2e27;font-size:17px;margin-left:4px}
+.mg-step{margin:14px 0 8px;font-weight:700;color:#0c2e27;font-size:15px;padding-bottom:6px;border-bottom:1px dashed #d9e5e0}
+.mg-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px 16px}
+.mg-new{margin-top:10px;padding:12px;background:#fffaf0;border:1px solid #f4dfb0;border-radius:12px}
+.mg-f{display:flex;flex-direction:column;gap:4px;font-size:14px;font-weight:600;color:#26463e}
+.mg-f input,.mg-f select{font-weight:400;width:100%}
+.mg-f small{font-weight:400;color:#6b8179;font-size:12.5px;line-height:1.35}
+.mg-wide{grid-column:1/-1}
+.mg-note{margin:6px 0 0;color:#6b8179;font-size:13px}
+
+/* ---- Purchases by supplier donut ---- */
+.pur-pie h3{margin-bottom:8px}
+.pur-pie-body{display:flex;align-items:center;gap:22px;flex-wrap:wrap}
+.pur-pie-body svg{width:210px;height:210px;flex:none}
+.pur-pie-label{font-size:12px;fill:#6b8179}
+.pur-pie-total{font-size:17px;font-weight:700;fill:#0c2e27}
+.pur-pie-legend{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px;flex:1;min-width:200px}
+.pur-pie-legend li{display:grid;grid-template-columns:14px 1fr auto auto;align-items:center;gap:10px;font-size:14px}
+.pur-pie-legend i{width:12px;height:12px;border-radius:4px;display:block}
+.pur-pie-legend small{color:#6b8179;min-width:44px;text-align:right}
+
+/* ---- Reward points ---- */
+.pts-box{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-radius:12px;padding:12px 14px;margin:8px 0;border:1px solid}
+.pts-box strong{display:block;font-size:15px}
+.pts-box small{display:block;margin-top:2px;line-height:1.4}
+.pts-box.ok{background:#e4f6ee;border-color:#86d0b3;color:#0b5a40}
+.pts-box.none{background:#f4f5f4;border-color:#d9dedc;color:#55655f}
+.pts-apply{display:flex;align-items:center;gap:8px;font-weight:700;cursor:pointer}
+.loy-card{display:flex;flex-direction:column;gap:12px}
+.loy-search{display:flex;gap:8px;flex-wrap:wrap}
+.loy-result{border-radius:14px;padding:14px 16px;border:1px solid #d9e5e0;background:#fff}
+.loy-result b.big{font-size:28px;color:#0f8a66}
+
+/* ---- Reward levels ---- */
+.loy-page{display:flex;flex-direction:column;gap:16px}
+.loy-tiers{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.loy-tier-card{display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:16px;border:1px solid #d9e5e0;background:#fff}
+.loy-tier-card strong{display:block;font-size:16px;color:#0c2e27}
+.loy-tier-card small{color:#6b8179;font-size:13px}
+.loy-tier-card.current{outline:2px solid #0f8a66;outline-offset:1px}
+.loy-medal{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:50%;color:#fff;font-size:18px;flex:none}
+.loy-medal.big{width:56px;height:56px;font-size:26px}
+.loy-medal.silver{background:linear-gradient(135deg,#c5ceca,#8b9894)}
+.loy-medal.gold{background:linear-gradient(135deg,#f7cf61,#d9981b)}
+.loy-medal.diamond{background:linear-gradient(135deg,#7fd8f6,#2f8fd0)}
+.loy-cc{display:inline-flex;align-items:center;padding:0 10px;border:1px solid #d5dedb;border-radius:8px;background:rgba(15,138,102,.08);font-weight:700}
+.loy-result{border-radius:18px;padding:18px 20px;border:1px solid;display:flex;flex-direction:column;gap:12px}
+.loy-result.silver{background:#f4f6f5;border-color:#d3dad7}
+.loy-result.gold{background:#fff8e6;border-color:#f0d58a}
+.loy-result.diamond{background:#eaf6fd;border-color:#9ccdec}
+.loy-who{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.loy-level{font-size:20px;font-weight:800;color:#0c2e27}
+.loy-sub{color:#55655f;font-size:14px}
+.loy-points{margin-left:auto;text-align:right}
+.loy-points b{font-size:36px;line-height:1;color:#0c2e27;display:block}
+.loy-points small{color:#55655f}
+.loy-bar{height:10px;border-radius:999px;background:rgba(12,46,39,.1);overflow:hidden}
+.loy-bar i{display:block;height:100%;border-radius:999px;background:#0f8a66}
+.loy-result.gold .loy-bar i{background:#d9981b}
+.loy-result.diamond .loy-bar i{background:#2f8fd0}
+.loy-note{font-size:14px;color:#41625a}
+.loy-note.ok{color:#0b5a40;font-weight:700}

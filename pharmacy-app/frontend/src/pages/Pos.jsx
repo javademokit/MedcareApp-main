@@ -73,13 +73,8 @@ export default function Pos() {
   const [doc, setDoc] = useState({ name: '', regNo: '' });
   const [pay, setPay] = useState('CASH');
   const [inter, setInter] = useState(false);
-  const [sendSms, setSendSmsState] = useState(() => {
-    try { return localStorage.getItem('pos.sendSms') !== 'false'; } catch { return true; }
-  });
-  const setSendSms = (v) => {
-    setSendSmsState(v);
-    try { localStorage.setItem('pos.sendSms', String(v)); } catch { /* ignore */ }
-  };
+  const [points, setPoints] = useState(null);
+  const [usePoints, setUsePoints] = useState(false);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [invoice, setInvoice] = useState(null);
@@ -199,7 +194,7 @@ export default function Pos() {
           if (sequence !== patientLookupSeq.current) return;
           if (data.registered) {
             setCust((current) => normalizeMobileForLookup(current.phone) === normalizedPhone
-              ? { ...current, patientRegNo: data.patientRegNo, name: data.name, address: data.address || '' }
+              ? { ...current, patientRegNo: data.patientRegNo, name: data.name || '', address: data.address || '' }
               : current);
             setPatientType(data.patientType || '');
             setPatientAge(data.patientAge == null ? '' : String(data.patientAge));
@@ -229,6 +224,19 @@ export default function Pos() {
     };
   }, [cust.phone]);
 
+  useEffect(() => {
+    const n = normalizeMobileForLookup(cust.phone);
+    setUsePoints(false);
+    if (!n) { setPoints(null); return undefined; }
+    let live = true;
+    const t = setTimeout(() => {
+      api.get('/loyalty/points', { params: { phone: n } })
+        .then(({ data }) => { if (live) setPoints(data); })
+        .catch(() => { if (live) setPoints(null); });
+    }, 350);
+    return () => { live = false; clearTimeout(t); };
+  }, [cust.phone, cust.patientRegNo]);
+
   const needsRx = cart.some((i) => RESTRICTED.includes(i.schedule));
   const needsStatutoryDetails = cart.some((i) => STATUTORY_REGISTER_SCHEDULES.includes(i.schedule));
   const canRx = isPharmacist || (isAdmin && branchPharmacists.some(
@@ -241,6 +249,13 @@ export default function Pos() {
     return roundHalfUp(gross - discount, 2);
   };
   const est = useMemo(() => roundHalfUp(cart.reduce((s, i) => s + lineAmt(i), 0), 2), [cart]);
+  const canRedeem = Boolean(points?.enabled && points?.registered && points.redeemableBlocks > 0);
+  const redeemBlocks = canRedeem
+    ? Math.min(points.redeemableBlocks, Math.floor(est / Number(points.redeemValue || 1)))
+    : 0;
+  const redeemPointsNow = usePoints ? redeemBlocks * (points?.redeemPoints || 0) : 0;
+  const pointsDiscountNow = usePoints ? redeemBlocks * Number(points?.redeemValue || 0) : 0;
+
   const cartItems = useMemo(() => cart.map((i) => ({
     medicineId: i.medicineId,
     qty: Number(i.qty) * (i.saleUnit === 'PACK' ? Number(i.unitsPerPack) : 1),
@@ -295,6 +310,7 @@ export default function Pos() {
     setDoc({ name: '', regNo: '' });
     setPay('CASH');
     setInter(false);
+    setUsePoints(false);
     setSelectedDispensingPharmacist(branchPharmacists.length === 1 ? branchPharmacists[0].username : '');
     setActiveDraftId('');
     setQ('');
@@ -329,7 +345,7 @@ export default function Pos() {
     doctorName: doc.name, doctorRegNo: doc.regNo,
     dispensingPharmacistUsername: needsRx && isAdmin && !isPharmacist
       ? selectedDispensingPharmacist || null : null,
-    interState: inter, paymentMode: pay, sendSms,
+    interState: inter, paymentMode: pay, redeemPoints: redeemPointsNow || null,
     items: cartItems,
   });
 
@@ -514,7 +530,6 @@ export default function Pos() {
 
   return (
     <>
-      <div className="head"><h1>Generate Invoice</h1><span style={{ color: 'var(--muted)' }}>F2 search | F8 complete bill</span></div>
       {err && <div className="alert err">{err}</div>}
       {draftMessage && <div className="alert ok" role="status">{draftMessage}</div>}
       {draftError && <div className="alert err" role="alert">{draftError}</div>}
@@ -637,28 +652,10 @@ export default function Pos() {
           <section className="checkout-section">
             <div className="checkout-section-heading">
               <span className="checkout-step">01</span>
-              <div><h3>Customer details</h3><p>Mobile number is required; other details are optional</p></div>
+              <div><h3>Customer details</h3><p>Start with the mobile number; the rest is optional</p></div>
             </div>
             <div className="checkout-fields">
-              <label className="f">Patient type
-                <select value={patientType} onChange={(e) => setPatientType(e.target.value)}>
-                  <option value="">Select type</option>
-                  <option value="PEDIATRIC">Pediatric</option>
-                  <option value="ADULT">Adult</option>
-                </select>
-              </label>
-              <label className="f">Age (years)
-                <input type="number" min="0" max="120" step="1" value={patientAge}
-                  onChange={(e) => setPatientAge(e.target.value)} />
-              </label>
-            </div>
-            <small className="checkout-help">Patient type and age are optional. If entered, pediatric is under 18 and adult is 18 or older; use 0 for under one year.</small>
-            <div className="checkout-fields">
-              <label className="f">Customer name{needsStatutoryDetails ? ' (required for H1/X/NDPS register entries)' : ''}
-                <input required={needsStatutoryDetails} maxLength={120} placeholder="Customer name (optional)" value={cust.name} readOnly={Boolean(cust.patientRegNo)}
-                  onChange={(e) => setCust({ ...cust, name: e.target.value })} />
-              </label>
-              <label className="f">Mobile number (required)
+              <label className="f">Mobile number
                 <span style={{ display: 'flex', alignItems: 'stretch' }}>
                   <span style={{ display: 'inline-flex', alignItems: 'center', padding: '0 10px', border: '1px solid var(--border, #d5dedb)', borderRight: 0, borderRadius: '8px 0 0 8px', background: 'rgba(15,138,102,.08)', fontWeight: 700 }}>+91</span>
                   <input required type="tel" inputMode="numeric" maxLength={14} placeholder="10-digit mobile number" value={cust.phone}
@@ -676,28 +673,63 @@ export default function Pos() {
                     }} />
                 </span>
               </label>
+              <label className="f">Customer name{needsStatutoryDetails ? ' (required for H1/X/NDPS register entries)' : ' (optional)'}
+                <input required={needsStatutoryDetails} maxLength={120} placeholder="Customer name (optional)" value={cust.name} readOnly={Boolean(cust.patientRegNo && cust.name)}
+                  onChange={(e) => setCust({ ...cust, name: e.target.value })} />
+              </label>
             </div>
-            <label className="f full" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <input type="checkbox" checked={sendSms} onChange={(e) => setSendSms(e.target.checked)} />
-              <span>Send bill SMS to customer</span>
-            </label>
-            <label className="f full">Customer address
-              <textarea rows={2} maxLength={500} placeholder="Address (optional)" value={cust.address}
-                onChange={(e) => setCust({ ...cust, address: e.target.value })} />
-            </label>
-            {cust.patientRegNo && <div className="alert ok checkout-status">{patientLookup.message}</div>}
-            {patientLookup.status === 'searching' && <p className="checkout-help" role="status">{patientLookup.message}</p>}
-            {patientLookup.status === 'new' && (
-              <div className="alert warn checkout-status">{cust.name.trim()
-                ? 'New patient will be registered when you complete the bill.'
-                : 'No registered patient found. Enter a name if you want to register this customer.'}</div>
+            {patientLookup.status === 'searching' && <p className="checkout-help" role="status">Checking customer…</p>}
+            {cust.patientRegNo && (
+              <div className="alert ok checkout-status">✔ Registered customer{cust.name ? `: ${cust.name}` : ''} ({cust.patientRegNo})</div>
+            )}
+            {patientLookup.status === 'new' && !cust.patientRegNo && (
+              <div className="alert warn checkout-status">New customer — will be registered automatically when you complete the bill{cust.name.trim() ? '' : ' (name is optional)'}.</div>
             )}
             {patientLookup.status === 'error' && <div className="alert err checkout-status" role="alert">{patientLookup.message}</div>}
+            {points?.enabled && points?.registered && (
+              <div className={`pts-box ${canRedeem ? 'ok' : 'none'}`}>
+                <div>
+                  <strong>Reward points: {points.points}</strong>
+                  <small>
+                    {canRedeem
+                      ? `Worth ₹${points.redeemableValue} (${points.redeemPoints} points = ₹${points.redeemValue}). This bill earns +${points.pointsPerBill}.`
+                      : `—  Need ${Math.max(0, points.redeemPoints - points.points)} more points to redeem (${points.redeemPoints} points = ₹${points.redeemValue}). This bill earns +${points.pointsPerBill}.`}
+                  </small>
+                </div>
+                <label className="pts-apply" style={canRedeem ? undefined : { opacity: 0.55, cursor: 'not-allowed' }}>
+                  <input type="checkbox" style={{ width: 'auto', margin: 0 }} checked={usePoints}
+                    disabled={!canRedeem || redeemBlocks < 1}
+                    onChange={(e) => setUsePoints(e.target.checked)} />
+                  <span>
+                    {!canRedeem
+                      ? `Redeem ${points.redeemPoints} points (−₹${points.redeemValue}) · not enough points`
+                      : redeemBlocks < 1 ? 'Add items first, then apply points'
+                        : `Redeem ${redeemBlocks * points.redeemPoints} points (−₹${redeemBlocks * Number(points.redeemValue)})`}
+                  </span>
+                </label>
+              </div>
+            )}
+            <label className="f full">Address (optional)
+              <textarea rows={2} maxLength={500} placeholder="House no., street, area" value={cust.address}
+                onChange={(e) => setCust({ ...cust, address: e.target.value })} />
+            </label>
+            <div className="checkout-fields">
+              <label className="f">Medicine type (optional)
+                <select value={patientType} onChange={(e) => setPatientType(e.target.value)}>
+                  <option value="">Select type</option>
+                  <option value="PEDIATRIC">Pediatric</option>
+                  <option value="ADULT">Adult</option>
+                </select>
+              </label>
+              <label className="f">Refer doctor name{needsStatutoryDetails ? ' (required)' : ' (optional)'}
+                <input required={needsStatutoryDetails} placeholder="Doctor name" value={doc.name} onChange={(e) => setDoc({ ...doc, name: e.target.value })} />
+              </label>
+            </div>
           </section>
 
           {needsRx && <section className="checkout-section">
             <div className="checkout-section-heading">
-              <div><h3>Prescription information</h3><p>Patient and prescriber names are required only for H1/X/NDPS register entries.</p></div>
+              <div><h3>Pharmacist for prescription medicines</h3><p>Doctor and customer names are required only for H1/X/NDPS register entries.</p></div>
             </div>
             {needsRx && isAdmin && !isPharmacist && (
               <>
@@ -723,19 +755,11 @@ export default function Pos() {
               </>
             )}
             {needsRx && !canRx && <div className="alert warn checkout-status">A registered Pharmacist must dispense prescription-only medicines. Admins must select an active Pharmacist linked to this branch.</div>}
-            <div className="checkout-fields">
-              <label className="f">Doctor name{needsStatutoryDetails ? ' (required)' : ' (optional)'}
-                <input required={needsStatutoryDetails} placeholder="Doctor name" value={doc.name} onChange={(e) => setDoc({ ...doc, name: e.target.value })} />
-              </label>
-              <label className="f">Doctor registration no.
-                <input placeholder="Registration number" value={doc.regNo} onChange={(e) => setDoc({ ...doc, regNo: e.target.value })} />
-              </label>
-            </div>
           </section>}
 
           <section className="checkout-section">
             <div className="checkout-section-heading">
-              <span className="checkout-step">03</span>
+              <span className="checkout-step">02</span>
               <div><h3>Payment</h3><p>Choose how this bill will be paid</p></div>
             </div>
             <label className="f">Payment method
@@ -756,6 +780,12 @@ export default function Pos() {
             <span>Estimated total<small>GST is included in the MRP, so it does not increase the bill total.</small></span>
             <strong>{money(est)}</strong>
           </div>
+          {pointsDiscountNow > 0 && (
+            <div className="checkout-total" style={{ background: '#eaf7f1' }}>
+              <span>After reward points<small>{redeemPointsNow} points used</small></span>
+              <strong>{money(Math.max(0, est - pointsDiscountNow))}</strong>
+            </div>
+          )}
           <p className="checkout-help">Discount limit for your role: {discountLimit}%</p>
           {discountSettingsError && <div className="alert err checkout-status" role="alert">{discountSettingsError}</div>}
           {exceedsDiscountLimit && (

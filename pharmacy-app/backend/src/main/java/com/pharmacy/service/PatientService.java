@@ -43,11 +43,50 @@ public class PatientService {
                 new Document("branchId", 1).append("patientRegNo", 1)).unique().named("branch_patient_reg_no"));
     }
 
+    /** One-time tidy: PT-xxxxxx ids become CUST-xxxxxx and a mobile number used as a name is cleared. */
+    @PostConstruct
+    void migrateCustomerIds() {
+        try {
+            for (Patient p : mongo.find(query(where("patientRegNo").regex("^PT-")), Patient.class)) {
+                String oldNo = p.getPatientRegNo();
+                String newNo = "CUST-" + oldNo.substring(3);
+                mongo.updateMulti(query(where("patientRegNo").is(oldNo).and("branchId").is(p.getBranchId())),
+                        new Update().set("patientRegNo", newNo), com.pharmacy.model.Sale.class);
+                p.setPatientRegNo(newNo);
+                if (p.getName() != null && p.getName().equals(p.getPhone())) p.setName(null);
+                patients.save(p);
+            }
+            for (Patient p : mongo.find(query(where("name").exists(true)), Patient.class)) {
+                if (p.getName() != null && p.getName().equals(p.getPhone())) { p.setName(null); patients.save(p); }
+            }
+        } catch (RuntimeException e) {
+            java.util.logging.Logger.getLogger(PatientService.class.getName()).warning("Customer id migration skipped: " + e.getMessage());
+        }
+    }
+
     public PatientLookupResponse lookupByPhone(String phone) {
-        return patients.findByBranchIdAndPhone(BranchContext.requireBranchId(), normalizePhone(phone))
-                .map(p -> new PatientLookupResponse(true, p.getPatientRegNo(), p.getName(), p.getPhone(),
-                        p.getAddress(), p.getPatientType(), p.getPatientAge()))
-                .orElseGet(() -> new PatientLookupResponse(false, null, null, null, null, null, null));
+        String branchId = BranchContext.requireBranchId();
+        String normalized = normalizePhone(phone);
+        Patient found = patients.findByBranchIdAndPhone(branchId, normalized).orElse(null);
+        if (found == null) {
+            // Customer billed earlier without being registered: register now from their latest bill.
+            com.pharmacy.model.Sale past = mongo.findOne(
+                    query(where("branchId").is(branchId).and("customerPhone").is(normalized))
+                            .with(org.springframework.data.domain.Sort.by(
+                                    org.springframework.data.domain.Sort.Direction.DESC, "invoiceDate")),
+                    com.pharmacy.model.Sale.class);
+            if (past != null) {
+                try {
+                    found = resolveOrRegister(past.getCustomerName(), normalized, past.getCustomerAddress(),
+                            past.getPatientType(), past.getPatientAge());
+                } catch (RuntimeException e) {
+                    found = patients.findByBranchIdAndPhone(branchId, normalized).orElse(null);
+                }
+            }
+        }
+        if (found == null) return new PatientLookupResponse(false, null, null, null, null, null, null);
+        return new PatientLookupResponse(true, found.getPatientRegNo(), found.getName(), found.getPhone(),
+                found.getAddress(), found.getPatientType(), found.getPatientAge());
     }
 
     public Patient resolveOrRegister(String name, String phone, String address,
@@ -58,6 +97,10 @@ public class PatientService {
         Patient existing = patients.findByBranchIdAndPhone(branchId, normalizedPhone).orElse(null);
         if (existing != null) {
             boolean changed = false;
+            if (name != null && !name.isBlank() && (existing.getName() == null || existing.getName().isBlank())) {
+                existing.setName(name.trim());
+                changed = true;
+            }
             if (address != null && !address.isBlank() && !Objects.equals(existing.getAddress(), address.trim())) {
                 existing.setAddress(address.trim());
                 changed = true;
@@ -72,13 +115,14 @@ public class PatientService {
             }
             return changed ? patients.save(existing) : existing;
         }
-        if (name == null || name.isBlank()) return null;
+        // A mobile number alone is enough to register a customer; the number is used as the name until one is added.
+        String registeredName = name == null || name.isBlank() ? null : name.trim();
 
         Patient patient = Patient.builder()
                 .branchId(branchId)
                 .patientRegNo(nextRegistrationNo(branchId))
                 .phone(normalizedPhone)
-                .name(name.trim())
+                .name(registeredName)
                 .address(address == null || address.isBlank() ? null : address.trim())
                 .patientType(patientType)
                 .patientAge(patientAge)
@@ -101,7 +145,7 @@ public class PatientService {
                 FindAndModifyOptions.options().upsert(true).returnNew(true),
                 Counter.class);
         if (counter == null) throw new IllegalStateException("Could not allocate a patient registration number");
-        return String.format(Locale.ROOT, "PT-%06d", counter.getSeq());
+        return String.format(Locale.ROOT, "CUST-%06d", counter.getSeq());
     }
 
     static String normalizePhone(String phone) {

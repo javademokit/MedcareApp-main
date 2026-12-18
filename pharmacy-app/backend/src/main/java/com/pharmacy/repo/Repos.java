@@ -36,6 +36,7 @@ public final class Repos {
     public interface PatientRepository extends MongoRepository<Patient, String> {
         Optional<Patient> findByPhone(String phone);
         Optional<Patient> findByBranchIdAndPhone(String branchId, String phone);
+        Optional<Patient> findByBranchIdAndPatientRegNo(String branchId, String patientRegNo);
     }
     public interface GrnRepository extends MongoRepository<Grn, String> {
         boolean existsBySupplierIdAndSupplierInvoiceNo(String supplierId, String invoiceNo);

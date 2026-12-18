@@ -46,6 +46,9 @@ public class SalesService {
     private final DiscountSettingsService discountSettings;
     private final PharmacyProfileService pharmacyProfile;
     private final InvoiceSmsService invoiceSms;
+    private final SmsSettingsService smsSettings;
+    private final LoyaltyService loyalty;
+    private final com.pharmacy.repo.Repos.PatientRepository patientRepo;
 
     @Value("${pharmacy.max-discount-percent:30}") private int maxDiscount;
     @Value("${pharmacy.admin-max-discount-percent:50}") private int adminMaxDiscount;
@@ -162,6 +165,11 @@ public class SalesService {
         boolean needsStatutoryDetails = false;
         boolean needsPharmacistDispensing = false;
 
+        if (req.redeemPoints() != null && req.redeemPoints() > 0) {
+            Patient redeemer = patientRepo.findByBranchIdAndPhone(branchId, customerPhone).orElse(null);
+            loyalty.discountFor(redeemer, req.redeemPoints(), new BigDecimal("999999999"));
+        }
+
         for (SaleItemReq it : req.items()) {
             Medicine m = medicines.findById(it.medicineId()).filter(Medicine::isActive)
                     .orElseThrow(() -> ApiException.notFound("Medicine not found"));
@@ -218,7 +226,11 @@ public class SalesService {
 
         BigDecimal taxable = sum(lines, Sale.Line::getTaxable), cgst = sum(lines, Sale.Line::getCgst),
                 sgst = sum(lines, Sale.Line::getSgst), igst = sum(lines, Sale.Line::getIgst), gross = sum(lines, Sale.Line::getTotal);
-        BigDecimal grand = roundGrandTotal(gross);
+        BigDecimal pointsDiscount = loyalty.discountFor(patient, req.redeemPoints(), gross);
+        BigDecimal net = gross.subtract(pointsDiscount);
+        BigDecimal grand = roundGrandTotal(net);
+        int redeemedPoints = pointsDiscount.signum() > 0 ? req.redeemPoints() : 0;
+        int earnedPoints = loyalty.pointsForNewBill();
         LocalDateTime saleAt = LocalDateTime.now(InventoryService.IST);
 
         Sale sale = sales.save(Sale.builder().branchId(branchId).invoiceNo(nextInvoiceNo()).invoiceDate(saleAt)
@@ -226,7 +238,8 @@ public class SalesService {
                 .customerPhone(patientPhone).customerAddress(patientAddress)
                 .patientType(patientType).patientAge(patientAge).doctorName(req.doctorName())
                 .doctorRegNo(req.doctorRegNo()).interState(req.interState()).items(lines).taxable(taxable).cgst(cgst)
-                .sgst(sgst).igst(igst).roundOff(grand.subtract(gross)).grandTotal(grand).paymentMode(req.paymentMode())
+                .sgst(sgst).igst(igst).roundOff(grand.subtract(net)).grandTotal(grand)
+                .pointsEarned(earnedPoints).pointsRedeemed(redeemedPoints).pointsDiscount(pointsDiscount).paymentMode(req.paymentMode())
                 .status("COMPLETED").createdBy(user)
                 .dispensedBy(pharmacist || needsPharmacistDispensing
                         ? dispensingPharmacist.getUsername() : null)
@@ -235,6 +248,7 @@ public class SalesService {
                 .pharmacyName(profile.pharmacyName()).pharmacyAddress(profile.pharmacyAddress())
                 .pharmacyDrugLicenceNo(profile.drugLicenceNo()).pharmacyGstin(profile.gstin()).build());
 
+        loyalty.adjust(patient == null ? null : patient.getId(), earnedPoints - redeemedPoints);
         for (StockMovement mv : movements) { mv.setRefId(sale.getId()); mongo.insert(mv); }
         for (Sale.Line l : lines) {
             String reg = "H1".equals(l.getSchedule()) ? "H1" : ("X".equals(l.getSchedule()) || "NDPS".equals(l.getSchedule())) ? "X" : null;
@@ -246,7 +260,7 @@ public class SalesService {
                     .pharmacistRegNo(dispensingPharmacist.getPharmacistRegNo()).at(saleAt).build());
         }
         audit.log("SALE", "Sale", sale.getId(), sale.getInvoiceNo() + " Rs." + grand);
-        boolean smsEnabled = req.sendSms() == null || req.sendSms();
+        boolean smsEnabled = (req.sendSms() == null || req.sendSms()) && smsSettings.isBillSmsEnabled();
         Runnable sendSms = () -> {
             if (!smsEnabled) return;
             try {
@@ -378,6 +392,11 @@ public class SalesService {
             mongo.insert(StockMovement.builder().branchId(BranchContext.requireBranchId())
                     .batchId(l.getBatchId()).medicineId(l.getMedicineId()).type("SALE_CANCEL")
                     .qty(l.getQty()).refType("SALE").refId(s.getId()).reason(reason).at(LocalDateTime.now()).by(user).build());
+        }
+        int pointsDelta = (s.getPointsRedeemed() == null ? 0 : s.getPointsRedeemed()) - (s.getPointsEarned() == null ? 0 : s.getPointsEarned());
+        if (pointsDelta != 0 && s.getPatientRegNo() != null) {
+            patientRepo.findByBranchIdAndPatientRegNo(BranchContext.requireBranchId(), s.getPatientRegNo())
+                    .ifPresent(pt -> loyalty.adjust(pt.getId(), pointsDelta));
         }
         s.setStatus("CANCELLED"); s.setCancelReason(reason); s.setCancelledBy(user);
         sales.save(s);

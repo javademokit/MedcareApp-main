@@ -63,6 +63,7 @@ const MENU = [
       { id: 'registers', label: 'Registers', icon: BookOpenCheck, path: '/registers', roles: ['ADMIN', 'MANAGER', 'PHARMACIST', 'AUDITOR'] },
       { id: 'audit', label: 'Invoice audit', icon: ClipboardCheck, path: '/audit-invoices', roles: ['ADMIN'] },
       { id: 'supplier-audit', label: 'Supplier invoice audit', icon: ClipboardList, path: '/supplier-audit', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
+      { id: 'reward-points', label: 'Reward points', icon: Percent, path: '/reward-points', roles: ['ADMIN', 'MANAGER', 'PHARMACIST', 'STOREKEEPER'] },
       { id: 'discounts', label: 'Discount limits', icon: Percent, path: '/discount-settings', roles: ['ADMIN'] },
       { id: 'users', label: 'User accounts', icon: UsersRound, path: '/users', roles: ['ADMIN'] },
     ],

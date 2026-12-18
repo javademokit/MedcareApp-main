@@ -20,6 +20,7 @@ public class Patient {
     private String address;
     private PatientType patientType;
     private Integer patientAge;
+    private Integer loyaltyPoints;
     private LocalDateTime createdAt;
     private String createdBy;
 }

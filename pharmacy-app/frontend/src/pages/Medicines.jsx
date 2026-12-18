@@ -241,11 +241,6 @@ export default function Medicines() {
           <select aria-label="Filter by patient group" value={patientGroup} onChange={(e) => setPatientGroup(e.target.value)}>
             <option value="">All patient groups</option><option value="PEDIATRIC">Pediatric</option><option value="ADULT">Adult</option>
           </select>
-          {canEdit && <button className="btn" onClick={() => { setErr(''); setStockRequestReturn(null); setForm({ ...blank }); }}>Add medicine</button>}
-          {hasRole('ADMIN') && <>
-            <button className="btn ghost" disabled={catalogImporting} onClick={() => catalogImportInput.current?.click()}>{catalogImporting ? 'Importing...' : 'Import medicines'}</button>
-            <input ref={catalogImportInput} type="file" accept=".xlsx" hidden onChange={importMedicineExcel} />
-          </>}
           {canRequest && <button className="btn ghost" onClick={openRequest}>Request stock / medicine</button>}
         </div>
       </div>

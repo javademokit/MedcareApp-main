@@ -67,6 +67,8 @@ export default function Invoice({ sale, onClose }) {
           Taxable {money(sale.taxable)}
           {sale.interState ? <> | IGST {money(sale.igst)}</> : <> | CGST {money(sale.cgst)} | SGST {money(sale.sgst)}</>}
           {' '}| Round off {money(sale.roundOff)}
+          {Number(sale.pointsDiscount) > 0 && <><br />Reward points used: {sale.pointsRedeemed} (−{money(sale.pointsDiscount)})</>}
+          {Number(sale.pointsEarned) > 0 && <><br />Points earned on this bill: +{sale.pointsEarned}</>}
           <br />
           <b style={{ fontSize: 16 }}>Total amount {money(sale.grandTotal)}</b> ({words(sale.paymentMode)})
         </div>
