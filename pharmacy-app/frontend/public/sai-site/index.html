@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0e3b2c">
+  <meta name="description" content="Sri Sai Pharma, Whitefield, Bengaluru. Genuine medicines from a licensed pharmacy. Make your medicine list online and send the order on WhatsApp.">
+  <title>Sri Sai Pharma | Licensed pharmacy in Whitefield, Bengaluru</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230e3b2c'/%3E%3Cpath d='M26 14h12v12h12v12H38v12H26V38H14V26h12z' fill='%23f4b942'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --pine: #0e3b2c; --pine-2: #17503b; --leaf: #2f8a5b; --mint: #e4f2e8; --cream: #fbf7ee; --paper: #fffdf8;
+      --saffron: #f4b942; --saffron-deep: #d9961a; --ink: #16231d; --muted: #5d6b63; --line: #e4e0d2; --danger: #b3382c;
+      --serif: "Fraunces", Georgia, serif; --sans: "Figtree", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; font-family: var(--sans); color: var(--ink); background: var(--cream); line-height: 1.55; }
+    img, svg { max-width: 100%; }
+    a { color: inherit; }
+    .wrap { width: min(1160px, 100% - 40px); margin-inline: auto; }
+    .skip { position: absolute; left: -999px; } .skip:focus { left: 12px; top: 12px; background: #fff; padding: 8px 12px; z-index: 99; }
+    :focus-visible { outline: 3px solid var(--saffron-deep); outline-offset: 2px; }
+
+    /* top bar */
+    .topbar { background: var(--pine); color: #d9eadf; font-size: .86rem; }
+    .topbar .wrap { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; flex-wrap: wrap; }
+    .topbar a { text-decoration: none; } .topbar a:hover { color: #fff; }
+    header { position: sticky; top: 0; z-index: 20; background: rgba(251,247,238,.92); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+    .nav { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 12px 0; }
+    .brand { display: flex; align-items: center; gap: 11px; text-decoration: none; }
+    .brand-mark { width: 42px; height: 42px; border-radius: 13px; background: var(--pine); display: grid; place-items: center; }
+    .brand-name { font-family: var(--serif); font-weight: 700; font-size: 1.25rem; line-height: 1.05; }
+    .brand-name small { display: block; font-family: var(--sans); font-weight: 600; font-size: .68rem; letter-spacing: .12em; color: var(--leaf); }
+    .links { display: flex; gap: 22px; align-items: center; }
+    .links a { text-decoration: none; font-weight: 500; color: var(--muted); } .links a:hover { color: var(--pine); }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 0; cursor: pointer; font: inherit; font-weight: 700; text-decoration: none; padding: 12px 22px; border-radius: 999px; background: var(--saffron); color: var(--pine); transition: transform .15s, background .15s; }
+    .btn:hover { background: #ffc85a; transform: translateY(-1px); }
+    .btn.dark { background: var(--pine); color: #fff; } .btn.dark:hover { background: var(--pine-2); }
+    .btn.ghost { background: transparent; border: 2px solid var(--pine); color: var(--pine); } .btn.ghost:hover { background: var(--mint); }
+    .btn.wa { background: #1fa855; color: #fff; } .btn.wa:hover { background: #18934a; }
+    .btn:disabled { opacity: .55; cursor: not-allowed; transform: none; }
+    .menu { display: none; background: none; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; cursor: pointer; }
+
+    /* hero */
+    .hero { position: relative; overflow: hidden; background: radial-gradient(1000px 500px at 85% -10%, #d6ecdc 0, transparent 60%), var(--cream); }
+    .hero-grid { display: grid; grid-template-columns: 1.1fr .9fr; gap: 40px; align-items: center; padding: 64px 0 72px; }
+    .tag { display: inline-flex; gap: 8px; align-items: center; padding: 6px 14px; border-radius: 999px; background: var(--mint); color: var(--pine-2); font-weight: 600; font-size: .88rem; }
+    .tag i { width: 8px; height: 8px; border-radius: 50%; background: var(--leaf); }
+    h1 { font-family: var(--serif); font-size: clamp(2.3rem, 5.2vw, 4rem); line-height: 1.04; margin: 18px 0 16px; letter-spacing: -.01em; color: var(--pine); }
+    h1 span { color: var(--leaf); }
+    .lead { font-size: 1.14rem; color: var(--muted); max-width: 34em; margin: 0 0 26px; }
+    .cta { display: flex; gap: 12px; flex-wrap: wrap; }
+    .trust { display: flex; gap: 22px; flex-wrap: wrap; margin-top: 30px; color: var(--muted); font-size: .92rem; }
+    .trust b { color: var(--pine); display: block; font-size: 1rem; }
+    .art { position: relative; aspect-ratio: 1; max-width: 480px; margin-inline: auto; width: 100%; }
+    .art .blob { position: absolute; inset: 6%; border-radius: 42% 58% 55% 45% / 48% 42% 58% 52%; background: linear-gradient(145deg, var(--pine), var(--leaf)); }
+    .art > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .float svg { flex: none; }
+    .float { position: absolute; background: #fff; border-radius: 16px; padding: 11px 15px; box-shadow: 0 14px 34px rgba(14,59,44,.16); font-size: .85rem; font-weight: 600; display: flex; gap: 9px; align-items: center; }
+    .float small { display: block; font-weight: 500; color: var(--muted); }
+    .f1 { left: -2%; top: 12%; } .f2 { right: -2%; bottom: 14%; }
+
+    section { padding: 72px 0; }
+    .head { max-width: 640px; margin-bottom: 34px; }
+    .head h2 { font-family: var(--serif); font-size: clamp(1.8rem, 3.6vw, 2.6rem); line-height: 1.1; margin: 10px 0; color: var(--pine); }
+    .head p { color: var(--muted); margin: 0; font-size: 1.05rem; }
+    .eyebrow { color: var(--leaf); font-weight: 700; font-size: .85rem; }
+
+    .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+    .step { background: var(--paper); border: 1px solid var(--line); border-radius: 22px; padding: 26px; }
+    .step .n { width: 38px; height: 38px; border-radius: 50%; background: var(--saffron); color: var(--pine); display: grid; place-items: center; font-weight: 800; margin-bottom: 14px; }
+    .step h3 { margin: 0 0 6px; font-size: 1.15rem; } .step p { margin: 0; color: var(--muted); }
+
+    /* order */
+    .order { background: var(--pine); color: #fff; border-radius: 34px; padding: 38px; display: grid; grid-template-columns: 1.05fr .95fr; gap: 34px; }
+    .order h2 { font-family: var(--serif); font-size: clamp(1.7rem, 3.2vw, 2.4rem); margin: 6px 0 8px; line-height: 1.1; }
+    .order .eyebrow { color: var(--saffron); } .order p.sub { color: #c5dccf; margin: 0 0 20px; }
+    .panel { background: var(--paper); color: var(--ink); border-radius: 24px; padding: 22px; }
+    label { display: block; font-weight: 600; font-size: .9rem; margin-bottom: 5px; }
+    input[type=text], input[type=tel], input[type=number], textarea, select { width: 100%; font: inherit; padding: 12px 14px; border: 1.5px solid #d8d3c3; border-radius: 12px; background: #fff; color: var(--ink); }
+    input:focus, textarea:focus, select:focus { border-color: var(--leaf); outline: none; box-shadow: 0 0 0 3px rgba(47,138,91,.2); }
+    .add-row { display: flex; gap: 10px; } .add-row input { flex: 1; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 6px; }
+    .chip { border: 1.5px solid rgba(255,255,255,.28); background: transparent; color: #fff; padding: 7px 13px; border-radius: 999px; cursor: pointer; font: inherit; font-size: .88rem; }
+    .chip:hover { background: var(--saffron); border-color: var(--saffron); color: var(--pine); }
+    .rules { margin: 18px 0 0; padding: 14px 16px; background: rgba(255,255,255,.08); border-radius: 14px; font-size: .9rem; color: #d3e6da; }
+    .rules b { color: var(--saffron); }
+    .cart { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 8px; max-height: 260px; overflow: auto; }
+    .cart li { display: flex; align-items: center; gap: 10px; padding: 9px 12px; background: var(--mint); border-radius: 12px; }
+    .cart .nm { flex: 1; font-weight: 600; overflow-wrap: anywhere; }
+    .qty { display: flex; align-items: center; gap: 6px; }
+    .qty button, .rm { width: 28px; height: 28px; border-radius: 50%; border: 0; background: #fff; cursor: pointer; font-weight: 700; color: var(--pine); }
+    .rm { color: var(--danger); }
+    .empty { padding: 18px; text-align: center; color: var(--muted); border: 2px dashed #d8d3c3; border-radius: 14px; margin-bottom: 14px; }
+    .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+    .mt { margin-bottom: 12px; }
+    .seg { display: flex; gap: 8px; } .seg label { flex: 1; margin: 0; }
+    .seg input { position: absolute; opacity: 0; }
+    .seg span { display: block; text-align: center; padding: 10px; border: 1.5px solid #d8d3c3; border-radius: 12px; cursor: pointer; font-weight: 600; }
+    .seg input:checked + span { background: var(--pine); color: #fff; border-color: var(--pine); }
+    .seg input:focus-visible + span { outline: 3px solid var(--saffron-deep); outline-offset: 2px; }
+    .check { display: flex; gap: 10px; align-items: flex-start; font-weight: 500; font-size: .92rem; margin-bottom: 12px; }
+    .check input { margin-top: 4px; width: 18px; height: 18px; accent-color: var(--leaf); }
+    .err { color: var(--danger); font-weight: 600; min-height: 1.3em; margin: 0 0 8px; font-size: .92rem; }
+    .fine { font-size: .82rem; color: var(--muted); margin: 10px 0 0; }
+
+    .cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+    .card { background: var(--paper); border: 1px solid var(--line); border-radius: 22px; padding: 24px; }
+    .ico { width: 48px; height: 48px; border-radius: 14px; background: var(--mint); display: grid; place-items: center; margin-bottom: 14px; color: var(--pine); }
+    .card h3 { margin: 0 0 6px; font-size: 1.08rem; } .card p { margin: 0; color: var(--muted); font-size: .95rem; }
+
+    .visit { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    .box { background: var(--paper); border: 1px solid var(--line); border-radius: 26px; padding: 30px; }
+    .box h3 { font-family: var(--serif); font-size: 1.5rem; margin: 0 0 14px; color: var(--pine); }
+    .rows { display: grid; gap: 14px; }
+    .row { display: grid; grid-template-columns: 22px 1fr; gap: 12px; align-items: start; }
+    .row small { display: block; color: var(--muted); }
+    .lic { background: var(--pine); color: #fff; border-color: var(--pine); } .lic h3 { color: #fff; }
+    .lic .row small { color: #b9d3c3; } .lic .row b { overflow-wrap: anywhere; }
+
+    footer { background: #0a2a20; color: #b9d3c3; padding: 34px 0; font-size: .92rem; }
+    footer .wrap { display: flex; justify-content: space-between; gap: 18px; flex-wrap: wrap; }
+    footer a { color: var(--saffron); text-decoration: none; }
+    .wa-fab { position: fixed; right: 18px; bottom: 18px; z-index: 30; width: 58px; height: 58px; border-radius: 50%; background: #1fa855; display: grid; place-items: center; box-shadow: 0 10px 26px rgba(0,0,0,.28); }
+    .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(30px); background: var(--pine); color: #fff; padding: 12px 20px; border-radius: 999px; opacity: 0; pointer-events: none; transition: .25s; z-index: 40; }
+    .toast.show { opacity: 1; transform: translateX(-50%); }
+
+    @media (max-width: 960px) {
+      .hero-grid, .order, .visit { grid-template-columns: 1fr; } .cards { grid-template-columns: 1fr 1fr; } .steps { grid-template-columns: 1fr; }
+      .art { max-width: 340px; } .order { padding: 24px; border-radius: 26px; }
+    }
+    @media (max-width: 760px) {
+      .menu { display: block; } .links { display: none; position: absolute; left: 0; right: 0; top: 100%; background: var(--cream); flex-direction: column; align-items: stretch; padding: 14px 20px 20px; border-bottom: 1px solid var(--line); gap: 14px; }
+      .links.open { display: flex; } header .wrap { position: relative; } section { padding: 52px 0; }
+    }
+    @media (max-width: 540px) { .cards { grid-template-columns: 1fr; } .two { grid-template-columns: 1fr; } .hero-grid { padding: 40px 0 48px; } .topbar .hide-sm { display: none; } }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="topbar"><div class="wrap">
+    <span class="hide-sm">Whitefield, Bengaluru · Licensed retail pharmacy</span>
+    <span><a id="topPhone" href="#">Call</a> · <a id="topWa" href="#" target="_blank" rel="noopener noreferrer">WhatsApp</a></span>
+  </div></div>
+
+  <header><div class="wrap nav">
+    <a class="brand" href="#top" aria-label="Sri Sai Pharma home">
+      <span class="brand-mark" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24"><path d="M9.5 2h5v7.5H22v5h-7.5V22h-5v-7.5H2v-5h7.5z" fill="#f4b942"/></svg></span>
+      <span class="brand-name">Sri Sai Pharma<small>WHITEFIELD · BENGALURU</small></span>
+    </a>
+    <button class="menu" id="menuBtn" aria-expanded="false" aria-controls="links" aria-label="Open menu">Menu</button>
+    <nav class="links" id="links" aria-label="Main">
+      <a href="#how">How it works</a><a href="#order">Order medicines</a><a href="#why">Why Sri Sai</a><a href="#visit">Visit us</a>
+      <a class="btn dark" href="#order">Order now</a>
+    </nav>
+  </div></header>
+
+  <main id="main">
+    <section class="hero" id="top" style="padding:0">
+      <div class="wrap hero-grid">
+        <div>
+          <span class="tag"><i></i> Licensed pharmacy in Whitefield</span>
+          <h1>Your medicines, <span>made simple.</span></h1>
+          <p class="lead">Genuine medicines and health products from Sri Sai Pharma. Make your list here, send it to us on WhatsApp, and we will confirm availability and price before anything is packed.</p>
+          <div class="cta">
+            <a class="btn" href="#order">Make my medicine list</a>
+            <a class="btn ghost" id="heroCall" href="#">Call the pharmacy</a>
+          </div>
+          <div class="trust">
+            <span><b>Drug licence</b><span id="heroDl">KA-861-249970</span></span>
+            <span><b>GST registered</b><span id="heroGst">29BXBPR6933E1Z7</span></span>
+            <span><b>Pharmacist on duty</b>Ask us anything</span>
+          </div>
+        </div>
+        <div class="art" aria-hidden="true">
+          <div class="blob"></div>
+          <svg viewBox="0 0 480 480" fill="none">
+            <g transform="rotate(-24 240 240)"><rect x="110" y="200" width="260" height="92" rx="46" fill="#fff"/><path d="M240 200h78a46 46 0 0 1 0 92h-78z" fill="#f4b942"/></g>
+            <g transform="rotate(32 340 150)"><rect x="296" y="124" width="104" height="52" rx="26" fill="#e4f2e8"/><path d="M348 124h26a26 26 0 0 1 0 52h-26z" fill="#2f8a5b"/></g>
+            <circle cx="130" cy="350" r="34" fill="#fff"/><circle cx="130" cy="350" r="34" stroke="#d6ecdc" stroke-width="3"/><path d="M114 350h32" stroke="#17503b" stroke-width="5" stroke-linecap="round"/>
+            <circle cx="360" cy="372" r="22" fill="#f4b942"/><path d="M348 372h24M360 360v24" stroke="#0e3b2c" stroke-width="4" stroke-linecap="round"/>
+            <path d="M92 150c20-34 58-44 86-34-8 34-40 56-86 34Z" fill="#7fc79a"/><path d="M92 150c24-12 46-22 70-30" stroke="#17503b" stroke-width="3" stroke-linecap="round"/>
+          </svg>
+          <div class="float f1"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#2f8a5b" stroke-width="2"><path d="M12 3 4 6v6c0 5 3.4 8 8 9 4.6-1 8-4 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg><span>100% genuine<small>Bought from licensed suppliers</small></span></div>
+          <div class="float f2"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#d9961a" stroke-width="2"><path d="M21 12a9 9 0 1 1-4-7.5L21 3v5h-5"/></svg><span>Quick confirmation<small>We reply on WhatsApp</small></span></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="how"><div class="wrap">
+      <div class="head"><span class="eyebrow">How it works</span><h2>Three steps. No queues.</h2><p>No payment is taken on this page. You pay the pharmacy when you collect or receive your medicines.</p></div>
+      <div class="steps">
+        <div class="step"><div class="n">1</div><h3>Make your list</h3><p>Type the medicine names and quantities, or tap a common item. Add your name and mobile number.</p></div>
+        <div class="step"><div class="n">2</div><h3>Send on WhatsApp</h3><p>One tap opens WhatsApp with your list ready. Attach a photo of your prescription if you have one.</p></div>
+        <div class="step"><div class="n">3</div><h3>We confirm and pack</h3><p>The pharmacist checks stock and price, confirms with you, and keeps your order ready.</p></div>
+      </div>
+    </div></section>
+
+    <section id="order" style="padding-top:20px"><div class="wrap">
+      <div class="order">
+        <div>
+          <span class="eyebrow">Order medicines</span>
+          <h2>Build your medicine list</h2>
+          <p class="sub">Add each medicine with its strength, for example "Paracetamol 650 mg".</p>
+          <label for="med" style="color:#fff">Medicine name</label>
+          <div class="add-row"><input id="med" type="text" list="common" placeholder="Type a medicine and press Add" autocomplete="off"><button class="btn" id="addBtn" type="button">Add</button></div>
+          <datalist id="common"></datalist>
+          <div class="chips" id="chips" aria-label="Common items"></div>
+          <div class="rules"><b>Prescription medicines</b> (such as antibiotics and other Schedule H or H1 drugs) are sold only against a valid prescription from a registered doctor. Please send a clear photo of it on WhatsApp.</div>
+        </div>
+        <div class="panel">
+          <h3 style="margin:0 0 12px;font-family:var(--serif);font-size:1.3rem">Your list <span id="count" style="color:var(--muted);font-family:var(--sans);font-size:.95rem"></span></h3>
+          <ul class="cart" id="cart"></ul>
+          <div class="empty" id="empty">Your list is empty. Add a medicine to start.</div>
+          <div class="two">
+            <div><label for="nm">Your name</label><input id="nm" type="text" autocomplete="name"></div>
+            <div><label for="ph">Mobile number</label><input id="ph" type="tel" inputmode="numeric" autocomplete="tel" placeholder="10 digits"></div>
+          </div>
+          <div class="mt"><label>How do you want it?</label>
+            <div class="seg"><label><input type="radio" name="mode" value="Pickup" checked><span>Pick up</span></label><label><input type="radio" name="mode" value="Home delivery"><span>Home delivery</span></label></div>
+          </div>
+          <div class="mt" id="addrBox" hidden><label for="ad">Delivery address</label><textarea id="ad" rows="2" placeholder="House number, street, landmark"></textarea></div>
+          <label class="check"><input type="checkbox" id="rx"><span>I will send my prescription photo on WhatsApp.</span></label>
+          <p class="err" id="err" role="alert"></p>
+          <button class="btn wa" id="send" type="button" style="width:100%">Send order on WhatsApp</button>
+          <p class="fine">Opens WhatsApp with your list. Availability and price are confirmed by the pharmacist. Delivery is confirmed by the pharmacy.</p>
+        </div>
+      </div>
+    </div></section>
+
+    <section id="why"><div class="wrap">
+      <div class="head"><span class="eyebrow">Why Sri Sai Pharma</span><h2>Care you can trust, close to home.</h2></div>
+      <div class="cards">
+        <div class="card"><div class="ico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 4 6v6c0 5 3.4 8 8 9 4.6-1 8-4 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg></div><h3>Genuine medicines</h3><p>Stock comes from licensed suppliers. Every batch has an expiry date that we check.</p></div>
+        <div class="card"><div class="ico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h12v18H6z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg></div><h3>Proper GST bill</h3><p>Every sale comes with a printed GST tax invoice showing batch, expiry and MRP.</p></div>
+        <div class="card"><div class="ico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></div><h3>Pharmacist advice</h3><p>Ask about how to take a medicine, side effects or alternatives. We are happy to help.</p></div>
+        <div class="card"><div class="ico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.6-7 10-7 10Z"/></svg></div><h3>Reward points</h3><p>Registered customers earn reward points on their purchases. Ask at the counter.</p></div>
+      </div>
+    </div></section>
+
+    <section id="visit" style="padding-top:20px"><div class="wrap">
+      <div class="head"><span class="eyebrow">Visit us</span><h2>Find the pharmacy.</h2></div>
+      <div class="visit">
+        <div class="box">
+          <h3>Sri Sai Pharma</h3>
+          <div class="rows">
+            <div class="row"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2f8a5b" stroke-width="2"><path d="M12 21s7-5.6 7-11a7 7 0 1 0-14 0c0 5.4 7 11 7 11Z"/><circle cx="12" cy="10" r="2.5"/></svg><div><b id="addr">White Field, Katamanallur Gate, Bengaluru</b><small><a id="map" href="#" target="_blank" rel="noopener noreferrer">Open in Google Maps</a></small></div></div>
+            <div class="row"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2f8a5b" stroke-width="2"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2Z"/></svg><div><b id="phone">—</b><small>Call or WhatsApp</small></div></div>
+            <div class="row"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2f8a5b" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg><div><b id="mail">—</b><small>Email us</small></div></div>
+          </div>
+        </div>
+        <div class="box lic">
+          <h3>Licence details</h3>
+          <div class="rows">
+            <div class="row"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f4b942" stroke-width="2"><path d="M6 3h12v18H6z"/><path d="M9 8h6M9 12h6"/></svg><div><b id="dl">KA-861-249970</b><small>Drug licence number</small></div></div>
+            <div class="row"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f4b942" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><div><b id="reg">KA-861-249970</b><small>Registered pharmacist number</small></div></div>
+            <div class="row"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f4b942" stroke-width="2"><path d="M4 19V5m0 14h16M7 15l4-4 3 2 5-6"/></svg><div><b id="gst">29BXBPR6933E1Z7</b><small>GSTIN</small></div></div>
+          </div>
+        </div>
+      </div>
+    </div></section>
+  </main>
+
+  <footer><div class="wrap">
+    <span>© <span id="yr"></span> Sri Sai Pharma, Whitefield, Bengaluru. Medicines are sold as per the Drugs and Cosmetics Act. Prescription medicines need a valid prescription.</span>
+    <span>Website by <a href="https://zavetra.tech" id="byz" rel="noopener">Zavetra Tech &amp; AI</a></span>
+  </div></footer>
+
+  <a class="wa-fab" id="fab" href="#" target="_blank" rel="noopener noreferrer" aria-label="Chat on WhatsApp"><svg width="30" height="30" viewBox="0 0 24 24" fill="#fff"><path d="M12 2a10 10 0 0 0-8.6 15l-1.3 5 5.1-1.3A10 10 0 1 0 12 2Zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7-2.8-1.1-4.5-3.9-4.7-4.1-.1-.2-1.1-1.5-1.1-2.8s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .5l-.4.6-.3.4c-.1.2-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.3 2.4 1.5.3.1.5.1.6-.1l.9-1.1c.2-.3.4-.2.6-.1l2 .9c.3.1.5.2.6.3.1.2.1.8-.1 1.4Z"/></svg></a>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    // Edit these details when they change. Phone numbers are digits only (country code first for WhatsApp).
+    const SHOP = Object.freeze({
+      name: "Sri Sai Pharma",
+      phone: "8095042235",            // 10-digit number shown to customers and used for calls
+      whatsapp: "918095042235",       // same number with 91 in front; orders are sent here
+      email: "sai@gmail.com",
+      address: "White Field, Katamanallur Gate, Bengaluru",
+      drugLicence: "KA-861-249970",
+      pharmacistReg: "KA-861-249970",
+      gstin: "29BXBPR6933E1Z7"
+    });
+    const COMMON = ["Paracetamol 650 mg", "ORS sachets", "Cough syrup", "Antacid", "Vitamin C tablets", "Pain relief gel", "Cetirizine 10 mg", "Glucose powder", "Bandage and cotton", "Digital thermometer", "Hand sanitizer", "Face masks"];
+    const $ = (id) => document.getElementById(id);
+    let cart = [];
+    try { cart = JSON.parse(localStorage.getItem("saiCart") || "[]").filter((i) => i && typeof i.name === "string"); } catch (e) { cart = []; }
+    const save = () => { try { localStorage.setItem("saiCart", JSON.stringify(cart)); } catch (e) {} };
+
+    function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 2200); }
+
+    function render() {
+      const ul = $("cart"); ul.replaceChildren();
+      cart.forEach((it, i) => {
+        const li = document.createElement("li");
+        const nm = document.createElement("span"); nm.className = "nm"; nm.textContent = it.name;
+        const q = document.createElement("span"); q.className = "qty";
+        const minus = document.createElement("button"); minus.type = "button"; minus.textContent = "−"; minus.setAttribute("aria-label", "Less " + it.name);
+        const n = document.createElement("b"); n.textContent = it.qty;
+        const plus = document.createElement("button"); plus.type = "button"; plus.textContent = "+"; plus.setAttribute("aria-label", "More " + it.name);
+        const rm = document.createElement("button"); rm.type = "button"; rm.className = "rm"; rm.textContent = "×"; rm.setAttribute("aria-label", "Remove " + it.name);
+        minus.onclick = () => { it.qty = Math.max(1, it.qty - 1); save(); render(); };
+        plus.onclick = () => { it.qty = Math.min(99, it.qty + 1); save(); render(); };
+        rm.onclick = () => { cart.splice(i, 1); save(); render(); };
+        q.append(minus, n, plus); li.append(nm, q, rm); ul.append(li);
+      });
+      $("empty").hidden = cart.length > 0;
+      $("count").textContent = cart.length ? "(" + cart.length + (cart.length === 1 ? " item)" : " items)") : "";
+    }
+
+    function add(name) {
+      const clean = (name || "").replace(/\s+/g, " ").trim().slice(0, 80);
+      if (!clean) { toast("Type a medicine name first."); return; }
+      const found = cart.find((i) => i.name.toLowerCase() === clean.toLowerCase());
+      if (found) found.qty = Math.min(99, found.qty + 1); else cart.push({ name: clean, qty: 1 });
+      save(); render(); toast("Added " + clean);
+    }
+
+    $("addBtn").onclick = () => { add($("med").value); $("med").value = ""; $("med").focus(); };
+    $("med").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("addBtn").click(); } });
+    COMMON.forEach((c) => {
+      const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = "+ " + c; b.onclick = () => add(c); $("chips").append(b);
+      const o = document.createElement("option"); o.value = c; $("common").append(o);
+    });
+    document.querySelectorAll("input[name=mode]").forEach((r) => r.addEventListener("change", () => { $("addrBox").hidden = document.querySelector("input[name=mode]:checked").value !== "Home delivery"; }));
+
+    $("send").onclick = () => {
+      const err = $("err"); err.textContent = "";
+      const name = $("nm").value.trim(); const phone = $("ph").value.replace(/\D/g, "").replace(/^91(?=\d{10}$)/, "");
+      const mode = document.querySelector("input[name=mode]:checked").value; const addr = $("ad").value.trim();
+      if (!cart.length) { err.textContent = "Add at least one medicine to your list."; return; }
+      if (!name) { err.textContent = "Please enter your name."; $("nm").focus(); return; }
+      if (!/^[6-9]\d{9}$/.test(phone)) { err.textContent = "Enter a valid 10-digit mobile number."; $("ph").focus(); return; }
+      if (mode === "Home delivery" && !addr) { err.textContent = "Enter your delivery address."; $("ad").focus(); return; }
+      const lines = cart.map((i, k) => (k + 1) + ". " + i.name + " x " + i.qty);
+      const msg = ["Hello " + SHOP.name + ", I would like to order:", "", ...lines, "", "Name: " + name, "Mobile: " + phone, "Option: " + mode]
+        .concat(mode === "Home delivery" ? ["Address: " + addr] : [], $("rx").checked ? ["I will send my prescription photo here."] : [], ["", "Please confirm availability and price."]).join("\n");
+      window.open("https://wa.me/" + SHOP.whatsapp + "?text=" + encodeURIComponent(msg), "_blank", "noopener");
+    };
+
+    // fill shop details
+    const tel = "tel:+91" + SHOP.phone, wa = "https://wa.me/" + SHOP.whatsapp;
+    $("topPhone").href = tel; $("topPhone").textContent = "Call " + SHOP.phone; $("topWa").href = wa; $("heroCall").href = tel; $("fab").href = wa;
+    $("phone").textContent = "+91 " + SHOP.phone; $("mail").textContent = SHOP.email; $("addr").textContent = SHOP.address;
+    $("map").href = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(SHOP.name + ", " + SHOP.address);
+    $("dl").textContent = SHOP.drugLicence; $("reg").textContent = SHOP.pharmacistReg; $("gst").textContent = SHOP.gstin;
+    $("heroDl").textContent = SHOP.drugLicence; $("heroGst").textContent = SHOP.gstin; $("yr").textContent = new Date().getFullYear();
+    $("menuBtn").onclick = () => { const o = $("links").classList.toggle("open"); $("menuBtn").setAttribute("aria-expanded", String(o)); };
+    $("links").addEventListener("click", (e) => { if (e.target.tagName === "A") { $("links").classList.remove("open"); $("menuBtn").setAttribute("aria-expanded", "false"); } });
+    render();
+  </script>
+</body>
+</html>
