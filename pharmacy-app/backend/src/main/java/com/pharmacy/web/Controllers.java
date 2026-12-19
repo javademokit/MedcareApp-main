@@ -471,6 +471,16 @@ public final class Controllers {
         @GetMapping
         public SmsSettingsService.SmsSettings get() { return svc.get(); }
 
+        public record SmsTest(String phone) {}
+        private final TwilioSmsSender twilio;
+
+        @PostMapping("/test") @PreAuthorize("hasRole('ADMIN')")
+        public Map<String, String> test(@RequestBody SmsTest request) {
+            String problem = twilio.test(request.phone());
+            if (problem != null) throw ApiException.bad(problem);
+            return Map.of("status", "sent");
+        }
+
         @PutMapping @PreAuthorize("hasRole('ADMIN')")
         public SmsSettingsService.SmsSettings update(@RequestBody SmsUpdate request, Authentication auth) {
             return svc.update(request.billSmsEnabled(), auth.getName());
@@ -495,6 +505,31 @@ public final class Controllers {
         public Map<String, String> test(@RequestBody TestRequest request) {
             svc.sendTest(request.to());
             return Map.of("status", "sent");
+        }
+    }
+
+    @RestController @RequestMapping("/api/v1/settings/ai") @RequiredArgsConstructor
+    @PreAuthorize("hasRole('ADMIN')")
+    public static class AiSettingsController {
+        private final AiSettingsService svc;
+
+        @GetMapping
+        public AiSettingsService.AiSettings get() { return svc.get(); }
+
+        @PutMapping
+        public AiSettingsService.AiSettings update(@RequestBody AiSettingsService.AiUpdate request, Authentication auth) {
+            return svc.update(request, auth.getName());
+        }
+    }
+
+    @RestController @RequestMapping("/api/v1/ai/invoice-scan") @RequiredArgsConstructor
+    public static class InvoiceScanController {
+        private final InvoiceImageReader reader;
+
+        @PostMapping(consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+        @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")
+        public com.fasterxml.jackson.databind.JsonNode scan(@RequestParam("files") List<org.springframework.web.multipart.MultipartFile> files) {
+            return reader.read(files);
         }
     }
 

@@ -161,7 +161,7 @@ export default function UserManagement() {
     <>
       <div className="head">
         <div>
-          <h1>User accounts</h1>
+          <h1>Users & roles</h1>
           <p className="import-help">Set up pharmacy branches, then create branch-linked login accounts.</p>
         </div>
       </div>
@@ -257,12 +257,12 @@ export default function UserManagement() {
                   {branches.map((branch) => (
                     <tr key={branch.id}>
                       <td>{branch.branchName}</td>
-                      <td>{branch.pharmacyName}</td>
+                      <td>{branch.pharmacyName || <span className="cell-missing">Not added</span>}</td>
                       <td>{branch.email || '—'}</td>
-                      <td>{branch.pharmacyAddress}</td>
-                      <td>{branch.drugLicenceNo}</td>
+                      <td>{branch.pharmacyAddress || <span className="cell-missing">Not added</span>}</td>
+                      <td>{branch.drugLicenceNo || <span className="cell-missing">Not added</span>}</td>
                       <td>{branch.pharmacistRegNo || '—'}</td>
-                      <td>{branch.gstin}</td>
+                      <td>{branch.gstin || <button type="button" className="link cell-missing" onClick={() => editBranch(branch)}>Add GSTIN</button>}</td>
                       <td>{branch.panCardNo || '—'}</td>
                       <td><button className="btn ghost sm" type="button" onClick={() => editBranch(branch)}>Edit</button></td>
                     </tr>

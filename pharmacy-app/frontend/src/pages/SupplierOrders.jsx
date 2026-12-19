@@ -114,7 +114,7 @@ export default function SupplierOrders() {
     <>
       <div className="head">
         <div>
-          <h1>Supplier orders</h1>
+          <h1>Purchase orders</h1>
           <p className="import-help">Received purchase invoices and their medicine lines, grouped by supplier.</p>
         </div>
       </div>

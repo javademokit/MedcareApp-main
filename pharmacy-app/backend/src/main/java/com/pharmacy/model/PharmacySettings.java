@@ -22,6 +22,8 @@ public class PharmacySettings {
     private Integer pointsPerBill;
     private Integer redeemPoints;
     private java.math.BigDecimal redeemValue;
+    private String openaiKeyEnc;
+    private String openaiModel;
     private String smtpHost;
     private Integer smtpPort;
     private String smtpUsername;

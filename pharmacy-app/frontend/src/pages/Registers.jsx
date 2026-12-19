@@ -29,7 +29,7 @@ export default function Registers() {
   return (
     <>
       <div className="head no-print">
-        <h1>Statutory registers</h1>
+        <h1>Drug registers</h1>
         <button className="btn ghost" onClick={() => window.print()}>Print register</button>
       </div>
       <div className="tabs no-print">

@@ -6,11 +6,11 @@ import SiteFooter from './SiteFooter';
 import PharmacySidebar, { AppHeader } from './PharmacySidebar';
 
 const PAGE_TITLES = {
-  '/': 'Dashboard', '/dashboard': 'Dashboard', '/pos': 'New invoice', '/sales': 'Invoices', '/medicines': 'Medicines',
-  '/inventory': 'Stock and expiry', '/purchases': 'Supplier invoices', '/suppliers': 'Supplier list',
-  '/supplier-orders': 'Supplier orders', '/medicine-orders': 'Supplier medicine requests', '/registers': 'Registers',
-  '/audit-invoices': 'Invoice audit', '/supplier-audit': 'Supplier invoice audit', '/tax-audit': 'Tax & audit', '/reward-points': 'Reward points',
-  '/discount-settings': 'Settings', '/users': 'User accounts',
+  '/': 'Dashboard', '/dashboard': 'Dashboard', '/pos': 'New sale bill', '/sales': 'Sale invoices', '/medicines': 'Medicine master',
+  '/inventory': 'Stock & expiry', '/purchases': 'Purchase invoices', '/suppliers': 'Suppliers',
+  '/supplier-orders': 'Purchase orders', '/medicine-orders': 'Reorder list', '/registers': 'Drug registers',
+  '/audit-invoices': 'Sales audit', '/supplier-audit': 'Purchase audit', '/tax-audit': 'GST & tax', '/invoice-scan': 'Scan purchase bill', '/reward-points': 'Loyalty points',
+  '/discount-settings': 'Settings', '/users': 'Users & roles',
 };
 
 const menuIcons = {

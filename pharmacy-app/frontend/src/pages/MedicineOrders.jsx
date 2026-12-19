@@ -269,7 +269,7 @@ export default function MedicineOrders() {
     <div className="medicine-order-page">
       <header className="medicine-order-top">
         <div>
-          <h1>Supplier medicine requests</h1>
+          <h1>Reorder list</h1>
           <p className="sub">Add what is running low, review each line, then send it to your supplier.</p>
         </div>
         <div className="medicine-order-tally" aria-live="polite">
@@ -285,7 +285,7 @@ export default function MedicineOrders() {
       )}
       {medicineOptionsError && canView && (
         <div className="alert err" role="alert">
-          Could not load medicine suggestions from Supplier orders: {medicineOptionsError}
+          Could not load medicine suggestions from Purchase orders: {medicineOptionsError}
         </div>
       )}
 
@@ -304,7 +304,7 @@ export default function MedicineOrders() {
                 ))}
               </datalist>
               <small className="medicine-order-hint">
-                Suggestions come from Supplier orders. You can also enter a new medicine.
+                Suggestions come from Purchase orders. You can also enter a new medicine.
               </small>
             </Field>
             <Field label="Strength / pack">
@@ -314,7 +314,7 @@ export default function MedicineOrders() {
             <Field label="Latest purchase MRP">
               <input readOnly value={selectedPurchaseOrderMedicine
                 ? `${money(selectedPurchaseOrderMedicine.mrp)} / ${selectedPurchaseOrderMedicine.quantityUnit === 'PACK' ? 'pack' : 'unit'}`
-                : 'Not found in Supplier orders'} />
+                : 'Not found in Purchase orders'} />
             </Field>
             <Field label="Quantity">
               <input type="number" min="1" max="100000" required value={form.quantity}

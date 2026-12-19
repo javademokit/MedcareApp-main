@@ -66,7 +66,7 @@ export default function SupplierAudit() {
     <div className="supplier-audit-page">
       <div className="head">
         <div>
-          <h1>Supplier invoice audit</h1>
+          <h1>Purchase audit</h1>
           <p className="import-help">Review supplier invoices individually. Each bill and its line costs stay listed against its own invoice.</p>
         </div>
       </div>

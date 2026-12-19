@@ -92,7 +92,7 @@ export default function ExpiryBell() {
             ))}
           </div>
           <div className="xb-foot">
-            <button type="button" className="btn ghost sm" onClick={() => { setOpen(false); navigate('/inventory'); }}>Open Stock and expiry</button>
+            <button type="button" className="btn ghost sm" onClick={() => { setOpen(false); navigate('/inventory'); }}>Open Stock & expiry</button>
           </div>
         </div>
       )}

@@ -17,6 +17,31 @@ export default function DiscountSettings() {
   const [loySaving, setLoySaving] = useState(false);
 
   const [tab, setTab] = useState('discount');
+  const [smsTo, setSmsTo] = useState('');
+  const [smsTestMsg, setSmsTestMsg] = useState('');
+  const [smsTestErr, setSmsTestErr] = useState('');
+  const [smsTesting, setSmsTesting] = useState(false);
+  const testSms = async () => {
+    setSmsTesting(true); setSmsTestMsg(''); setSmsTestErr('');
+    try {
+      await api.post('/settings/sms/test', { phone: smsTo });
+      setSmsTestMsg(`Test SMS sent to ${smsTo}. It should arrive within a minute.`);
+    } catch (e) { setSmsTestErr(errMsg(e)); } finally { setSmsTesting(false); }
+  };
+  const [ai, setAi] = useState(null);
+  const [aiKey, setAiKey] = useState('');
+  const [aiMsg, setAiMsg] = useState('');
+  const [aiErr, setAiErr] = useState('');
+  const [aiBusy, setAiBusy] = useState(false);
+  useEffect(() => { api.get('/settings/ai').then(({ data }) => setAi(data)).catch(() => {}); }, []);
+  const saveAi = async (event) => {
+    event.preventDefault();
+    setAiBusy(true); setAiMsg(''); setAiErr('');
+    try {
+      const { data } = await api.put('/settings/ai', { apiKey: aiKey || null, model: ai.model });
+      setAi(data); setAiKey(''); setAiMsg('Saved. You can now use Scan purchase bill.');
+    } catch (e) { setAiErr(errMsg(e)); } finally { setAiBusy(false); }
+  };
   const [em, setEm] = useState(null);
   const [emPw, setEmPw] = useState('');
   const [emTo, setEmTo] = useState('');
@@ -126,6 +151,7 @@ export default function DiscountSettings() {
     ['points', 'Reward points'],
     ['sms', 'Bill SMS'],
     ['email', 'Email (Gmail)'],
+    ['ai', 'AI (ChatGPT)'],
   ];
   const usePreset = () => setEm({ ...em, host: 'smtp.gmail.com', port: 587, starttls: true });
 
@@ -213,6 +239,52 @@ export default function DiscountSettings() {
           )}
           {smsMsg && <div className="alert ok" role="status">{smsMsg}</div>}
           {sms?.updatedAt && <small className="checkout-help">Last updated by {sms.updatedBy} · {new Date(sms.updatedAt).toLocaleString()}</small>}
+          <div className="set-howto" style={{ width: '100%' }}>
+            <b>Check that SMS works</b>
+            <span>Sends one short test message using the Twilio details in your configuration file. No bill is created.</span>
+            <div className="set-actions">
+              <input className="set-test" type="tel" inputMode="numeric" maxLength={13} placeholder="10-digit mobile number" value={smsTo}
+                onChange={(e) => setSmsTo(e.target.value.replace(/[^\d+]/g, ''))} />
+              <button type="button" className="btn" disabled={smsTesting || smsTo.length < 10} onClick={testSms}>{smsTesting ? 'Sending...' : 'Send test SMS'}</button>
+            </div>
+            {smsTestErr && <div className="alert err" role="alert" style={{ width: '100%' }}>{smsTestErr}</div>}
+            {smsTestMsg && <div className="alert ok" role="status" style={{ width: '100%' }}>{smsTestMsg}</div>}
+          </div>
+        </section>
+      )}
+
+      {tab === 'ai' && (
+        <section className="set-card">
+          <h2>AI (ChatGPT)</h2>
+          <p className="import-help">Lets the pharmacy read supplier invoice photos with ChatGPT. Photos are sent to OpenAI only when someone uses Scan purchase bill.</p>
+          {ai && <div className={'set-status ' + (ai.keySet ? 'ok' : 'warn')}>{ai.keySet ? 'Key saved. ChatGPT is ready.' : 'Not set up yet. Paste your OpenAI key below.'}</div>}
+          {ai && (
+            <form className="set-form" onSubmit={saveAi}>
+              <div className="set-howto">
+                <b>How to get an OpenAI key</b>
+                <ol>
+                  <li>Sign in at platform.openai.com and add a little credit under Billing.</li>
+                  <li>Open API keys, create a new key, and copy it (it starts with sk-).</li>
+                  <li>Paste it below. It is shown only once by OpenAI, so keep a copy.</li>
+                </ol>
+              </div>
+              <div className="set-grid">
+                <label className="f">OpenAI API key {ai.keySet && <small>(saved, leave empty to keep)</small>}
+                  <input type="password" autoComplete="new-password" placeholder={ai.keySet ? '••••••••••••••••••••' : 'sk-...'}
+                    value={aiKey} onChange={(e) => setAiKey(e.target.value)} />
+                </label>
+                <label className="f">Model
+                  <select value={ai.model} onChange={(e) => setAi({ ...ai, model: e.target.value })}>
+                    {ai.models.map((m) => <option key={m} value={m}>{m}{m === 'gpt-4o' ? ' (best for invoices)' : m.endsWith('mini') ? ' (cheaper)' : ''}</option>)}
+                  </select>
+                </label>
+              </div>
+              {aiErr && <div className="alert err" role="alert">{aiErr}</div>}
+              {aiMsg && <div className="alert ok" role="status">{aiMsg}</div>}
+              <div><button className="btn" type="submit" disabled={aiBusy}>{aiBusy ? 'Saving...' : 'Save AI settings'}</button></div>
+              {ai.updatedAt && <small className="checkout-help">Last updated by {ai.updatedBy} · {new Date(ai.updatedAt).toLocaleString()}</small>}
+            </form>
+          )}
         </section>
       )}
 

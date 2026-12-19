@@ -361,3 +361,48 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
 .set-switch input:focus-visible + .track{outline:2px solid #2f8a5f;outline-offset:2px}
 .set-switch.inline{align-self:end;padding-bottom:8px}
 @media (max-width:720px){.set-grid{grid-template-columns:1fr}.set-card{padding:16px}}
+
+/* Supplier invoice scan */
+.scan-card{background:#fff;border:1px solid #dfe6e0;border-radius:14px;padding:18px 20px;margin-bottom:14px}.scan-card h2{margin:0 0 12px}
+.scan-drop{border:2px dashed #b9cbbf;border-radius:14px;padding:32px 16px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;background:#f8fbf8}
+.scan-drop.on{border-color:#2f8a5f;background:#eef8f2}.scan-drop small{color:#6b7a70}
+.scan-thumbs{display:flex;gap:12px;flex-wrap:wrap;margin:16px 0}.scan-thumbs figure{margin:0;width:130px;text-align:center;font-size:12px}
+.scan-thumbs img{width:130px;height:170px;object-fit:cover;border-radius:8px;border:1px solid #dfe6e0}
+.scan-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:6px 0 14px}
+.scan-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.scan-grid .f{display:flex;flex-direction:column;gap:5px;font-weight:600;font-size:13px}.scan-grid .f.wide{grid-column:1/-1}.scan-grid input{width:100%}
+.scan-row-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}.scan-row-head h2{margin:0}
+.scan-table-wrap{overflow-x:auto}.scan-table{border-collapse:collapse;min-width:1100px;width:100%}
+.scan-table th{text-align:left;font-size:12px;padding:6px;background:#eef4ef;white-space:nowrap}.scan-table td{padding:3px;border-bottom:1px solid #eef1ee}
+.scan-table input{width:110px;padding:6px;border:1px solid #dfe6e0;border-radius:6px;font-size:13px}
+.scan-table input.w-name{width:220px}.scan-table input.w-s{width:84px}.scan-table input.w-n{width:70px}
+.scan-steps{line-height:2;margin:0 0 10px;padding-left:20px}.scan-paste{width:100%;font-family:ui-monospace,monospace;font-size:12px;padding:10px;border:1px solid #cfd8d0;border-radius:8px}
+.cell-missing{color:#b26a00;font-weight:600;font-size:13px}
+
+/* Tax invoice layout */
+.inv2{font-size:12.5px;color:#1d2a22;display:flex;flex-direction:column;gap:14px}
+.inv2 h3{margin:0 0 2px;font-size:18px}.inv2 h4{margin:0 0 4px;font-size:14px}
+.inv2-small{font-size:12px;color:#5b6860;line-height:1.5}.inv2-name{font-size:13.5px;font-weight:600}
+.inv2-top{display:flex;justify-content:space-between;gap:16px;padding-bottom:14px;border-bottom:1px solid #e2e7e3}
+.inv2-brand{display:flex;gap:12px;align-items:center}
+.inv2-title{display:flex;flex-direction:column;align-items:flex-end;gap:4px}.inv2-title b{font-size:16px}
+.inv2-badge{background:#e3f2e8;color:#2c6b43;border-radius:999px;padding:2px 12px;font-size:11px;font-weight:700}.inv2-badge.bad{background:#fde7e7;color:#b3261e}
+.inv2 section{padding-bottom:12px;border-bottom:1px solid #e2e7e3}
+.inv2-two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.inv2-table{width:100%;border-collapse:collapse}.inv2-table th{font-size:12px;padding:7px 6px;text-align:left;border-bottom:1px solid #cfd6d1}
+.inv2-table td{padding:7px 6px;border-bottom:1px solid #eef1ee}.inv2-table .r{text-align:right}
+.inv2-totals{display:flex;flex-direction:column;gap:6px}.inv2-totals div{display:flex;justify-content:space-between;color:#5b6860}.inv2-totals b{color:#1d2a22;font-weight:500}
+.inv2-grand{display:flex;justify-content:space-between;align-items:center;border-bottom:0!important;padding-bottom:0!important}
+.inv2-grand b{font-size:15px}.inv2-grand strong{font-size:24px;color:#2c6b43}
+.inv2-words{padding-bottom:12px;border-bottom:1px solid #e2e7e3}
+.inv2-foot{display:flex;justify-content:space-between;gap:20px;border-bottom:0!important}
+.inv2-terms{margin:2px 0 6px;padding-left:16px;font-size:11.5px;color:#5b6860}.inv2-by{margin-top:6px}
+.inv2-sign{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:2px;min-width:140px;font-size:12px;color:#5b6860}
+.inv2-powered{display:flex;justify-content:center;align-items:center;gap:6px;padding-top:10px;border-top:1px dashed #cfd6d1;font-size:10.5px;color:#6b7a70}
+.inv2-powered img{height:14px;width:auto}.inv2-powered b{color:#1d2a22}
+@media (max-width:560px){.inv2-two{grid-template-columns:1fr}.inv2-top{flex-direction:column}.inv2-title{align-items:flex-start}.inv2-foot{flex-direction:column}}
+@media print{
+  .pharmacy-app-shell,.pharmacy-app-shell .pharmacy-main,.pharmacy-app-shell .pharmacy-scroll{overflow:visible!important;height:auto!important}
+  .inv2{font-size:11pt;padding:8mm}.inv2-badge,.inv2-grand strong,.invoice-logo{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  @page{size:A4;margin:8mm}
+}

@@ -29,7 +29,7 @@ export default function Sales() {
   return (
     <>
       <div className="head">
-        <h1>Invoices</h1>
+        <h1>Sale invoices</h1>
         <label className="f" style={{ maxWidth: 280 }}>
           Search by mobile no.
           <input type="search" value={mobileSearch} onChange={(e) => setMobileSearch(e.target.value)}

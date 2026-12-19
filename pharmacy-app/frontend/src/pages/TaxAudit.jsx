@@ -49,7 +49,7 @@ export default function TaxAudit() {
     <>
       <div className="head">
         <div>
-          <h1>Tax &amp; audit</h1>
+          <h1>GST &amp; tax</h1>
           <p className="import-help">Get your GST returns and year-end figures ready for the CA and the government portal.</p>
         </div>
         <div className="ta-pick">

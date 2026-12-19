@@ -172,7 +172,7 @@ export default function Suppliers() {
     <>
       <div className="head">
         <div>
-          <h1>Supplier list</h1>
+          <h1>Suppliers</h1>
           <p className="import-help">Manage supplier records separately from purchase invoices.</p>
         </div>
         <div className="row">

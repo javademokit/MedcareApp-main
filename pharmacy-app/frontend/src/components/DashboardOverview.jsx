@@ -22,7 +22,6 @@ function Donut({ segments, center, label }) {
 }
 
 export default function DashboardOverview({ model, onRefresh, refreshing, dataError, smsDays = [] }) {
-  const smsToday = smsDays[smsDays.length - 1] || { sent: 0, failed: 0 };
   const data = model || {};
   const today = new Date();
   const salesTrend = data.salesTrend || [];
@@ -63,14 +62,6 @@ export default function DashboardOverview({ model, onRefresh, refreshing, dataEr
             </div>
           </article>
         ))}
-        <article className="dashboard-kpi sms-kpi" key="sms-today">
-          <span className="dashboard-kpi-icon" aria-hidden="true">&#9993;</span>
-          <div className="dashboard-kpi-content">
-            <span>SMS sent today</span>
-            <strong>{smsToday.sent}</strong>
-            <small>{smsToday.failed ? `${smsToday.failed} not delivered` : 'Bill SMS to customers'}</small>
-          </div>
-        </article>
       </section>
 
       <div className="dashboard-panels dashboard-primary-panels">

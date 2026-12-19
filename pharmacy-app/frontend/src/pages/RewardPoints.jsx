@@ -5,7 +5,7 @@ export default function RewardPoints() {
     <>
       <div className="head">
         <div>
-          <h1>Customer reward points</h1>
+          <h1>Loyalty points</h1>
           <p className="import-help">Search a customer by mobile number to see their points.</p>
         </div>
       </div>

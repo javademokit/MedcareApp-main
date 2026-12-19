@@ -235,7 +235,7 @@ export default function Medicines() {
   return (
     <>
       <div className="head">
-        <h1>Medicines</h1>
+        <h1>Medicine master</h1>
         <div className="row">
           <input style={{ width: 260 }} placeholder="Search brand, salt or barcode" value={q} onChange={(e) => setQ(e.target.value)} />
           <select aria-label="Filter by patient group" value={patientGroup} onChange={(e) => setPatientGroup(e.target.value)}>

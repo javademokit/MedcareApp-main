@@ -61,7 +61,7 @@ export default function AuditInvoices() {
       <div className="audit-page no-print">
         <div className="head">
           <div>
-            <h1>Audit invoices</h1>
+            <h1>Sales audit</h1>
             <p className="import-help">Review, select, and print invoices with their audit log for the active branch.</p>
           </div>
           <label className="f">Invoice date

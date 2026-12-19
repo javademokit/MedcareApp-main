@@ -6,7 +6,7 @@ spring:
   servlet:
     multipart:
       max-file-size: 15MB
-      max-request-size: 16MB
+      max-request-size: 40MB
   data:
     mongodb:
       # LOCAL STANDALONE MODE: replicaSet=rs0 removed so the app starts on a plain mongod.
@@ -39,9 +39,13 @@ app:
   # Update to the deployed frontend origin before a production build.
   cors-origin: "http://localhost:5173,http://127.0.0.1:5173"
   sms:
+    # Paste your Fast2SMS API key here yourself (Fast2SMS dashboard > Dev API). When filled, it is used instead of Twilio.
+    fast2sms:
+      api-key: ""
+      route: "q"
     twilio:
-      account-sid: "AC08a324ebbcd15943a4663c041f34dc0f"
-      auth-token: "a7feb3c0a7a082d331b3ffdd5b486ea4"
+      account-sid: "SM8e727fcd0b936a97e1d407de32fa7a3b"
+      auth-token: "ce2db551c7dbb7188748bcb47fa2ded3"
       from-number: "+12184167414"
     invoice:
       pharmacy-name: "Sri SAI Pharmacy"

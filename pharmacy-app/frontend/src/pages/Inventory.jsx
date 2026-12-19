@@ -32,7 +32,7 @@ export default function Inventory() {
 
   return (
     <>
-      <div className="head"><h1>Stock and expiry</h1></div>
+      <div className="head"><h1>Stock & expiry</h1></div>
       <div className="tabs">
         {[['expiry', 'Expiry watch'], ['batches', 'All batches'], ['low', 'Low stock']].map(([k, l]) => (
           <button key={k} className={tab === k ? 'on' : ''} onClick={() => { setMsg(null); setTab(k); }}>{l}</button>

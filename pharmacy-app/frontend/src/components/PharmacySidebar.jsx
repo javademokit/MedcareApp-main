@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import ExpiryBell from './ExpiryBell';
+import SmsBell from './SmsBell';
 import { NavLink, useLocation } from 'react-router-dom';
 import {
   BookOpenCheck,
@@ -28,22 +29,23 @@ const MENU = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, path: '/' },
   {
     id: 'sales',
-    label: 'Sales and billing',
+    label: 'Sales',
     icon: ReceiptText,
     children: [
-      { id: 'new-invoice', label: 'New invoice', icon: FilePlus2, path: '/pos', roles: ['ADMIN', 'MANAGER', 'PHARMACIST', 'CASHIER'] },
-      { id: 'invoices', label: 'Invoices', icon: ReceiptText, path: '/sales' },
+      { id: 'new-invoice', label: 'New sale bill', icon: FilePlus2, path: '/pos', roles: ['ADMIN', 'MANAGER', 'PHARMACIST', 'CASHIER'] },
+      { id: 'invoices', label: 'Sale invoices', icon: ReceiptText, path: '/sales' },
     ],
   },
   {
     id: 'purchasing',
-    label: 'Supplier',
+    label: 'Purchase',
     icon: ShoppingCart,
     children: [
-      { id: 'suppliers', label: 'Supplier list', icon: Truck, path: '/suppliers', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
-      { id: 'purchase-orders', label: 'Supplier orders', icon: ClipboardList, path: '/supplier-orders', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
-      { id: 'purchase-invoices', label: 'Supplier invoices', icon: ShoppingCart, path: '/purchases', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
-      { id: 'medicine-requests', label: 'Supplier medicine requests', icon: PackagePlus, path: '/medicine-orders', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
+      { id: 'suppliers', label: 'Suppliers', icon: Truck, path: '/suppliers', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
+      { id: 'purchase-orders', label: 'Purchase orders', icon: ClipboardList, path: '/supplier-orders', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
+      { id: 'purchase-invoices', label: 'Purchase invoices', icon: ShoppingCart, path: '/purchases', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
+      { id: 'invoice-scan', label: 'Scan purchase bill', icon: PackagePlus, path: '/invoice-scan', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER'] },
+      { id: 'medicine-requests', label: 'Reorder list', icon: PackagePlus, path: '/medicine-orders', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
     ],
   },
   {
@@ -51,22 +53,29 @@ const MENU = [
     label: 'Inventory',
     icon: Boxes,
     children: [
-      { id: 'medicines', label: 'Medicines', icon: Pill, path: '/medicines' },
-      { id: 'stock', label: 'Stock and expiry', icon: Boxes, path: '/inventory' },
+      { id: 'medicines', label: 'Medicine master', icon: Pill, path: '/medicines' },
+      { id: 'stock', label: 'Stock & expiry', icon: Boxes, path: '/inventory' },
     ],
   },
   {
     id: 'compliance',
-    label: 'Compliance',
+    label: 'GST & compliance',
     icon: BookOpenCheck,
     children: [
-      { id: 'registers', label: 'Registers', icon: BookOpenCheck, path: '/registers', roles: ['ADMIN', 'MANAGER', 'PHARMACIST', 'AUDITOR'] },
-      { id: 'audit', label: 'Invoice audit', icon: ClipboardCheck, path: '/audit-invoices', roles: ['ADMIN'] },
-      { id: 'supplier-audit', label: 'Supplier invoice audit', icon: ClipboardList, path: '/supplier-audit', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
-      { id: 'tax-audit', label: 'Tax & audit', icon: ClipboardList, path: '/tax-audit', roles: ['ADMIN', 'MANAGER', 'AUDITOR'] },
-      { id: 'reward-points', label: 'Reward points', icon: Percent, path: '/reward-points', roles: ['ADMIN', 'MANAGER', 'PHARMACIST', 'STOREKEEPER'] },
+      { id: 'registers', label: 'Drug registers', icon: BookOpenCheck, path: '/registers', roles: ['ADMIN', 'MANAGER', 'PHARMACIST', 'AUDITOR'] },
+      { id: 'audit', label: 'Sales audit', icon: ClipboardCheck, path: '/audit-invoices', roles: ['ADMIN'] },
+      { id: 'supplier-audit', label: 'Purchase audit', icon: ClipboardList, path: '/supplier-audit', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
+      { id: 'tax-audit', label: 'GST & tax', icon: ClipboardList, path: '/tax-audit', roles: ['ADMIN', 'MANAGER', 'AUDITOR'] },
+    ],
+  },
+  {
+    id: 'admin',
+    label: 'Administration',
+    icon: UsersRound,
+    children: [
+      { id: 'reward-points', label: 'Loyalty points', icon: Percent, path: '/reward-points', roles: ['ADMIN', 'MANAGER', 'PHARMACIST', 'STOREKEEPER'] },
       { id: 'discounts', label: 'Settings', icon: Percent, path: '/discount-settings', roles: ['ADMIN'] },
-      { id: 'users', label: 'User accounts', icon: UsersRound, path: '/users', roles: ['ADMIN'] },
+      { id: 'users', label: 'Users & roles', icon: UsersRound, path: '/users', roles: ['ADMIN'] },
     ],
   },
 ];
@@ -275,6 +284,7 @@ export function AppHeader({ pageTitle, branchName, user }) {
           </div>
         </div>
       )}
+      <SmsBell />
       <ExpiryBell />
       <div className="ph-user">
         <span className="ph-avatar" aria-hidden="true">{userName.slice(0, 1).toUpperCase()}</span>
