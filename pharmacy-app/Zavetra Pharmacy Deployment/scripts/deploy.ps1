@@ -134,7 +134,11 @@ if (-not $java) { Install-Package 'EclipseAdoptium.Temurin.17.JRE'; $java = Find
 if (-not $java) { throw 'Java 17 was not found after installing it.' }
 if (-not (Get-Command node.exe -ErrorAction SilentlyContinue)) { Install-Package 'OpenJS.NodeJS.LTS' }
 $node = (Get-Command node.exe -ErrorAction Stop).Source
-if (-not (Get-Service -Name 'MongoDB' -ErrorAction SilentlyContinue)) { Install-Package 'MongoDB.Server' }
+$existingMongo = [bool](Get-Service -Name 'MongoDB*' -ErrorAction SilentlyContinue) -or
+    [bool](Get-NetTCPConnection -LocalPort 27017 -State Listen -ErrorAction SilentlyContinue) -or
+    [bool](Get-Command mongod.exe -ErrorAction SilentlyContinue) -or
+    [bool](Get-ChildItem -Path "$env:ProgramFiles\MongoDB\Server" -Filter mongod.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1)
+if ($existingMongo) { Write-Host '  MongoDB is already installed - not installing it again.' } else { Install-Package 'MongoDB.Server' }
 $script:Mongosh = Find-Exe 'mongosh.exe' @("$env:ProgramFiles\mongosh", "$env:LOCALAPPDATA\Programs\mongosh", "$env:ProgramFiles\MongoDB")
 if (-not $script:Mongosh) { Install-Package 'MongoDB.Shell'; $script:Mongosh = Find-Exe 'mongosh.exe' @("$env:ProgramFiles\mongosh", "$env:LOCALAPPDATA\Programs\mongosh", "$env:ProgramFiles\MongoDB") }
 if (-not $script:Mongosh) { throw 'mongosh was not found after installing it.' }
@@ -147,60 +151,54 @@ Write-Host "  Java: $java"
 Write-Host "  Node: $node"
 
 # ------------------------------------------------------------------ MongoDB in C:\pharmacy-db
-Step "Setting up MongoDB data in $DbRoot"
-$svc = Get-CimInstance Win32_Service -Filter "Name='MongoDB'"
-if (-not $svc) { throw 'The MongoDB Windows service was not found.' }
-if ($svc.PathName -notmatch '(?i)(?:--config|-f)\s+"?([^"]+?\.cfg)"?') { throw 'Could not find the MongoDB config file from the service.' }
-$cfg = $Matches[1]
-$dataDir = Join-Path $DbRoot 'data'
-$logDir = Join-Path $DbRoot 'log'
-New-Item -ItemType Directory -Force -Path $dataDir, $logDir | Out-Null
-$cfgText = Get-Content -LiteralPath $cfg -Raw
-$wanted = ($dataDir -replace '\\', '/')
-$configured = ($cfgText -match [regex]::Escape($wanted)) -and ($cfgText -match 'replSetName:\s*rs0')
-if (-not $configured) {
-    Stop-Service -Name 'MongoDB' -Force -ErrorAction SilentlyContinue
-    # never switch away from a database that already holds real data
-    if ($cfgText -match '(?m)^\s*dbPath:\s*[''"]?([^''"\r\n]+?)[''"]?\s*$') {
-        $oldDir = $Matches[1].Trim()
-        $oldSize = 0
-        if (($oldDir -ne $wanted) -and (Test-Path $oldDir) -and -not (Test-Path (Join-Path $dataDir 'WiredTiger'))) {
-            $oldSize = (Get-ChildItem -Path $oldDir -Recurse -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum
-            if ($oldSize -gt 200MB) {
-                Start-Service -Name 'MongoDB' -ErrorAction SilentlyContinue
-                throw "MongoDB already holds data in $oldDir. Copy that folder's contents to $dataDir first (service stopped), then run Install Zavetra Software.bat again."
+$mongoUri = 'mongodb://127.0.0.1:27017/pharmacy'
+if ($existingMongo) {
+    Step 'MongoDB was already on this laptop - leaving its data and settings untouched'
+    $existingSvc = Get-Service -Name 'MongoDB*' -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($existingSvc -and $existingSvc.Status -ne 'Running') { Start-Service -Name $existingSvc.Name }
+    Wait-Mongo
+    $mongoUri = 'mongodb://127.0.0.1:27017/pharmacy'
+} else {
+    Step "Setting up MongoDB data in $DbRoot"
+    $svc = Get-CimInstance Win32_Service -Filter "Name='MongoDB'"
+    if (-not $svc) { throw 'The MongoDB Windows service was not found.' }
+    if ($svc.PathName -notmatch '(?i)(?:--config|-f)\s+"?([^"]+?\.cfg)"?') { throw 'Could not find the MongoDB config file from the service.' }
+    $cfg = $Matches[1]
+    $dataDir = Join-Path $DbRoot 'data'
+    $logDir = Join-Path $DbRoot 'log'
+    New-Item -ItemType Directory -Force -Path $dataDir, $logDir | Out-Null
+    $cfgText = Get-Content -LiteralPath $cfg -Raw
+    $wanted = ($dataDir -replace '\\', '/')
+    $configured = ($cfgText -match [regex]::Escape($wanted))
+    if (-not $configured) {
+        Stop-Service -Name 'MongoDB' -Force -ErrorAction SilentlyContinue
+        # never switch away from a database that already holds real data
+        if ($cfgText -match '(?m)^\s*dbPath:\s*[''"]?([^''"\r\n]+?)[''"]?\s*$') {
+            $oldDir = $Matches[1].Trim()
+            $oldSize = 0
+            if (($oldDir -ne $wanted) -and (Test-Path $oldDir) -and -not (Test-Path (Join-Path $dataDir 'WiredTiger'))) {
+                $oldSize = (Get-ChildItem -Path $oldDir -Recurse -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum
+                if ($oldSize -gt 200MB) {
+                    Start-Service -Name 'MongoDB' -ErrorAction SilentlyContinue
+                    throw "MongoDB already holds data in $oldDir. Copy that folder's contents to $dataDir first (service stopped), then run Install Zavetra Software.bat again."
+                }
             }
         }
+        Copy-Item -LiteralPath $cfg -Destination "$cfg.backup-$(Get-Date -Format yyyyMMddHHmmss)"
+        $newCfg = (@(
+            'storage:', "  dbPath: $wanted",
+            'systemLog:', '  destination: file', "  path: $(($logDir -replace '\\', '/'))/mongod.log", '  logAppend: true',
+            'net:', '  port: 27017', '  bindIp: 127.0.0.1'
+        ) -join "`n") + "`n"
+        Write-Utf8 $cfg $newCfg
+        & icacls $DbRoot /grant "$($svc.StartName):(OI)(CI)F" /T /C | Out-Null
+        & icacls $DbRoot /grant "NT AUTHORITY\SYSTEM:(OI)(CI)F" "BUILTIN\Administrators:(OI)(CI)F" /T /C | Out-Null
     }
-    Copy-Item -LiteralPath $cfg -Destination "$cfg.backup-$(Get-Date -Format yyyyMMddHHmmss)"
-    $newCfg = @"
-storage:
-  dbPath: $wanted
-systemLog:
-  destination: file
-  path: $(($logDir -replace '\\', '/'))/mongod.log
-  logAppend: true
-net:
-  port: 27017
-  bindIp: 127.0.0.1
-replication:
-  replSetName: rs0
-"@
-    Write-Utf8 $cfg $newCfg
-    & icacls $DbRoot /grant "$($svc.StartName):(OI)(CI)F" /T /C | Out-Null
-    & icacls $DbRoot /grant "NT AUTHORITY\SYSTEM:(OI)(CI)F" "BUILTIN\Administrators:(OI)(CI)F" /T /C | Out-Null
+    Set-Service -Name 'MongoDB' -StartupType Automatic
+    if ((Get-Service 'MongoDB').Status -ne 'Running') { Start-Service -Name 'MongoDB' }
+    Wait-Mongo
+    Write-Host "  MongoDB is running. Data folder: $dataDir"
 }
-Set-Service -Name 'MongoDB' -StartupType Automatic
-if ((Get-Service 'MongoDB').Status -ne 'Running') { Start-Service -Name 'MongoDB' }
-Wait-Mongo
-$rs = Run-Mongosh 'try { print(rs.status().myState) } catch (e) { print(rs.initiate({_id:"rs0",members:[{_id:0,host:"127.0.0.1:27017"}]}).ok) }'
-$primary = $false
-for ($i = 0; $i -lt 40; $i++) {
-    try { if ((Run-Mongosh 'print(rs.status().myState)') -eq '1') { $primary = $true; break } } catch { }
-    Start-Sleep -Seconds 2
-}
-if (-not $primary) { throw 'MongoDB replica set did not become primary. Check the MongoDB log.' }
-Write-Host "  MongoDB is running. Data folder: $dataDir"
 
 # ------------------------------------------------------------------ copy the app
 Step "Installing the app into $InstallRoot"
@@ -217,11 +215,12 @@ Copy-Item -Path (Join-Path $uiSource '*') -Destination $frontendDir -Recurse -Fo
 Copy-Item -LiteralPath $serverSource -Destination (Join-Path $uiDir 'server.cjs') -Force
 Copy-Item -Path (Join-Path $release 'scripts\*.ps1') -Destination $scriptsDir -Force
 Copy-Item -LiteralPath (Join-Path $release 'Restart Zavetra.bat') -Destination $InstallRoot -Force
+Copy-Item -LiteralPath (Join-Path $release 'Backup Database.bat') -Destination $InstallRoot -Force
 $props = Join-Path $backendDir 'config\application.properties'
 if (-not (Test-Path $props)) {
     Write-Utf8 $props @"
 # Local overrides for this laptop (kept when a new release is deployed).
-spring.data.mongodb.uri=mongodb://127.0.0.1:27017/pharmacy?replicaSet=rs0
+spring.data.mongodb.uri=$mongoUri
 server.address=127.0.0.1
 server.port=8080
 app.cors-origin=http://localhost:$UiPort,http://127.0.0.1:$UiPort
@@ -257,6 +256,7 @@ try {
     $lnk.TargetPath = (Join-Path $InstallRoot 'Restart Zavetra.bat')
     $lnk.WorkingDirectory = $InstallRoot
     $lnk.Save()
+    Copy-Item -LiteralPath (Join-Path $InstallRoot 'Backup Database.bat') -Destination (Join-Path $desk 'Backup Zavetra Database.bat') -Force
 } catch { Write-Warning "Could not create desktop shortcuts: $($_.Exception.Message)" }
 
 Write-Host ''
@@ -264,5 +264,5 @@ Write-Host 'Deployment complete.' -ForegroundColor Green
 Write-Host "  Open the app:      http://localhost:$UiPort   (desktop shortcut: Zavetra Pharmacy)"
 Write-Host "  Restart app only:  desktop shortcut 'Restart Zavetra' (the database is not restarted)"
 Write-Host "  Database folder:   $dataDir"
-Write-Host "  Compass:           connect to  mongodb://127.0.0.1:27017/pharmacy?replicaSet=rs0"
+Write-Host "  Compass:           connect to  mongodb://127.0.0.1:27017/pharmacy"
 Write-Host "  Logs:              $logs"

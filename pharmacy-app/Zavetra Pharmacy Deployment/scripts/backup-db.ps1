@@ -11,7 +11,7 @@ else {
 if (-not $dump) { throw 'mongodump.exe was not found. Install MongoDB Database Tools.' }
 New-Item -ItemType Directory -Force -Path $BackupRoot | Out-Null
 $file = Join-Path $BackupRoot ("pharmacy-{0}.archive.gz" -f (Get-Date -Format 'yyyyMMdd-HHmm'))
-& $dump "--uri=mongodb://127.0.0.1:27017/pharmacy?replicaSet=rs0" "--archive=$file" '--gzip'
+& $dump "--uri=mongodb://127.0.0.1:27017/pharmacy" "--archive=$file" '--gzip'
 if ($LASTEXITCODE -ne 0) { throw "mongodump failed with exit code $LASTEXITCODE." }
 Get-ChildItem -Path $BackupRoot -Filter 'pharmacy-*.archive.gz' |
     Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-$KeepDays) } | Remove-Item -Force
