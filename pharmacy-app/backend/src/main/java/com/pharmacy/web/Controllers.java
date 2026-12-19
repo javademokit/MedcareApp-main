@@ -477,6 +477,27 @@ public final class Controllers {
         }
     }
 
+    @RestController @RequestMapping("/api/v1/settings/email") @RequiredArgsConstructor
+    @PreAuthorize("hasRole('ADMIN')")
+    public static class EmailSettingsController {
+        private final EmailSettingsService svc;
+        public record TestRequest(String to) {}
+
+        @GetMapping
+        public EmailSettingsService.EmailSettings get() { return svc.get(); }
+
+        @PutMapping
+        public EmailSettingsService.EmailSettings update(@RequestBody EmailSettingsService.EmailUpdate request, Authentication auth) {
+            return svc.update(request, auth.getName());
+        }
+
+        @PostMapping("/test")
+        public Map<String, String> test(@RequestBody TestRequest request) {
+            svc.sendTest(request.to());
+            return Map.of("status", "sent");
+        }
+    }
+
     @RestController @RequestMapping("/api/v1/settings/loyalty") @RequiredArgsConstructor
     public static class LoyaltySettingsController {
         private final LoyaltyService svc;
@@ -662,9 +683,17 @@ public final class Controllers {
                     .body(svc.export());
         }
 
+        @GetMapping("/export.pdf") @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER','AUDITOR')")
+        public ResponseEntity<byte[]> exportPdf(@RequestParam(required = false) String supplierId) {
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=purchase-order.pdf")
+                    .contentType(MediaType.APPLICATION_PDF)
+                    .body(svc.exportPdf(supplierId));
+        }
+
         @PostMapping("/send") @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")
         public Map<String, String> send(@Valid @RequestBody MedicineOrderEmailRequest request) {
-            svc.sendToSupplier(request.supplierId(), request.message());
+            svc.sendToSupplier(request.supplierId(), request.message(), request.format());
             return Map.of("status", "sent");
         }
     }

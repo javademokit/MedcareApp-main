@@ -33,6 +33,7 @@ export default function MedicineOrders() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [emailSending, setEmailSending] = useState(false);
+  const [sendFormat, setSendFormat] = useState('BOTH');
   const [busyItem, setBusyItem] = useState('');
   const [error, setError] = useState('');
   const [supplierError, setSupplierError] = useState('');
@@ -208,6 +209,24 @@ export default function MedicineOrders() {
     }
   };
 
+  const downloadPdf = async () => {
+    setError('');
+    try {
+      const { data } = await api.get('/medicine-orders/export.pdf', { params: { supplierId: supplierId || undefined }, responseType: 'blob' });
+      const url = URL.createObjectURL(data);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'purchase-order.pdf';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      notify('Purchase order PDF downloaded.');
+    } catch (e) {
+      setError(errMsg(e));
+    }
+  };
+
   const downloadExcel = async () => {
     setError('');
     try {
@@ -235,7 +254,7 @@ export default function MedicineOrders() {
     setEmailSending(true);
     setError('');
     try {
-      await api.post('/medicine-orders/send', { supplierId, message });
+      await api.post('/medicine-orders/send', { supplierId, message, format: sendFormat });
       notify(`Order emailed to ${selectedSupplier.email}.`);
     } catch (e) {
       setError(errMsg(e));
@@ -250,7 +269,7 @@ export default function MedicineOrders() {
     <div className="medicine-order-page">
       <header className="medicine-order-top">
         <div>
-          <h1>Medicine order</h1>
+          <h1>Supplier medicine requests</h1>
           <p className="sub">Add what is running low, review each line, then send it to your supplier.</p>
         </div>
         <div className="medicine-order-tally" aria-live="polite">
@@ -266,7 +285,7 @@ export default function MedicineOrders() {
       )}
       {medicineOptionsError && canView && (
         <div className="alert err" role="alert">
-          Could not load medicine suggestions from Purchase orders: {medicineOptionsError}
+          Could not load medicine suggestions from Supplier orders: {medicineOptionsError}
         </div>
       )}
 
@@ -285,7 +304,7 @@ export default function MedicineOrders() {
                 ))}
               </datalist>
               <small className="medicine-order-hint">
-                Suggestions come from Purchase orders. You can also enter a new medicine.
+                Suggestions come from Supplier orders. You can also enter a new medicine.
               </small>
             </Field>
             <Field label="Strength / pack">
@@ -295,7 +314,7 @@ export default function MedicineOrders() {
             <Field label="Latest purchase MRP">
               <input readOnly value={selectedPurchaseOrderMedicine
                 ? `${money(selectedPurchaseOrderMedicine.mrp)} / ${selectedPurchaseOrderMedicine.quantityUnit === 'PACK' ? 'pack' : 'unit'}`
-                : 'Not found in Purchase orders'} />
+                : 'Not found in Supplier orders'} />
             </Field>
             <Field label="Quantity">
               <input type="number" min="1" max="100000" required value={form.quantity}
@@ -328,6 +347,7 @@ export default function MedicineOrders() {
         <div className="medicine-order-listhead">
           <h2>Order list</h2>
           <div className="medicine-order-list-tools">
+            <button type="button" className="btn ghost" disabled={!items.length} onClick={downloadPdf}>Download PDF</button>
             <button type="button" className="btn ghost" disabled={!items.length} onClick={downloadExcel}>Download Excel</button>
             <input className="medicine-order-search" value={search} onChange={(event) => setSearch(event.target.value)}
               placeholder="Search medicine" aria-label="Search order medicines" />
@@ -402,13 +422,20 @@ export default function MedicineOrders() {
                   onClick={() => navigate('/suppliers')}>Suppliers page</button>.
               </div>
             )}
+            <Field label="Send as">
+              <select value={sendFormat} onChange={(event) => setSendFormat(event.target.value)}>
+                <option value="BOTH">PDF and Excel</option>
+                <option value="PDF">PDF only</option>
+                <option value="EXCEL">Excel only</option>
+              </select>
+            </Field>
             <Field label="Message" full>
               <textarea rows="3" maxLength={1000} value={message}
                 onChange={(event) => setMessage(event.target.value)} />
             </Field>
             <div className="medicine-order-actions">
               <button className="btn" disabled={!items.length || !selectedSupplier?.email || emailSending}>
-                {emailSending ? 'Emailing order...' : 'Email order'}
+                {emailSending ? 'Sending order...' : 'Send order to supplier'}
               </button>
             </div>
           </form>

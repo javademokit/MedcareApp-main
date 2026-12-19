@@ -1,4 +1,18 @@
-export default function SiteFooter() {
+export default function SiteFooter({ compact = false }) {
+  if (compact) {
+    return (
+      <footer className="app-footer-mini">
+        <img src="/zavetra-logo.png" alt="Zavetra" />
+        <span>&copy; {new Date().getFullYear()} Zavetra. All rights reserved.</span>
+        <span className="sep">|</span>
+        <span className="hide-sm">SBR Keerthi, Old Madras road, Bengaluru</span>
+        <span className="sep hide-sm">|</span>
+        <a href="tel:9742446492">9742446492</a>, <a href="tel:8095042235">8095042235</a>
+        <span className="sep">|</span>
+        <a href="mailto:zavetratech@gmail.com">zavetratech@gmail.com</a>
+      </footer>
+    );
+  }
   return (
     <footer className="site-footer">
       <div className="site-footer-content">

@@ -324,3 +324,40 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
 .ta-kpis div{background:#f6f9f6;border-radius:10px;padding:10px 12px;display:flex;flex-direction:column}.ta-kpis span{font-size:12px;color:#666}.ta-kpis b{font-size:18px}
 .ta-form{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 0}.ta-list{margin:0;padding-left:18px;line-height:1.8}
 .ta-btns{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+
+/* App frame: fixed sidebar, fixed header, scrolling body, fixed footer */
+.pharmacy-app-shell{height:100vh;height:100dvh;min-height:0;overflow:hidden}
+.pharmacy-app-shell .pharmacy-main{display:flex;flex-direction:column;height:100vh;height:100dvh;min-height:0;min-width:0;overflow:hidden;padding:0}
+.pharmacy-app-shell .pharmacy-main > .ph{flex:none;margin:0;position:relative;top:auto}
+.pharmacy-app-shell .pharmacy-scroll{flex:1 1 auto;min-height:0;min-width:0;overflow-y:auto;overflow-x:auto;padding:22px 26px 28px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.pharmacy-app-shell .app-footer-mini{flex:none;margin:0;background:#f7faf7}
+@media (max-width:1100px){.pharmacy-app-shell .pharmacy-scroll{padding:18px 18px 24px}}
+@media (max-width:720px){.pharmacy-app-shell{display:block}.pharmacy-app-shell .pharmacy-scroll{padding:14px 12px 20px}.pharmacy-app-shell .pharmacy-main{width:100%}.app-footer-mini{font-size:10px;padding:6px 8px;gap:2px 6px}.app-footer-mini .hide-sm{display:none}}
+/* Small footer inside the app after login */
+.app-footer-mini{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 8px;margin-top:28px;padding:8px 12px;border-top:1px solid #e1e7e2;font-size:11px;line-height:1.4;color:#6b7a70}
+.app-footer-mini img{height:14px;width:auto}
+.app-footer-mini a{color:inherit;text-decoration:none}.app-footer-mini a:hover{text-decoration:underline}
+.app-footer-mini .sep{opacity:.5}
+@media print{.app-footer-mini{display:none}}
+
+/* Settings page */
+.set-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 16px;border-bottom:1px solid #dfe6e0}
+.set-tabs button{padding:10px 18px;border:0;background:none;font-weight:600;color:#5b6b60;cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-1px}
+.set-tabs button:hover{color:#1f4d3a}.set-tabs button.on{color:#1f4d3a;border-bottom-color:#2f8a5f}
+.set-card{background:#fff;border:1px solid #dfe6e0;border-radius:14px;padding:22px 24px;max-width:860px;display:flex;flex-direction:column;gap:12px}
+.set-card h2{margin:0}.set-form{display:flex;flex-direction:column;gap:14px}
+.set-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.set-grid .f,.set-form .f{display:flex;flex-direction:column;gap:5px;font-weight:600;font-size:13px}
+.set-grid input,.set-form input{width:100%}
+.set-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.set-test{flex:1;min-width:180px;max-width:280px}
+.set-example{background:#f2f8f4;border-radius:8px;padding:10px 12px;margin:0;color:#35563f;font-size:13px}
+.set-status{padding:9px 12px;border-radius:8px;font-weight:600;font-size:13px}.set-status.ok{background:#e6f4ec;color:#1f7a4d}.set-status.warn{background:#fff4dc;color:#8a5a00}
+.set-howto{background:#f6f9f6;border:1px dashed #b9cbbf;border-radius:10px;padding:12px 14px;font-size:13px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.set-howto ol{margin:0;padding-left:18px;line-height:1.7}
+.set-switch{display:flex;align-items:center;gap:10px;cursor:pointer}.set-switch input{position:absolute;opacity:0;width:0;height:0}
+.set-switch .track{width:40px;height:22px;border-radius:999px;background:#c5cfc8;position:relative;transition:background .15s;flex:none}
+.set-switch .track::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .15s}
+.set-switch input:checked + .track{background:#2f8a5f}.set-switch input:checked + .track::after{transform:translateX(18px)}
+.set-switch input:focus-visible + .track{outline:2px solid #2f8a5f;outline-offset:2px}
+.set-switch.inline{align-self:end;padding-bottom:8px}
+@media (max-width:720px){.set-grid{grid-template-columns:1fr}.set-card{padding:16px}}

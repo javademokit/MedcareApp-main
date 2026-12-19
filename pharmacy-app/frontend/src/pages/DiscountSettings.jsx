@@ -16,6 +16,39 @@ export default function DiscountSettings() {
   const [loyErr, setLoyErr] = useState('');
   const [loySaving, setLoySaving] = useState(false);
 
+  const [tab, setTab] = useState('discount');
+  const [em, setEm] = useState(null);
+  const [emPw, setEmPw] = useState('');
+  const [emTo, setEmTo] = useState('');
+  const [emMsg, setEmMsg] = useState('');
+  const [emErr, setEmErr] = useState('');
+  const [emBusy, setEmBusy] = useState('');
+
+  useEffect(() => {
+    api.get('/settings/email').then(({ data }) => { setEm(data); setEmTo(data.username || ''); }).catch(() => {});
+  }, []);
+
+  const saveEmail = async (event) => {
+    event.preventDefault();
+    setEmBusy('save'); setEmMsg(''); setEmErr('');
+    try {
+      const { data } = await api.put('/settings/email', {
+        host: em.host, port: Number(em.port), username: em.username, password: emPw || null,
+        fromName: em.fromName, starttls: em.starttls,
+      });
+      setEm(data); setEmPw('');
+      setEmMsg('Email settings saved. Send a test email to check them.');
+    } catch (e) { setEmErr(errMsg(e)); } finally { setEmBusy(''); }
+  };
+
+  const testEmail = async () => {
+    setEmBusy('test'); setEmMsg(''); setEmErr('');
+    try {
+      await api.post('/settings/email/test', { to: emTo });
+      setEmMsg(`Test email sent to ${emTo}. Check the inbox.`);
+    } catch (e) { setEmErr(errMsg(e)); } finally { setEmBusy(''); }
+  };
+
   useEffect(() => {
     api.get('/settings/loyalty').then(({ data }) => setLoy({
       enabled: data.enabled, pointsPerBill: String(data.pointsPerBill),
@@ -88,84 +121,158 @@ export default function DiscountSettings() {
     }
   };
 
+  const tabs = [
+    ['discount', 'Discount limit'],
+    ['points', 'Reward points'],
+    ['sms', 'Bill SMS'],
+    ['email', 'Email (Gmail)'],
+  ];
+  const usePreset = () => setEm({ ...em, host: 'smtp.gmail.com', port: 587, starttls: true });
+
   return (
     <>
       <div className="head">
         <div>
-          <h1>Discount limits</h1>
-          <p className="import-help">Set the maximum discount pharmacists can apply to a medicine.</p>
+          <h1>Settings</h1>
+          <p className="import-help">Rules and connections for your pharmacy. Only an admin can change these.</p>
         </div>
       </div>
-      <section className="panel stack">
-        <h2>Pharmacist discount limit</h2>
-        {loading && <div className="empty">Loading discount settings...</div>}
-        {error && <div className="alert err" role="alert">{error}</div>}
-        {notice && <div className="alert ok" role="status">{notice}</div>}
-        {!loading && (
-          <form className="stack" onSubmit={save}>
-            <label className="f" htmlFor="pharmacist-discount-percent">Maximum discount (%)</label>
-            <input id="pharmacist-discount-percent" type="number" min="0"
-              max={settings?.adminDiscountPercent ?? 50} step="1"
-              required value={percent} onChange={(event) => setPercent(event.target.value)} />
-            <p className="import-help">
-              Pharmacists can apply discounts up to this percentage of the medicine MRP.
-              The limit cannot exceed {settings?.adminDiscountPercent ?? 50}%. Changes are saved for the pharmacy.
-            </p>
-            <button className="btn" type="submit" disabled={saving || loading}>
-              {saving ? 'Saving...' : 'Save discount limit'}
-            </button>
-          </form>
-        )}
-        {settings?.updatedAt && (
-          <small className="checkout-help">Last updated by {settings.updatedBy} · {new Date(settings.updatedAt).toLocaleString()}</small>
-        )}
-        {settings && (
-          <small className="checkout-help">Other staff limit: {settings.staffDiscountPercent}% · Admin limit: {settings.adminDiscountPercent}%</small>
-        )}
-      </section>
-      <section className="panel stack">
-        <h2>Bill SMS to customers</h2>
-        <p className="import-help">Turn this on to send the customer an SMS with the bill amount every time a bill is created. Turn it off to stop all bill SMS for the pharmacy.</p>
-        {sms && (
-          <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}>
-            <input type="checkbox" style={{ width: 'auto', margin: 0 }} checked={sms.billSmsEnabled}
-              disabled={smsSaving} onChange={(e) => toggleSms(e.target.checked)} />
-            <strong>{sms.billSmsEnabled ? 'SMS enabled' : 'SMS disabled'}</strong>
-          </label>
-        )}
-        {smsMsg && <div className="alert ok" role="status">{smsMsg}</div>}
-        {sms?.updatedAt && <small className="checkout-help">Last updated by {sms.updatedBy} · {new Date(sms.updatedAt).toLocaleString()}</small>}
-      </section>
-      <section className="panel stack">
-        <h2>Customer reward points</h2>
-        <p className="import-help">Customers earn points on every bill and can use them as a discount on a later bill. Only an admin can change these rules.</p>
-        {loy && (
-          <form className="stack" onSubmit={saveLoyalty}>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}>
-              <input type="checkbox" style={{ width: 'auto', margin: 0 }} checked={loy.enabled}
-                onChange={(e) => setLoy({ ...loy, enabled: e.target.checked })} />
-              <strong>{loy.enabled ? 'Reward points are ON' : 'Reward points are OFF'}</strong>
+
+      <div className="set-tabs" role="tablist">
+        {tabs.map(([k, t]) => (
+          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{t}</button>
+        ))}
+      </div>
+
+      {tab === 'discount' && (
+        <section className="set-card">
+          <h2>Pharmacist discount limit</h2>
+          <p className="import-help">The most a pharmacist can take off a medicine's MRP while billing.</p>
+          {loading && <div className="empty">Loading discount settings...</div>}
+          {error && <div className="alert err" role="alert">{error}</div>}
+          {notice && <div className="alert ok" role="status">{notice}</div>}
+          {!loading && (
+            <form className="set-form" onSubmit={save}>
+              <label className="f" htmlFor="pharmacist-discount-percent">Maximum discount (%)
+                <input id="pharmacist-discount-percent" type="number" min="0"
+                  max={settings?.adminDiscountPercent ?? 50} step="1"
+                  required value={percent} onChange={(event) => setPercent(event.target.value)} />
+              </label>
+              <p className="import-help">Up to {settings?.adminDiscountPercent ?? 50}% is allowed. Changes apply to the whole pharmacy.</p>
+              <div><button className="btn" type="submit" disabled={saving || loading}>{saving ? 'Saving...' : 'Save discount limit'}</button></div>
+            </form>
+          )}
+          {settings?.updatedAt && <small className="checkout-help">Last updated by {settings.updatedBy} · {new Date(settings.updatedAt).toLocaleString()}</small>}
+          {settings && <small className="checkout-help">Other staff limit: {settings.staffDiscountPercent}% · Admin limit: {settings.adminDiscountPercent}%</small>}
+        </section>
+      )}
+
+      {tab === 'points' && (
+        <section className="set-card">
+          <h2>Customer reward points</h2>
+          <p className="import-help">Customers earn points on every bill and use them as a discount on a later bill.</p>
+          {loy && (
+            <form className="set-form" onSubmit={saveLoyalty}>
+              <label className="set-switch">
+                <input type="checkbox" checked={loy.enabled} onChange={(e) => setLoy({ ...loy, enabled: e.target.checked })} />
+                <span className="track" /><strong>{loy.enabled ? 'Reward points are on' : 'Reward points are off'}</strong>
+              </label>
+              <div className="set-grid">
+                <label className="f" htmlFor="loy-per-bill">Points earned on each bill
+                  <input id="loy-per-bill" type="number" min="0" max="1000" step="1" required value={loy.pointsPerBill}
+                    onChange={(e) => setLoy({ ...loy, pointsPerBill: e.target.value })} />
+                </label>
+                <label className="f" htmlFor="loy-redeem-points">Points needed to redeem
+                  <input id="loy-redeem-points" type="number" min="1" step="1" required value={loy.redeemPoints}
+                    onChange={(e) => setLoy({ ...loy, redeemPoints: e.target.value })} />
+                </label>
+                <label className="f" htmlFor="loy-redeem-value">Discount for those points (₹)
+                  <input id="loy-redeem-value" type="number" min="1" step="0.01" required value={loy.redeemValue}
+                    onChange={(e) => setLoy({ ...loy, redeemValue: e.target.value })} />
+                </label>
+              </div>
+              <p className="set-example">Example: {loy.pointsPerBill || 0} points on every bill, and {loy.redeemPoints || 0} points = ₹{loy.redeemValue || 0} off, used in blocks of {loy.redeemPoints || 0}.</p>
+              {loyErr && <div className="alert err" role="alert">{loyErr}</div>}
+              {loyMsg && <div className="alert ok" role="status">{loyMsg}</div>}
+              <div><button className="btn" type="submit" disabled={loySaving}>{loySaving ? 'Saving...' : 'Save reward rules'}</button></div>
+              {loy.updatedAt && <small className="checkout-help">Last updated by {loy.updatedBy} · {new Date(loy.updatedAt).toLocaleString()}</small>}
+            </form>
+          )}
+        </section>
+      )}
+
+      {tab === 'sms' && (
+        <section className="set-card">
+          <h2>Bill SMS to customers</h2>
+          <p className="import-help">Send the customer an SMS with the bill amount every time a bill is created.</p>
+          {sms && (
+            <label className="set-switch">
+              <input type="checkbox" checked={sms.billSmsEnabled} disabled={smsSaving} onChange={(e) => toggleSms(e.target.checked)} />
+              <span className="track" /><strong>{sms.billSmsEnabled ? 'SMS is on' : 'SMS is off'}</strong>
             </label>
-            <label className="f" htmlFor="loy-per-bill">Points earned on each bill</label>
-            <input id="loy-per-bill" type="number" min="0" max="1000" step="1" required value={loy.pointsPerBill}
-              onChange={(e) => setLoy({ ...loy, pointsPerBill: e.target.value })} />
-            <label className="f" htmlFor="loy-redeem-points">Points needed to redeem</label>
-            <input id="loy-redeem-points" type="number" min="1" step="1" required value={loy.redeemPoints}
-              onChange={(e) => setLoy({ ...loy, redeemPoints: e.target.value })} />
-            <label className="f" htmlFor="loy-redeem-value">Discount for those points (₹)</label>
-            <input id="loy-redeem-value" type="number" min="1" step="0.01" required value={loy.redeemValue}
-              onChange={(e) => setLoy({ ...loy, redeemValue: e.target.value })} />
-            <p className="import-help">
-              Example: {loy.pointsPerBill || 0} points on every bill, and {loy.redeemPoints || 0} points = ₹{loy.redeemValue || 0} off.
-              Points can be used in blocks of {loy.redeemPoints || 0}.
-            </p>
-            {loyErr && <div className="alert err" role="alert">{loyErr}</div>}
-            {loyMsg && <div className="alert ok" role="status">{loyMsg}</div>}
-            <button className="btn" type="submit" disabled={loySaving}>{loySaving ? 'Saving...' : 'Save reward rules'}</button>
-            {loy.updatedAt && <small className="checkout-help">Last updated by {loy.updatedBy} · {new Date(loy.updatedAt).toLocaleString()}</small>}
-          </form>
-        )}
-      </section>
+          )}
+          {smsMsg && <div className="alert ok" role="status">{smsMsg}</div>}
+          {sms?.updatedAt && <small className="checkout-help">Last updated by {sms.updatedBy} · {new Date(sms.updatedAt).toLocaleString()}</small>}
+        </section>
+      )}
+
+      {tab === 'email' && (
+        <section className="set-card">
+          <h2>Email (Gmail)</h2>
+          <p className="import-help">Used to email purchase orders to suppliers as PDF or Excel.</p>
+          {em && (
+            <div className={'set-status ' + (em.configured ? 'ok' : 'warn')}>
+              {em.configured ? `Connected as ${em.username}` : 'Not set up yet. Fill in the details below.'}
+            </div>
+          )}
+          {em && (
+            <form className="set-form" onSubmit={saveEmail}>
+              <div className="set-howto">
+                <b>How to get a Gmail App Password</b>
+                <ol>
+                  <li>Open your Google account, then Security, and turn on 2-Step Verification.</li>
+                  <li>Search for "App passwords", create one named "Pharmacy", and copy the 16 letters.</li>
+                  <li>Paste it below. Your normal Gmail password will not work.</li>
+                </ol>
+                <button type="button" className="btn ghost sm" onClick={usePreset}>Use Gmail settings</button>
+              </div>
+              <div className="set-grid">
+                <label className="f">Email address (sends from)
+                  <input type="email" required placeholder="yourpharmacy@gmail.com" value={em.username}
+                    onChange={(e) => setEm({ ...em, username: e.target.value })} />
+                </label>
+                <label className="f">App password {em.passwordSet && <small>(saved, leave empty to keep)</small>}
+                  <input type="password" autoComplete="new-password" placeholder={em.passwordSet ? '••••••••••••••••' : '16-letter app password'}
+                    value={emPw} onChange={(e) => setEmPw(e.target.value)} />
+                </label>
+                <label className="f">Sender name
+                  <input placeholder="Sri SAI Pharmacy" value={em.fromName} onChange={(e) => setEm({ ...em, fromName: e.target.value })} />
+                </label>
+                <label className="f">SMTP server
+                  <input required value={em.host} onChange={(e) => setEm({ ...em, host: e.target.value })} />
+                </label>
+                <label className="f">Port
+                  <input type="number" required min="1" max="65535" value={em.port} onChange={(e) => setEm({ ...em, port: e.target.value })} />
+                </label>
+                <label className="set-switch inline">
+                  <input type="checkbox" checked={em.starttls} onChange={(e) => setEm({ ...em, starttls: e.target.checked })} />
+                  <span className="track" /><strong>Secure connection (STARTTLS)</strong>
+                </label>
+              </div>
+              {emErr && <div className="alert err" role="alert">{emErr}</div>}
+              {emMsg && <div className="alert ok" role="status">{emMsg}</div>}
+              <div className="set-actions">
+                <button className="btn" type="submit" disabled={emBusy === 'save'}>{emBusy === 'save' ? 'Saving...' : 'Save email settings'}</button>
+                <input className="set-test" type="email" placeholder="Send a test to…" value={emTo} onChange={(e) => setEmTo(e.target.value)} />
+                <button type="button" className="btn ghost" disabled={!em.configured || emBusy === 'test'} onClick={testEmail}>
+                  {emBusy === 'test' ? 'Sending...' : 'Send test email'}
+                </button>
+              </div>
+              {em.updatedAt && <small className="checkout-help">Last updated by {em.updatedBy} · {new Date(em.updatedAt).toLocaleString()}</small>}
+            </form>
+          )}
+        </section>
+      )}
     </>
   );
 }

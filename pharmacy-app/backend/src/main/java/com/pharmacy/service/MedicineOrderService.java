@@ -44,6 +44,9 @@ public class MedicineOrderService {
     private final SupplierRepository suppliers;
     private final AuditService audit;
     private final ObjectProvider<JavaMailSender> mailSenders;
+    private final PharmacyProfileService profile;
+    private final BranchService branches;
+    private final EmailSettingsService emailSettings;
 
     @Value("${spring.mail.host:}")
     private String mailHost;
@@ -118,10 +121,35 @@ public class MedicineOrderService {
         return buildExcel(currentOrders);
     }
 
-    public void sendToSupplier(String supplierId, String message) {
-        JavaMailSender mail = mailSenders.getIfAvailable();
-        if (mail == null || !StringUtils.hasText(mailHost) || !StringUtils.hasText(mailFrom))
-            throw ApiException.bad("The supplier email is only the recipient. Configure an outgoing SMTP host and sender using SPRING_MAIL_HOST and SPRING_MAIL_USERNAME before sending.");
+    public byte[] exportPdf(String supplierId) {
+        List<MedicineOrder> currentOrders = list();
+        if (currentOrders.isEmpty()) throw ApiException.bad("Add at least one item before downloading an order.");
+        Supplier supplier = supplierId == null || supplierId.isBlank() ? null : suppliers.findById(supplierId).orElse(null);
+        return buildPdf(currentOrders, supplier, null);
+    }
+
+    private byte[] buildPdf(List<MedicineOrder> items, Supplier supplier, String note) {
+        LocalDate today = LocalDate.now(InventoryService.IST);
+        var p = profile.get();
+        var b = branches.getCurrent();
+        String name = p.pharmacyName() == null || p.pharmacyName().isBlank() ? pharmacyName : p.pharmacyName();
+        String poNo = "PO-" + today.format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE) + "-"
+                + String.format("%02d%02d", LocalDateTime.now(InventoryService.IST).getHour(), LocalDateTime.now(InventoryService.IST).getMinute());
+        return MedicineOrderPdf.build(poNo, today,
+                new MedicineOrderPdf.Party(name, p.pharmacyAddress(), p.gstin(), p.drugLicenceNo(), null, b.email()),
+                supplier, items, note);
+    }
+
+    public void sendToSupplier(String supplierId, String message, String format) {
+        JavaMailSender mail = emailSettings.sender();
+        String fromAddr = emailSettings.fromAddress();
+        String fromName = emailSettings.fromName();
+        if (mail == null) {
+            mail = mailSenders.getIfAvailable();
+            fromAddr = mailFrom; fromName = null;
+            if (mail == null || !StringUtils.hasText(mailHost) || !StringUtils.hasText(mailFrom))
+                throw ApiException.bad("Email is not set up yet. An admin can add the Gmail details in Settings, under the Email tab.");
+        }
         Supplier supplier = suppliers.findById(supplierId)
                 .orElseThrow(() -> ApiException.notFound("Supplier not found."));
         if (Boolean.FALSE.equals(supplier.getActive()))
@@ -131,19 +159,23 @@ public class MedicineOrderService {
 
         List<MedicineOrder> currentOrders = list();
         if (currentOrders.isEmpty()) throw ApiException.bad("Add at least one item before emailing an order.");
-        byte[] attachment = buildExcel(currentOrders);
+        String fmt = format == null ? "BOTH" : format.trim().toUpperCase();
+        if (!List.of("PDF", "EXCEL", "BOTH").contains(fmt)) throw ApiException.bad("Choose PDF, Excel or both.");
+        byte[] excel = "PDF".equals(fmt) ? null : buildExcel(currentOrders);
+        byte[] pdf = "EXCEL".equals(fmt) ? null : buildPdf(currentOrders, supplier, message);
         LocalDate today = LocalDate.now(InventoryService.IST);
         try {
             MimeMessage email = mail.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(email, true, "UTF-8");
-            helper.setFrom(mailFrom);
+            if (StringUtils.hasText(fromName)) helper.setFrom(fromAddr, fromName); else helper.setFrom(fromAddr);
             helper.setTo(supplier.getEmail());
-            helper.setSubject("Medicine order from " + pharmacyName + " - " + today);
+            helper.setSubject("Purchase order from " + pharmacyName + " - " + today);
             helper.setText(message == null || message.isBlank()
                     ? "Please find the medicine order attached." : message, false);
-            helper.addAttachment("medicine-order-" + today + ".xlsx", new ByteArrayResource(attachment));
+            if (pdf != null) helper.addAttachment("purchase-order-" + today + ".pdf", new ByteArrayResource(pdf));
+            if (excel != null) helper.addAttachment("medicine-order-" + today + ".xlsx", new ByteArrayResource(excel));
             mail.send(email);
-        } catch (MessagingException | MailException e) {
+        } catch (MessagingException | MailException | java.io.UnsupportedEncodingException e) {
             log.error("Failed to email medicine order to supplier {}", supplier.getId(), e);
             throw new ApiException(org.springframework.http.HttpStatus.BAD_GATEWAY,
                     "Could not email the order. Check SMTP settings and try again.");

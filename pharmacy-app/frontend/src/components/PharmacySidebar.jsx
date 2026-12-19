@@ -37,13 +37,13 @@ const MENU = [
   },
   {
     id: 'purchasing',
-    label: 'Purchasing',
+    label: 'Supplier',
     icon: ShoppingCart,
     children: [
-      { id: 'suppliers', label: 'Suppliers', icon: Truck, path: '/suppliers', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
-      { id: 'purchase-orders', label: 'Purchase orders', icon: ClipboardList, path: '/supplier-orders', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
-      { id: 'purchase-invoices', label: 'Purchase invoices', icon: ShoppingCart, path: '/purchases', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
-      { id: 'medicine-requests', label: 'Medicine requests', icon: PackagePlus, path: '/medicine-orders', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
+      { id: 'suppliers', label: 'Supplier list', icon: Truck, path: '/suppliers', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
+      { id: 'purchase-orders', label: 'Supplier orders', icon: ClipboardList, path: '/supplier-orders', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
+      { id: 'purchase-invoices', label: 'Supplier invoices', icon: ShoppingCart, path: '/purchases', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
+      { id: 'medicine-requests', label: 'Supplier medicine requests', icon: PackagePlus, path: '/medicine-orders', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
     ],
   },
   {
@@ -65,7 +65,7 @@ const MENU = [
       { id: 'supplier-audit', label: 'Supplier invoice audit', icon: ClipboardList, path: '/supplier-audit', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
       { id: 'tax-audit', label: 'Tax & audit', icon: ClipboardList, path: '/tax-audit', roles: ['ADMIN', 'MANAGER', 'AUDITOR'] },
       { id: 'reward-points', label: 'Reward points', icon: Percent, path: '/reward-points', roles: ['ADMIN', 'MANAGER', 'PHARMACIST', 'STOREKEEPER'] },
-      { id: 'discounts', label: 'Discount limits', icon: Percent, path: '/discount-settings', roles: ['ADMIN'] },
+      { id: 'discounts', label: 'Settings', icon: Percent, path: '/discount-settings', roles: ['ADMIN'] },
       { id: 'users', label: 'User accounts', icon: UsersRound, path: '/users', roles: ['ADMIN'] },
     ],
   },

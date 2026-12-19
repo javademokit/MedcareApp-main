@@ -56,25 +56,34 @@ const searchStockDescription = (item) => {
   return `${count} ${label}${count === 1 ? '' : 's'} | ${money(item.mrp)}/${label}`;
 };
 
+// The bill being typed is kept in the browser, so switching pages, tabs or windows never loses it.
+function readSavedBill(key) {
+  try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; }
+}
+
 export default function Pos() {
   const { hasRole, user } = useAuth();
+  const billKey = `posBill:${user?.username || 'user'}:${hasRole('ADMIN') ? localStorage.getItem('selectedBranchId') || user?.branchId || '' : user?.branchId || ''}`;
+  const savedBill = useRef(null);
+  if (savedBill.current === null) savedBill.current = readSavedBill(billKey) || {};
+  const sv = savedBill.current;
   const isAdmin = hasRole('ADMIN');
   const isPharmacist = hasRole('PHARMACIST');
   const canAddMedicine = hasRole('ADMIN', 'MANAGER', 'PHARMACIST');
   const canReceiveStock = hasRole('ADMIN', 'MANAGER', 'STOREKEEPER');
   const [q, setQ] = useState('');
   const [patientGroup, setPatientGroup] = useState('');
-  const [patientType, setPatientType] = useState('');
-  const [patientAge, setPatientAge] = useState('');
+  const [patientType, setPatientType] = useState(sv.patientType || '');
+  const [patientAge, setPatientAge] = useState(sv.patientAge || '');
   const [hits, setHits] = useState([]);
-  const [cart, setCart] = useState([]);
-  const [cust, setCust] = useState(EMPTY_CUSTOMER);
+  const [cart, setCart] = useState(Array.isArray(sv.cart) ? sv.cart : []);
+  const [cust, setCust] = useState({ ...EMPTY_CUSTOMER, ...(sv.cust || {}) });
   const [patientLookup, setPatientLookup] = useState({ status: 'idle', message: '' });
-  const [doc, setDoc] = useState({ name: '', regNo: '' });
-  const [pay, setPay] = useState('CASH');
-  const [inter, setInter] = useState(false);
+  const [doc, setDoc] = useState(sv.doc || { name: '', regNo: '' });
+  const [pay, setPay] = useState(sv.pay || 'CASH');
+  const [inter, setInter] = useState(!!sv.inter);
   const [points, setPoints] = useState(null);
-  const [usePoints, setUsePoints] = useState(false);
+  const [usePoints, setUsePoints] = useState(!!sv.usePoints);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [invoice, setInvoice] = useState(null);
@@ -84,16 +93,26 @@ export default function Pos() {
   const [draftLoading, setDraftLoading] = useState(false);
   const [draftSaving, setDraftSaving] = useState(false);
   const [openingDraftId, setOpeningDraftId] = useState('');
-  const [activeDraftId, setActiveDraftId] = useState('');
+  const [activeDraftId, setActiveDraftId] = useState(sv.activeDraftId || '');
   const [discountSettings, setDiscountSettings] = useState(null);
   const [discountSettingsError, setDiscountSettingsError] = useState('');
   const [branchPharmacists, setBranchPharmacists] = useState([]);
   const [branchPharmacistsError, setBranchPharmacistsError] = useState('');
-  const [selectedDispensingPharmacist, setSelectedDispensingPharmacist] = useState('');
+  const [selectedDispensingPharmacist, setSelectedDispensingPharmacist] = useState(sv.pharmacist || '');
   const searchRef = useRef();
   const patientLookupSeq = useRef(0);
   const medicineLookupSeq = useRef(0);
   const draftLoadSeq = useRef(0);
+
+  useEffect(() => {
+    const empty = cart.length === 0 && !cust.phone && !cust.name && !cust.address && !cust.gstin && !doc.name;
+    try {
+      if (empty) localStorage.removeItem(billKey);
+      else localStorage.setItem(billKey, JSON.stringify({
+        cart, cust, patientType, patientAge, doc, pay, inter, usePoints, activeDraftId, pharmacist: selectedDispensingPharmacist,
+      }));
+    } catch { /* storage full or blocked: the bill still works, it just is not kept */ }
+  }, [billKey, cart, cust, patientType, patientAge, doc, pay, inter, usePoints, activeDraftId, selectedDispensingPharmacist]);
 
   const loadDiscountSettings = useCallback(async () => {
     try {
@@ -315,6 +334,7 @@ export default function Pos() {
     setActiveDraftId('');
     setQ('');
     setErr('');
+    try { localStorage.removeItem(billKey); } catch { /* ignore */ }
   };
   const discountButtonLabel = (item) => {
     const wasApplied = item.appliedDiscountPercent !== null;

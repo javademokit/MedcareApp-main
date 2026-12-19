@@ -2,6 +2,16 @@ import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import api, { errMsg } from '../api';
 import { useAuth } from '../auth';
+import SiteFooter from './SiteFooter';
+import PharmacySidebar, { AppHeader } from './PharmacySidebar';
+
+const PAGE_TITLES = {
+  '/': 'Dashboard', '/dashboard': 'Dashboard', '/pos': 'New invoice', '/sales': 'Invoices', '/medicines': 'Medicines',
+  '/inventory': 'Stock and expiry', '/purchases': 'Supplier invoices', '/suppliers': 'Supplier list',
+  '/supplier-orders': 'Supplier orders', '/medicine-orders': 'Supplier medicine requests', '/registers': 'Registers',
+  '/audit-invoices': 'Invoice audit', '/supplier-audit': 'Supplier invoice audit', '/tax-audit': 'Tax & audit', '/reward-points': 'Reward points',
+  '/discount-settings': 'Settings', '/users': 'User accounts',
+};
 
 const menuIcons = {
   dashboard: ['M3 3h8v8H3z', 'M14 3h7v5h-7z', 'M14 11h7v10h-7z', 'M3 14h8v7H3z'],
@@ -30,6 +40,7 @@ function MenuIcon({ name }) {
 export default function Layout() {
   const { user, logout, hasRole } = useAuth();
   const location = useLocation();
+  const pathname = location.pathname;
   const [branches, setBranches] = useState([]);
   const [branchError, setBranchError] = useState('');
   const [selectedBranchId, setSelectedBranchId] = useState(localStorage.getItem('selectedBranchId') || '');
@@ -76,7 +87,7 @@ export default function Layout() {
 
   const activeBranch = isAdmin
     ? branches.find((branch) => branch.id === selectedBranchId)
-    : currentBranch;
+    : null;
   const branchName = activeBranch?.branchName || user?.branchName;
   const pageTitle = PAGE_TITLES[pathname] || 'Pharmacy';
 
@@ -97,7 +108,10 @@ export default function Layout() {
           branchName={branchName}
           user={user}
         />
-        <Outlet />
+        <div className="pharmacy-scroll">
+          <Outlet />
+        </div>
+        <SiteFooter compact />
       </main>
     </div>
   );

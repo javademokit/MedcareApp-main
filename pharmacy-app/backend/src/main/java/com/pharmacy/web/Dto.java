@@ -277,7 +277,7 @@ public final class Dto {
             @NotBlank @Pattern(regexp = "NORMAL|URGENT") String priority,
             @Size(max = 500) String note) {}
     public record MedicineOrderReviewRequest(boolean reviewed) {}
-    public record MedicineOrderEmailRequest(@NotBlank String supplierId, @Size(max = 1000) String message) {}
+    public record MedicineOrderEmailRequest(@NotBlank String supplierId, @Size(max = 1000) String message, String format) {}
 
     // ---- responses ----
     public record LookupRow(String medicineId, String brandName, String genericName, String dosageForm, String schedule,
