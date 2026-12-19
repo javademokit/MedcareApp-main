@@ -269,7 +269,7 @@ export default function MedicineOrders() {
     <div className="medicine-order-page">
       <header className="medicine-order-top">
         <div>
-          <h1>Reorder list</h1>
+          <h1>Supplier Order</h1>
           <p className="sub">Add what is running low, review each line, then send it to your supplier.</p>
         </div>
         <div className="medicine-order-tally" aria-live="polite">

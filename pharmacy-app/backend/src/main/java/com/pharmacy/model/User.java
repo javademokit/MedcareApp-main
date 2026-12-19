@@ -18,4 +18,6 @@ public class User {
     private String branchId;
     private String pharmacistRegNo;
     private boolean active;
+    /** Optional profile picture as a small data URL; blank means the default avatar is shown. */
+    private String profilePhoto;
 }

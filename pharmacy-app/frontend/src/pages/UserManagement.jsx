@@ -4,6 +4,7 @@ import { useAuth } from '../auth';
 import { Empty } from '../components/ui';
 import { INVOICE_TERMS } from '../config';
 import CreateUser from './CreateUser';
+import Avatar from '../components/Avatar';
 
 const EMPTY_BRANCH = {
   branchName: '',
@@ -287,10 +288,11 @@ export default function UserManagement() {
           {loading ? <div className="empty">Loading user accounts...</div> : users.length ? (
             <div className="scroll">
               <table className="tbl">
-                <thead><tr><th>Full name</th><th>Username</th><th>Role</th><th>Branch</th><th>Pharmacy drug licence no.</th><th>Pharmacist registration</th><th>Status</th><th>Actions</th></tr></thead>
+                <thead><tr><th>Photo</th><th>Full name</th><th>Username</th><th>Role</th><th>Branch</th><th>Pharmacy drug licence no.</th><th>Pharmacist registration</th><th>Status</th><th>Actions</th></tr></thead>
                 <tbody>
                   {users.map((user) => (
                     <tr key={user.id}>
+                      <td><Avatar src={user.profilePhoto} name={user.fullName} size={36} /></td>
                       <td>{user.fullName}</td>
                       <td>{user.username}</td>
                       <td>{editingUserId === user.id ? (

@@ -46,7 +46,10 @@ public class UserService {
 
         Branch branch = branches.findById(request.branchId()).filter(Branch::isActive)
                 .orElseThrow(() -> ApiException.bad("Select an active pharmacy branch."));
-        User user = User.builder().username(username).fullName(fullName)
+        String photo = request.profilePhoto() == null ? "" : request.profilePhoto().trim();
+        if (!photo.isEmpty() && !photo.matches("(?s)data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+"))
+            throw ApiException.bad("Profile picture must be a PNG, JPG or WebP image.");
+        User user = User.builder().username(username).fullName(fullName).profilePhoto(photo.isEmpty() ? null : photo)
                 .passwordHash(passwordEncoder.encode(request.password())).roles(Set.of(role))
                 .branchId(branch.getId())
                 .pharmacistRegNo("PHARMACIST".equals(role) ? pharmacistRegNo : null).active(true).build();
@@ -128,6 +131,6 @@ public class UserService {
         String branchName = user.getBranchId() == null ? null : branches.findById(user.getBranchId())
                 .map(Branch::getBranchName).orElse(null);
         return new UserResponse(user.getId(), user.getUsername(), user.getFullName(), roles,
-                user.getPharmacistRegNo(), user.isActive(), user.getBranchId(), branchName);
+                user.getPharmacistRegNo(), user.isActive(), user.getBranchId(), branchName, user.getProfilePhoto());
     }
 }

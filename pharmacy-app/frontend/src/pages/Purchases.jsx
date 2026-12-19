@@ -178,10 +178,7 @@ export default function Purchases() {
   };
   useEffect(load, []);
   useEffect(() => { loadPurchases(); }, [filters]);
-  useEffect(() => {
-    loadPurchaseReports(reportSupplierId);
-    loadSupplierRevenue(revenuePeriod, reportSupplierId);
-  }, [reportSupplierId]);
+  useEffect(() => { loadPurchaseReports(''); }, []);
   useEffect(() => {
     const request = location.state?.stockRequest;
     if (!request) return;
@@ -734,7 +731,7 @@ export default function Purchases() {
   return (
     <>
       <div className="head">
-        <h1>Purchase invoices</h1>
+        <h1>Import Supplier Invoices</h1>
         <div className="row">
           {canEdit && (
             <>
@@ -876,107 +873,12 @@ export default function Purchases() {
 
       <section className="panel purchase-reports">
         <div className="head">
-          <div><h2>Purchase reports</h2><small>Daily, monthly and vendor-wise · last 30 days</small></div>
-          <div className="row">
-            <label className="f">Report supplier<select value={reportSupplierId} onChange={(event) => setReportSupplierId(event.target.value)}>
-              <option value="">All suppliers</option>{suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
-            </select></label>
-            <button className="btn ghost sm" onClick={() => { loadPurchaseReports(); loadSupplierRevenue(); }}>Refresh reports</button>
-          </div>
-        </div>
-        {reportError && <div className="alert err">{reportError}</div>}
-        {purchaseReports && <>
-          <div className="ledger purchase-ledger">
-            <div><span>Today</span><b>{money(purchaseReports.summary.today)}</b></div>
-            <div><span>This month</span><b>{money(purchaseReports.summary.month)}</b></div>
-            <div><span>Outstanding</span><b>{money(purchaseReports.summary.outstanding)}</b></div>
-            <div><span>Overdue invoices</span><b>{purchaseReports.summary.overdueInvoices}</b></div>
-          </div>
-          <div className="grid2 report-grid">
-            <div className="scroll">
-              <h3>Daily purchases</h3>
-              <table className="tbl"><thead><tr><th>Date</th><th>Invoices</th><th className="num">Taxable</th><th className="num">GST</th><th className="num">Net</th></tr></thead>
-                <tbody>{purchaseReports.daily.map((row) => <tr key={row.date}><td>{date(row.date)}</td><td>{row.invoices}</td><td className="num">{money(row.taxable)}</td><td className="num">{money(row.gst)}</td><td className="num">{money(row.net)}</td></tr>)}</tbody>
-              </table>
-            </div>
-            <div className="pur-pie">
-              <h3>Purchases by supplier</h3>
-              {(() => {
-                const palette = ['#0f8a66', '#f4a62a', '#3b82c4', '#c4503a', '#7b5ea7', '#2aa6a6', '#8a9a5b', '#d97aa0'];
-                const rows = (purchaseReports.vendors || []).filter((v) => Number(v.purchased) > 0)
-                  .sort((a, b) => Number(b.purchased) - Number(a.purchased));
-                const total = rows.reduce((sum, v) => sum + Number(v.purchased), 0);
-                if (!total) return <Empty>No purchases in the last 30 days.</Empty>;
-                const R = 70; const C = 2 * Math.PI * R; let offset = 0;
-                return (
-                  <div className="pur-pie-body">
-                    <svg viewBox="0 0 200 200" role="img" aria-label="Share of purchases by supplier">
-                      <g transform="rotate(-90 100 100)">
-                        {rows.map((v, i) => {
-                          const len = (Number(v.purchased) / total) * C;
-                          const el = <circle key={v.supplierId} cx="100" cy="100" r={R} fill="none" stroke={palette[i % palette.length]} strokeWidth="34"
-                            strokeDasharray={`${len} ${C - len}`} strokeDashoffset={-offset}><title>{v.supplierName}: {money(v.purchased)}</title></circle>;
-                          offset += len;
-                          return el;
-                        })}
-                      </g>
-                      <text x="100" y="95" textAnchor="middle" className="pur-pie-label">Total</text>
-                      <text x="100" y="117" textAnchor="middle" className="pur-pie-total">{money(total)}</text>
-                    </svg>
-                    <ul className="pur-pie-legend">
-                      {rows.map((v, i) => (
-                        <li key={v.supplierId}>
-                          <i style={{ background: palette[i % palette.length] }} />
-                          <span>{v.supplierName}</span>
-                          <b>{money(v.purchased)}</b>
-                          <small>{((Number(v.purchased) / total) * 100).toFixed(1)}%</small>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                );
-              })()}
-            </div>
-          </div>
-          <div className="scroll">
-            <h3>Monthly purchases</h3>
-            <table className="tbl"><thead><tr><th>Month</th><th className="num">Invoices</th><th className="num">Net</th></tr></thead>
-              <tbody>{purchaseReports.monthly.map((row) => <tr key={row.month}><td>{row.month}</td><td className="num">{row.invoices}</td><td className="num">{money(row.net)}</td></tr>)}</tbody>
-            </table>
-          </div>
-        </>}
-        {!purchaseReports && !reportError && <Empty>Select Load reports to view purchase totals and supplier balances.</Empty>}
-      </section>
-
-      <section className="panel purchase-reports">
-        <div className="head">
           <div>
-            <h2>Supplier-wise sales and purchases</h2>
-            <small>Compare supplier purchases against sales from their batches by month or year.</small>
+            <h2>Supplier-wise sales and profit</h2>
+            <small>Sales, profit and medicines sold for every supplier, by day, month or any date range.</small>
           </div>
-          <form className="row" onSubmit={(event) => { event.preventDefault(); loadSupplierRevenue(); }}>
-            <label className="f">Period<select value={revenuePeriod.interval} onChange={(e) => setRevenuePeriod({ ...revenuePeriod, interval: e.target.value })}><option value="MONTHLY">Monthly</option><option value="YEARLY">Yearly</option></select></label>
-            <label className="f">Year<input type="number" min="2000" max={new Date().getFullYear() + 1} value={revenuePeriod.year} onChange={(e) => setRevenuePeriod({ ...revenuePeriod, year: e.target.value })} /></label>
-            {revenuePeriod.interval === 'MONTHLY' && <label className="f">Month<select value={revenuePeriod.month} onChange={(e) => setRevenuePeriod({ ...revenuePeriod, month: Number(e.target.value) })}>
-              {Array.from({ length: 12 }, (_, index) => <option key={index + 1} value={index + 1}>{new Date(2000, index, 1).toLocaleString('en-IN', { month: 'long' })}</option>)}
-            </select></label>}
-            <button className="btn ghost sm">Run report</button>
-          </form>
+          <button className="btn" onClick={() => navigate('/supplier-dashboard')}>Open supplier dashboard</button>
         </div>
-        {supplierRevenueError && <div className="alert err">{supplierRevenueError}</div>}
-        <div className="scroll">
-          <table className="tbl">
-            <thead><tr><th>Supplier</th><th className="num">Purchase invoices</th><th className="num">Purchased</th><th className="num">Paid</th><th className="num">Purchase due</th><th className="num">Sales bills</th><th className="num">Units sold</th><th className="num">Sales revenue*</th><th className="num">Sales less purchases**</th></tr></thead>
-            <tbody>{supplierRevenue.map((row) => <tr key={row.supplierId}>
-              <td>{row.supplierName}</td><td className="num">{row.purchaseInvoices}</td><td className="num">{money(row.purchased)}</td>
-              <td className="num">{money(row.paid)}</td><td className="num">{money(row.purchaseOutstanding)}</td>
-              <td className="num">{row.salesBills}</td><td className="num">{row.unitsSold}</td>
-              <td className="num">{money(row.salesRevenue)}</td><td className="num">{money(row.salesLessPurchases)}</td>
-            </tr>)}</tbody>
-          </table>
-          {!supplierRevenueError && !supplierRevenue.length && <Empty>No supplier activity for this period.</Empty>}
-        </div>
-        <p className="report-footnote">* Sales revenue is billed sales including GST. Sales are attributed to the supplier recorded on the sold batch. ** Sales less purchases is a period comparison, not accounting profit; inventory timing and operating costs are not included.</p>
       </section>
 
       {detail?.purchase && (

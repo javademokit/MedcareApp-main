@@ -56,6 +56,16 @@ public class SupplierService {
         return withValidation(supplier);
     }
 
+    public Supplier activate(String id) {
+        Supplier supplier = suppliers.findById(id)
+                .orElseThrow(() -> ApiException.notFound("Supplier not found"));
+        supplier.setActive(true);
+        supplier.setUpdatedAt(LocalDateTime.now(InventoryService.IST));
+        supplier = suppliers.save(supplier);
+        audit.log("ACTIVATE", "Supplier", id, supplier.getName());
+        return withValidation(supplier);
+    }
+
     public List<Supplier> validationReport() {
         return suppliers.findAll().stream().map(this::withValidation)
                 .filter(supplier -> !supplier.getInvalidDetails().isEmpty()).toList();

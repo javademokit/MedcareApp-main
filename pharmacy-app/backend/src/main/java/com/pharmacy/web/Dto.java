@@ -21,20 +21,27 @@ public final class Dto {
 
     public record LoginRequest(@NotBlank String username, @NotBlank String password) {}
     public record LoginResponse(String token, String username, String fullName, List<String> roles,
-                                String branchId, String branchName) {}
+                                String branchId, String branchName, String profilePhoto) {}
     public record UserCreateRequest(
             @NotBlank @Size(min = 3, max = 50) @Pattern(regexp = "[A-Za-z0-9._-]+") String username,
             @NotBlank @Size(min = 8, max = 100) String password,
             @NotBlank @Size(max = 120) String fullName,
             @NotBlank @Pattern(regexp = "ADMIN|PHARMACIST") String role,
             @Size(max = 100) String pharmacistRegNo,
-            @NotBlank String branchId) {}
+            @NotBlank String branchId,
+            @Size(max = 250000) String profilePhoto) {
+        public UserCreateRequest(String username, String password, String fullName, String role,
+                                 String pharmacistRegNo, String branchId) {
+            this(username, password, fullName, role, pharmacistRegNo, branchId, null);
+        }
+    }
     public record UserRoleRequest(
             @NotBlank @Pattern(regexp = "ADMIN|PHARMACIST") String role,
             @Size(max = 100) String pharmacistRegNo) {}
     public record UserActiveRequest(@NotNull Boolean active) {}
     public record UserResponse(String id, String username, String fullName, List<String> roles,
-                               String pharmacistRegNo, boolean active, String branchId, String branchName) {}
+                               String pharmacistRegNo, boolean active, String branchId, String branchName,
+                               String profilePhoto) {}
 
     public record MedicineRequest(
             @NotBlank String brandName, String genericName, String manufacturer, String dosageForm,
@@ -292,5 +299,7 @@ public final class Dto {
     public record DashboardResponse(BigDecimal todaySales, int todayBills, long expiringSoon, long expired,
                                     List<LowStockRow> lowStock, List<DailySalesReport> salesTrend,
                                     List<PaymentModeReport> paymentBreakdown,
-                                    PurchaseReportTotals purchaseTotals) {}
+                                    PurchaseReportTotals purchaseTotals,
+                                    BigDecimal costOfGoodsSold, BigDecimal totalProfit,
+                                    BigDecimal purchaseRangeTotal, Long purchaseRangeCount, BigDecimal salesExGst) {}
 }

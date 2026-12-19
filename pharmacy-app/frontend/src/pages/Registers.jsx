@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import api, { errMsg } from '../api';
 import { dateTime } from '../fmt';
 import { Empty } from '../components/ui';
+import PoweredBy from '../components/PoweredBy';
 
 const dateInputValue = (value) => {
   const year = value.getFullYear();
@@ -61,6 +62,7 @@ export default function Registers() {
         </table>
         {!rows.length && <Empty>No qualifying sales are recorded for this period. Complete a bill for a Schedule H1,
           Schedule X, or NDPS medicine, then check the matching tab and sale date.</Empty>}
+        <PoweredBy />
       </div>
     </>
   );

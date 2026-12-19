@@ -31,6 +31,7 @@ public class AuthService {
         var branch = u.getBranchId() == null ? null : branches.findById(u.getBranchId()).orElse(null);
         audit.log("LOGIN", "User", u.getId(), u.getUsername());
         return new LoginResponse(jwt.create(u.getUsername(), roles, u.getBranchId()), u.getUsername(),
-                u.getFullName(), roles, u.getBranchId(), branch == null ? null : branch.getBranchName());
+                u.getFullName(), roles, u.getBranchId(), branch == null ? null : branch.getBranchName(),
+                u.getProfilePhoto());
     }
 }

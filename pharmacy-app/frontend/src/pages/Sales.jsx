@@ -29,7 +29,7 @@ export default function Sales() {
   return (
     <>
       <div className="head">
-        <h1>Sale invoices</h1>
+        <h1>Customer Invoices</h1>
         <label className="f" style={{ maxWidth: 280 }}>
           Search by mobile no.
           <input type="search" value={mobileSearch} onChange={(e) => setMobileSearch(e.target.value)}
@@ -47,7 +47,6 @@ export default function Sales() {
                 <td className="num">{money(s.grandTotal)}</td><td><span className={`badge ${s.status}`}>{s.status === 'COMPLETED' ? 'Completed' : 'Cancelled'}</span></td>
                 <td className="row">
                   <button className="link" onClick={() => setOpen(s)}>View</button>
-                  {s.status === 'COMPLETED' && hasRole('ADMIN', 'MANAGER', 'PHARMACIST') && <button className="link" onClick={() => cancel(s)}>Cancel</button>}
                 </td>
               </tr>
             ))}

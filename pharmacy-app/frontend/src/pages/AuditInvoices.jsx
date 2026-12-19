@@ -3,6 +3,7 @@ import api, { errMsg } from '../api';
 import { date, dateTime, money } from '../fmt';
 import { Empty } from '../components/ui';
 import Invoice from '../components/Invoice';
+import PoweredBy from '../components/PoweredBy';
 
 const localToday = () => {
   const now = new Date();
@@ -178,6 +179,7 @@ export default function AuditInvoices() {
               ) : <p>No audit log entries found for this invoice.</p>}
             </section>
           ))}
+          <PoweredBy />
         </div>
       )}
       {openInvoice && <Invoice sale={openInvoice} onClose={() => setOpenInvoice(null)} />}

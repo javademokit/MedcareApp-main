@@ -16,6 +16,8 @@ export default function Suppliers() {
   const canDeactivate = hasRole('ADMIN', 'MANAGER');
   const isAdmin = hasRole('ADMIN');
   const [suppliers, setSuppliers] = useState([]);
+  const [confirmAction, setConfirmAction] = useState(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
   const [supplierTotals, setSupplierTotals] = useState({});
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
@@ -130,12 +132,21 @@ export default function Suppliers() {
     }
   };
 
-  const deactivateSupplier = async (supplier) => {
+  const deactivateSupplier = (supplier) => setConfirmAction({ supplier, mode: 'deactivate' });
+  const activateSupplier = (supplier) => setConfirmAction({ supplier, mode: 'activate' });
+
+  const runConfirmed = async () => {
+    const { supplier, mode } = confirmAction;
+    setConfirmBusy(true);
     try {
-      await api.patch(`/suppliers/${supplier.id}/deactivate`);
+      await api.patch(`/suppliers/${supplier.id}/${mode}`);
+      setConfirmAction(null);
       await loadSuppliers();
     } catch (e) {
+      setConfirmAction(null);
       setError(errMsg(e));
+    } finally {
+      setConfirmBusy(false);
     }
   };
 
@@ -172,12 +183,10 @@ export default function Suppliers() {
     <>
       <div className="head">
         <div>
-          <h1>Suppliers</h1>
+          <h1>Supplier Registration</h1>
           <p className="import-help">Manage supplier records separately from purchase invoices.</p>
         </div>
         <div className="row">
-          <button className="btn ghost" onClick={() => navigate('/purchases')}>View purchases</button>
-          <button className="btn ghost" onClick={() => navigate('/supplier-orders')}>Supplier order list</button>
           {canEdit && <button className="btn" onClick={() => openForm()}>Add supplier</button>}
         </div>
       </div>
@@ -189,46 +198,62 @@ export default function Suppliers() {
           </label>
         </div>
         {loading ? <div className="empty">Loading suppliers...</div> : (
-          <div className="scroll">
-            <table className="tbl">
-              <thead>
-                <tr>
-                  <th>Name</th><th>GSTIN</th><th>Drug licence no.</th><th>PAN Card No.</th><th>Email</th><th>Phone</th>
-                  <th className="num">Imported stock</th><th className="num">Outstanding</th><th>Address</th><th>Status</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredSuppliers.map((supplier) => (
-                  <tr key={supplier.id}>
-                    <td>{supplier.name} {supplier.invalidDetails?.length > 0
-                      && <span className="badge invalid" title={supplier.invalidDetails.join(' ')}>Invalid details</span>}</td>
-                    <td>{supplier.gstin || '—'}</td>
-                    <td>{supplier.drugLicenceNo || '—'}</td>
-                    <td>{supplier.panCardNo || '—'}</td>
-                    <td>{supplier.email || '—'}</td>
-                    <td>{supplier.phone || '—'}</td>
-                    <td className="num">{money(supplierTotals[supplier.id]?.purchased || 0)}</td>
-                    <td className="num">{money(supplierTotals[supplier.id]?.outstanding || 0)}</td>
-                    <td>{supplier.address || '—'}</td>
-                    <td><span className={`badge ${supplier.active === false ? 'RECALLED' : 'ACTIVE'}`}>
-                      {supplier.active === false ? 'Inactive' : 'Active'}
-                    </span></td>
-                    <td className="row">
-                      <button className="link" onClick={() => viewInvoices(supplier)}>Invoices</button>
-                      <button className="link" onClick={() => navigate(`/supplier-orders?supplierId=${encodeURIComponent(supplier.id)}`)}>Orders</button>
-                      {canEdit && <button className="link" onClick={() => openForm(supplier)}>Edit</button>}
-                      {canDeactivate && supplier.active !== false
-                        && <button className="link" onClick={() => deactivateSupplier(supplier)}>Deactivate</button>}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="sup-list">
+            {filteredSuppliers.length > 0 && (
+              <div className="sup-row sup-head" aria-hidden="true">
+                <span>Supplier</span><span>Contact</span><span className="num">Bought</span><span className="num">Outstanding</span><span>Address</span><span>Actions</span>
+              </div>
+            )}
+            {filteredSuppliers.map((supplier) => {
+              const inactive = supplier.active === false;
+              return (
+                <div className={`sup-row${inactive ? ' off' : ''}`} key={supplier.id}>
+                  <div className="sup-main">
+                    <span className="sup-avatar">{(supplier.name || '?').slice(0, 1).toUpperCase()}</span>
+                    <div>
+                      <div className="sup-title">
+                        <strong>{supplier.name}</strong>
+                        <span className={`sup-status ${inactive ? 'off' : 'on'}`}>{inactive ? 'Inactive' : 'Active'}</span>
+                        {supplier.invalidDetails?.length > 0 && <span className="badge invalid" title={supplier.invalidDetails.join(' ')}>Invalid details</span>}
+                      </div>
+                      <small>GSTIN {supplier.gstin || '—'} · Licence {supplier.drugLicenceNo || '—'} · PAN {supplier.panCardNo || '—'}</small>
+                    </div>
+                  </div>
+                  <div className="sup-contact" data-label="Contact">
+                    <span>{supplier.phone || '—'}</span>
+                    <small>{supplier.email || '—'}</small>
+                  </div>
+                  <div className="num" data-label="Bought">{money(supplierTotals[supplier.id]?.purchased || 0)}</div>
+                  <div className="num" data-label="Outstanding">{money(supplierTotals[supplier.id]?.outstanding || 0)}</div>
+                  <div className="sup-address" data-label="Address" title={supplier.address || ''}>{supplier.address || '—'}</div>
+                  <div className="sup-actions">
+                    {canEdit && <button className="link" onClick={() => openForm(supplier)}>Edit</button>}
+                    {canDeactivate && !inactive && <button className="link danger" onClick={() => deactivateSupplier(supplier)}>Deactivate</button>}
+                    {canDeactivate && inactive && <button className="link" onClick={() => activateSupplier(supplier)}>Activate</button>}
+                  </div>
+                </div>
+              );
+            })}
             {!filteredSuppliers.length && <Empty>{search ? 'No suppliers match this search.' : 'No suppliers added yet.'}</Empty>}
           </div>
         )}
       </section>
+
+      {confirmAction && (
+        <Modal centered title={confirmAction.mode === 'deactivate' ? 'Deactivate supplier?' : 'Activate supplier?'} onClose={() => !confirmBusy && setConfirmAction(null)}>
+          <p style={{ margin: '4px 0 16px' }}>
+            {confirmAction.mode === 'deactivate'
+              ? <>Are you sure you want to deactivate <b>{confirmAction.supplier.name}</b>? It will no longer be available for new orders or purchases. You can activate it again later.</>
+              : <>Activate <b>{confirmAction.supplier.name}</b> so it can be used for orders and purchases again?</>}
+          </p>
+          <div className="row" style={{ justifyContent: 'flex-end' }}>
+            <button className="btn ghost" disabled={confirmBusy} onClick={() => setConfirmAction(null)}>Cancel</button>
+            <button className="btn" disabled={confirmBusy} onClick={runConfirmed}>
+              {confirmBusy ? 'Please wait...' : confirmAction.mode === 'deactivate' ? 'Yes, deactivate' : 'Yes, activate'}
+            </button>
+          </div>
+        </Modal>
+      )}
 
       {invoiceSupplier && (
         <section className="panel supplier-invoices">

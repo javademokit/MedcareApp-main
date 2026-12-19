@@ -41,7 +41,6 @@ export default function DashboardOverview({ model, onRefresh, refreshing, dataEr
   return (
     <div className="demo-dashboard">
       <div className="dashboard-title-row">
-        <h1>Dashboard</h1>
         <div className="dashboard-title-actions">
           <span>{today.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</span>
           <button className="btn ghost sm" type="button" onClick={onRefresh} disabled={refreshing}>
@@ -68,7 +67,7 @@ export default function DashboardOverview({ model, onRefresh, refreshing, dataEr
         <section className="dashboard-panel">
           <div className="dashboard-panel-heading">
             <div><h2>Sales Overview</h2><span>{data.salesSubtitle || 'Last 7 days'}</span></div>
-            <span className="dashboard-period">This week</span>
+            <span className="dashboard-period">Selected dates</span>
           </div>
           {salesTrend.length ? (
             <div className="dashboard-line-chart">
@@ -103,8 +102,8 @@ export default function DashboardOverview({ model, onRefresh, refreshing, dataEr
 
         <section className="dashboard-panel">
           <div className="dashboard-panel-heading">
-            <div><h2>Top Selling Medicines</h2><span>Recent completed bills</span></div>
-            <span className="dashboard-period">Recent</span>
+            <div><h2>Top Selling Medicines</h2><span>Completed bills in range</span></div>
+            <span className="dashboard-period">Selected dates</span>
           </div>
           {data.topMedicines?.length ? (
             <div className="scroll">
@@ -168,7 +167,7 @@ export default function DashboardOverview({ model, onRefresh, refreshing, dataEr
             <span className="dashboard-count">{data.recentTransactions?.length || 0} records</span>
           </div>
           {data.recentTransactions?.length ? (
-            <div className="scroll">
+            <div className="scroll dashboard-transactions-scroll">
               <table className="tbl dashboard-demo-table">
                 <thead><tr><th>Reference</th><th>Type</th><th className="num">Amount</th><th>Date</th></tr></thead>
                 <tbody>{data.recentTransactions.map((item) => (
@@ -207,22 +206,6 @@ export default function DashboardOverview({ model, onRefresh, refreshing, dataEr
           {!payments.length && <Empty>No payments recorded yet.</Empty>}
         </section>
       </div>
-
-      <section className="dashboard-business-summary">
-        <div className="dashboard-business-heading">
-          <h2>Business Summary</h2>
-          <span>Live figures · Reported periods</span>
-        </div>
-        <div className="dashboard-business-cards">
-          {(data.summary || []).map((item) => (
-            <article key={item.label}>
-              <span>{item.label}</span>
-              <strong>{item.value}</strong>
-              <small className={item.positive ? 'positive' : ''}>{item.note}</small>
-            </article>
-          ))}
-        </div>
-      </section>
     </div>
   );
 }

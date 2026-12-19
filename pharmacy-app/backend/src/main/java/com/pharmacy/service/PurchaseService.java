@@ -522,6 +522,14 @@ public class PurchaseService {
         return new PurchaseReportTotals(todayTotal, monthTotal, outstanding, overdue);
     }
 
+    public record RangeTotals(BigDecimal total, long invoices) {}
+
+    /** Active purchase invoices dated within the inclusive date range. */
+    public RangeTotals rangeTotals(LocalDate from, LocalDate to) {
+        List<Grn> inRange = activePurchases(from, to);
+        return new RangeTotals(inRange.stream().map(this::total).reduce(ZERO, BigDecimal::add), inRange.size());
+    }
+
     private boolean invoiceExists(String supplierId, String invoiceNo, String excludedId) {
         String normalized = invoiceNo.trim().toLowerCase(Locale.ROOT);
         String branchId = BranchContext.requireBranchId();

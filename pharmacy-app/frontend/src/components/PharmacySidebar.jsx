@@ -1,3 +1,4 @@
+import Avatar from './Avatar';
 import { useEffect, useState } from 'react';
 import ExpiryBell from './ExpiryBell';
 import SmsBell from './SmsBell';
@@ -18,7 +19,6 @@ import {
   Percent,
   Pill,
   ReceiptText,
-  Search,
   ShoppingCart,
   Truck,
   UsersRound,
@@ -29,23 +29,24 @@ const MENU = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, path: '/' },
   {
     id: 'sales',
-    label: 'Sales',
+    label: 'Sales & Billing',
     icon: ReceiptText,
     children: [
-      { id: 'new-invoice', label: 'New sale bill', icon: FilePlus2, path: '/pos', roles: ['ADMIN', 'MANAGER', 'PHARMACIST', 'CASHIER'] },
-      { id: 'invoices', label: 'Sale invoices', icon: ReceiptText, path: '/sales' },
+      { id: 'new-invoice', label: 'Generate Medical Bills', icon: FilePlus2, path: '/pos', roles: ['ADMIN', 'MANAGER', 'PHARMACIST', 'CASHIER'] },
+      { id: 'invoices', label: 'Customer Invoices', icon: ReceiptText, path: '/sales' },
     ],
   },
   {
     id: 'purchasing',
-    label: 'Purchase',
+    label: 'Supplier Management',
     icon: ShoppingCart,
     children: [
-      { id: 'suppliers', label: 'Suppliers', icon: Truck, path: '/suppliers', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
-      { id: 'purchase-orders', label: 'Purchase orders', icon: ClipboardList, path: '/supplier-orders', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
-      { id: 'purchase-invoices', label: 'Purchase invoices', icon: ShoppingCart, path: '/purchases', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
-      { id: 'invoice-scan', label: 'Scan purchase bill', icon: PackagePlus, path: '/invoice-scan', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER'] },
-      { id: 'medicine-requests', label: 'Reorder list', icon: PackagePlus, path: '/medicine-orders', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
+      { id: 'suppliers', label: 'Supplier Registration', icon: Truck, path: '/suppliers', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
+      { id: 'medicine-requests', label: 'Supplier Order', icon: PackagePlus, path: '/medicine-orders', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
+      { id: 'purchase-invoices', label: 'Import Supplier Invoices', icon: ShoppingCart, path: '/purchases', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
+      { id: 'purchase-orders', label: 'View Supplier Medicines', icon: ClipboardList, path: '/supplier-orders', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
+      { id: 'supplier-dashboard', label: 'Supplier Dashboard', icon: LayoutDashboard, path: '/supplier-dashboard', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
+      // Re-enable later: { id: 'invoice-scan', label: 'Scan purchase bill', icon: PackagePlus, path: '/invoice-scan', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER'] },
     ],
   },
   {
@@ -108,7 +109,7 @@ export default function PharmacySidebar({
   const { pathname } = useLocation();
   const [open, setOpen] = useState({ sales: true });
   const [collapsed, setCollapsed] = useState(false);
-  const [query, setQuery] = useState('');
+  const query = '';
   const normalizedQuery = query.trim().toLowerCase();
   const userName = user?.fullName?.trim() || user?.username || 'Store admin';
   const userRoles = user?.roles || [];
@@ -160,17 +161,6 @@ export default function PharmacySidebar({
           {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
         </button>
       </div>
-
-      <label className="ps-search">
-        <Search size={16} aria-hidden="true" />
-        <input
-          type="search"
-          placeholder="Find a page"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          aria-label="Find a page"
-        />
-      </label>
 
       <nav className="ps-nav" aria-label="Pharmacy pages">
         {items.map((item) => {
@@ -255,7 +245,7 @@ export default function PharmacySidebar({
       {branchError && <p className="ps-branch-error" role="alert">{branchError}</p>}
 
       <div className="ps-foot">
-        <div className="ps-avatar" aria-hidden="true">{userName.slice(0, 1).toUpperCase()}</div>
+        <div className="ps-avatar" aria-hidden="true" style={{ overflow: 'hidden' }}><Avatar src={user?.profilePhoto} name={userName} size={32} /></div>
         <div className="ps-user">
           <strong>{userName}</strong>
           <span>{roleLabel(userRoles)}</span>
@@ -287,7 +277,7 @@ export function AppHeader({ pageTitle, branchName, user }) {
       <SmsBell />
       <ExpiryBell />
       <div className="ph-user">
-        <span className="ph-avatar" aria-hidden="true">{userName.slice(0, 1).toUpperCase()}</span>
+        <span className="ph-avatar" aria-hidden="true" style={{ overflow: 'hidden' }}><Avatar src={user?.profilePhoto} name={userName} size={32} /></span>
         <div className="ph-user-copy">
           <strong>{userName}</strong>
           <span>{userRole}</span>

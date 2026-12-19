@@ -154,6 +154,8 @@ public final class Controllers {
         }
         @PatchMapping("/{id}/deactivate") @PreAuthorize("hasAnyRole('ADMIN','MANAGER')")
         public Supplier deactivate(@PathVariable String id) { return svc.deactivate(id); }
+        @PatchMapping("/{id}/activate") @PreAuthorize("hasAnyRole('ADMIN','MANAGER')")
+        public Supplier activate(@PathVariable String id) { return svc.activate(id); }
 
         private static boolean isAdmin(Authentication auth) {
             return auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
@@ -417,8 +419,12 @@ public final class Controllers {
         @PostMapping @ResponseStatus(HttpStatus.CREATED) @PreAuthorize("hasAnyRole('ADMIN','MANAGER','PHARMACIST','CASHIER')")
         public Sale create(@Valid @RequestBody SaleRequest r, Authentication a) { return svc.create(r, a); }
         @GetMapping public List<Sale> recent(@RequestParam(defaultValue = "50") int limit,
-                                             @RequestParam(required = false) String mobileNo) {
-            return svc.recent(Math.min(limit, 200), mobileNo);
+                                             @RequestParam(required = false) String mobileNo,
+                                             @RequestParam(required = false) String from,
+                                             @RequestParam(required = false) String to) {
+            return svc.recent(Math.min(limit, 200), mobileNo,
+                    from == null || from.isBlank() ? null : java.time.LocalDate.parse(from),
+                    to == null || to.isBlank() ? null : java.time.LocalDate.parse(to));
         }
         @GetMapping("/drafts") @PreAuthorize("hasAnyRole('ADMIN','MANAGER','PHARMACIST','CASHIER')")
         public List<SaleDraftSummary> drafts(Authentication a) { return draftService.list(a.getName()); }
@@ -640,17 +646,32 @@ public final class Controllers {
         }
     }
 
+    @RestController @RequestMapping("/api/v1/supplier-dashboard") @RequiredArgsConstructor
+    public static class SupplierDashboardController {
+        private final com.pharmacy.service.SupplierDashboardService svc;
+        @GetMapping @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER','AUDITOR')")
+        public com.pharmacy.service.SupplierDashboardService.Response get(
+                @RequestParam(required = false) String from, @RequestParam(required = false) String to) {
+            return svc.summary(from == null || from.isBlank() ? null : java.time.LocalDate.parse(from),
+                    to == null || to.isBlank() ? null : java.time.LocalDate.parse(to));
+        }
+    }
+
     @RestController @RequestMapping("/api/v1/dashboard") @RequiredArgsConstructor
     public static class DashboardController {
         private final DashboardService svc;
-        @GetMapping public DashboardResponse get(Authentication auth) {
-            DashboardResponse summary = svc.summary();
+        @GetMapping public DashboardResponse get(Authentication auth,
+                                                 @RequestParam(required = false) String from,
+                                                 @RequestParam(required = false) String to) {
+            DashboardResponse summary = svc.summary(
+                    from == null || from.isBlank() ? null : java.time.LocalDate.parse(from),
+                    to == null || to.isBlank() ? null : java.time.LocalDate.parse(to));
             boolean canViewPurchases = auth.getAuthorities().stream().anyMatch(authority -> Set.of(
                     "ROLE_ADMIN", "ROLE_MANAGER", "ROLE_STOREKEEPER", "ROLE_AUDITOR")
                     .contains(authority.getAuthority()));
             if (canViewPurchases) return summary;
             return new DashboardResponse(summary.todaySales(), summary.todayBills(), summary.expiringSoon(),
-                    summary.expired(), summary.lowStock(), summary.salesTrend(), summary.paymentBreakdown(), null);
+                    summary.expired(), summary.lowStock(), summary.salesTrend(), summary.paymentBreakdown(), null, null, null, null, null, null);
         }
     }
 

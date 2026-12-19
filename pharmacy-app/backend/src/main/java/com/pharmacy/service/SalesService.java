@@ -355,8 +355,18 @@ public class SalesService {
     }
 
     public List<Sale> recent(int limit, String mobileNo) {
+        return recent(limit, mobileNo, null, null);
+    }
+
+    public List<Sale> recent(int limit, String mobileNo, LocalDate from, LocalDate to) {
         PharmacyProfileResponse profile = pharmacyProfile.get();
         var invoices = query(where("branchId").is(BranchContext.requireBranchId()));
+        if (from != null || to != null) {
+            var dateRange = where("invoiceDate");
+            if (from != null) dateRange = dateRange.gte(from.atStartOfDay());
+            if (to != null) dateRange = dateRange.lt(to.plusDays(1).atStartOfDay());
+            invoices.addCriteria(dateRange);
+        }
         if (mobileNo != null && !mobileNo.isBlank())
             invoices.addCriteria(where("customerPhone").regex(Pattern.compile(Pattern.quote(mobileNo.trim()))));
         return mongo.find(invoices.with(Sort.by(Sort.Direction.DESC, "invoiceDate")).limit(limit), Sale.class).stream()

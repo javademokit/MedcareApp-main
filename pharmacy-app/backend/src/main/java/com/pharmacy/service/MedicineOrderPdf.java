@@ -14,6 +14,7 @@ import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.font.PDType1Font;
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
+import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 
 /** Builds an A4 purchase-order PDF in the layout wholesalers expect: header, parties, item table, terms, signature. */
 final class MedicineOrderPdf {
@@ -128,6 +129,23 @@ final class MedicineOrderPdf {
 
     private void footer() throws IOException {
         text(REG, 8, W / 2 - 20, M - 14, "Page " + pageNo);
+        poweredBy();
+    }
+
+    /** "Powered by [Zavetra logo] Zavetra" centred at the foot of every page; skipped if the logo is missing. */
+    private void poweredBy() throws IOException {
+        byte[] logo;
+        try (var in = MedicineOrderPdf.class.getResourceAsStream("/branding/zavetra-logo.png")) {
+            if (in == null) return;
+            logo = in.readAllBytes();
+        }
+        PDImageXObject image = PDImageXObject.createFromByteArray(doc, logo, "zavetra-logo");
+        float h = 12, w = h * image.getWidth() / image.getHeight();
+        float labelW = REG.getStringWidth("Powered by") / 1000 * 8, nameW = BOLD.getStringWidth("Zavetra") / 1000 * 8;
+        float x = (W - (labelW + 4 + w + 4 + nameW)) / 2, base = 14;
+        text(REG, 8, x, base + 2, "Powered by");
+        cs.drawImage(image, x + labelW + 4, base, w, h);
+        text(BOLD, 8, x + labelW + 4 + w + 4, base + 2, "Zavetra");
     }
 
     private void line() throws IOException { cs.moveTo(M, y); cs.lineTo(W - M, y); cs.stroke(); }

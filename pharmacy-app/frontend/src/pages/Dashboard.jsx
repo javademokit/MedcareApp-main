@@ -20,7 +20,7 @@ function AdminStockRequestsPanel({
   return (
     <section className="panel admin-stock-requests">
       <div className="head">
-        <h2>Staff stock requests</h2>
+        <h2>Customer Medicines Request Order Status</h2>
         <div className="row">
           <span className="badge OPEN">{stockRequests.filter((item) => item.status === 'OPEN').length} awaiting order</span>
           <button className="btn ghost sm" disabled={refreshingRequests} onClick={onRefresh}>
@@ -28,7 +28,7 @@ function AdminStockRequestsPanel({
           </button>
         </div>
       </div>
-      <p className="import-help">For an ordered request, select Record stock to enter the supplier invoice, package quantity, and MRP. This creates the batch used for invoice generation; the request is marked received and the availability SMS is sent after stock is saved.</p>
+      <p className="import-help">It will display all the medicines that the admin has ordered based on customer requests.</p>
       {requestErr && <div className="alert err">{requestErr}</div>}
       {stockRequests.length ? (
         <div className="scroll">
@@ -76,7 +76,7 @@ function AdminStockRequestsPanel({
   );
 }
 
-function buildLiveModel({ summary, sales, purchasePage, batches, medicines, expiries }) {
+function buildLiveModel({ summary, sales, purchasePage, batches, medicines, expiries, rangeLabel }) {
   const salesTrend = summary.salesTrend || [];
   const lowStock = summary.lowStock || [];
   const purchaseTotals = summary.purchaseTotals;
@@ -113,7 +113,7 @@ function buildLiveModel({ summary, sales, purchasePage, batches, medicines, expi
   }));
   const recentTransactions = [...recentSales, ...recentPurchases]
     .sort((a, b) => b.sortDate - a.sortDate)
-    .slice(0, 5);
+    .slice(0, 20);
 
   const activeMedicineIds = new Set(medicines.filter((medicine) => medicine.active !== false).map((medicine) => medicine.id));
   const lowStockIds = new Set(lowStock.map((item) => item.medicineId));
@@ -140,17 +140,19 @@ function buildLiveModel({ summary, sales, purchasePage, batches, medicines, expi
     color: PAYMENT_COLORS[index % PAYMENT_COLORS.length],
   }));
   const paymentTotal = payments.reduce((total, item) => total + item.value, 0);
-  const purchaseMonth = Number(purchaseTotals?.month || 0);
-  const outstanding = Number(purchaseTotals?.outstanding || 0);
-  const overdueInvoices = Number(purchaseTotals?.overdueInvoices || 0);
+  const purchaseMonth = Number(summary.purchaseRangeTotal ?? purchaseTotals?.month ?? 0);
+  const purchaseCount = summary.purchaseRangeCount ?? purchasePage?.total ?? 0;
+  const hasProfit = summary.totalProfit !== undefined && summary.totalProfit !== null;
+  const totalProfit = Number(summary.totalProfit || 0);
+  const costOfGoods = Number(summary.costOfGoodsSold || 0);
 
   return {
     salesTotal,
     salesTrend,
-    salesSubtitle: `Last 7 days · ${billsTotal} completed bills`,
-    salesTotalLabel: 'Sales · last 7 days',
+    salesSubtitle: `${rangeLabel} · ${billsTotal} completed bills`,
+    salesTotalLabel: `Sales · ${rangeLabel}`,
     purchaseTotal: purchaseMonth,
-    outstanding,
+    totalProfit,
     totalCustomers: customers.size,
     lowStockCount,
     inventoryTotal: activeMedicineIds.size,
@@ -170,17 +172,16 @@ function buildLiveModel({ summary, sales, purchasePage, batches, medicines, expi
     paymentCenter: money(paymentTotal),
     paymentCenterCaption: 'sales',
     kpis: [
-      { label: 'Total Sales · 7 days', value: money(salesTotal), change: `${billsTotal} completed bills`, icon: '₹', tone: 'teal' },
-      { label: 'Purchases · this month', value: purchaseTotals ? money(purchaseMonth) : '—', change: `${purchasePage?.total || 0} purchase invoices`, icon: '↗', tone: 'green' },
-      { label: 'Supplier Outstanding', value: purchaseTotals ? money(outstanding) : '—', change: `${overdueInvoices} overdue invoices`, icon: '⌁', tone: 'purple' },
-      { label: 'Customers · recent bills', value: customers.size.toLocaleString('en-IN'), change: `Unique buyers in latest ${sales.length} bills`, icon: '♙', tone: 'orange' },
+      { label: `Total Sales · ${rangeLabel}`, value: money(salesTotal), change: `${billsTotal} completed bills`, icon: '₹', tone: 'teal' },
+      { label: `Purchases · ${rangeLabel}`, value: purchaseTotals ? money(purchaseMonth) : '—', change: `${purchaseCount} purchase invoices`, icon: '↗', tone: 'green' },
+      { label: `Total Profit · ${rangeLabel}`, value: hasProfit ? money(totalProfit) : '—', change: hasProfit ? `Sales ex-GST ${money(Number(summary.salesExGst || 0))} − cost ${money(costOfGoods)}` : 'Restart backend to calculate', icon: '₹', tone: 'purple' },
+      { label: `Customers · ${rangeLabel}`, value: customers.size.toLocaleString('en-IN'), change: `Unique buyers in ${sales.length} bills`, icon: '♙', tone: 'orange' },
       { label: 'Low Stock Items', value: lowStockCount.toLocaleString('en-IN'), change: 'Below reorder level', icon: '!', tone: 'red' },
     ],
     summary: [
-      { label: 'Sales · last 7 days', value: money(salesTotal), note: `${billsTotal} completed bills` },
-      { label: 'Purchases · this month', value: purchaseTotals ? money(purchaseMonth) : '—', note: `${purchasePage?.total || 0} invoices on current page` },
-      { label: 'Supplier outstanding', value: purchaseTotals ? money(outstanding) : '—', note: `${overdueInvoices} overdue invoices` },
-      { label: 'Net profit', value: '—', note: 'Not calculated from available cost data' },
+      { label: `Sales · ${rangeLabel}`, value: money(salesTotal), note: `${billsTotal} completed bills` },
+      { label: `Purchases · ${rangeLabel}`, value: purchaseTotals ? money(purchaseMonth) : '—', note: `${purchaseCount} purchase invoices` },
+      { label: 'Total profit', value: hasProfit ? money(totalProfit) : '—', note: 'Sales excluding GST minus cost price of medicines sold' },
       { label: 'Recent transactions', value: recentTransactions.length.toString(), note: 'Latest sales and purchase records' },
     ],
   };
@@ -198,6 +199,11 @@ export default function Dashboard() {
   const [purchasePage, setPurchasePage] = useState(null);
   const [batches, setBatches] = useState([]);
   const [medicines, setMedicines] = useState([]);
+  const [range, setRange] = useState(() => {
+    const to = localIsoDate(new Date());
+    const from = new Date(); from.setDate(from.getDate() - 6);
+    return { from: localIsoDate(from), to };
+  });
   const [dashboardError, setDashboardError] = useState('');
   const [dashboardRefreshing, setDashboardRefreshing] = useState(false);
   const [stockRequests, setStockRequests] = useState([]);
@@ -218,15 +224,15 @@ export default function Dashboard() {
   const loadDashboardData = useCallback(async () => {
     setDashboardRefreshing(true);
     const tasks = [
-      { key: 'summary', label: 'Dashboard summary', request: api.get('/dashboard') },
+      { key: 'summary', label: 'Dashboard summary', request: api.get('/dashboard', { params: { from: range.from, to: range.to } }) },
       { key: 'expiries', label: 'Expiry alerts', request: api.get('/inventory/expiring', { params: { days: 90 } }) },
       { key: 'batches', label: 'Inventory batches', request: api.get('/inventory/batches') },
       { key: 'medicines', label: 'Medicine catalogue', request: api.get('/medicines', { params: { limit: 500 } }) },
-      { key: 'sales', label: 'Recent sales', request: api.get('/sales', { params: { limit: 50 } }) },
-      { key: 'sms', label: 'SMS count', request: api.get('/dashboard/sms', { params: { days: 7 } }) },
+      { key: 'sales', label: 'Recent sales', request: api.get('/sales', { params: { limit: 200, from: range.from, to: range.to } }) },
+      { key: 'sms', label: 'SMS count', request: api.get('/dashboard/sms', { params: { days: Math.min(366, Math.max(1, Math.round((Date.now() - new Date(`${range.from}T00:00:00`).getTime()) / 86400000) + 1)) } }) },
     ];
     if (canViewPurchases) {
-      tasks.push({ key: 'purchases', label: 'Recent purchases', request: api.get('/purchases', { params: { page: 0, pageSize: 10 } }) });
+      tasks.push({ key: 'purchases', label: 'Recent purchases', request: api.get('/purchases', { params: { page: 0, pageSize: 20, from: range.from, to: range.to } }) });
     }
 
     const results = await Promise.allSettled(tasks.map((task) => task.request));
@@ -246,7 +252,7 @@ export default function Dashboard() {
     setPurchasePage(values.purchases || null);
     setDashboardError(errors.join(' · '));
     setDashboardRefreshing(false);
-  }, [canViewPurchases]);
+  }, [canViewPurchases, range.from, range.to]);
 
   useEffect(() => {
     loadDashboardData();
@@ -281,7 +287,34 @@ export default function Dashboard() {
   if (!summary) return <div className="empty">{dashboardError || 'Loading dashboard...'}</div>;
 
   const purchaseRecords = purchasePage?.purchases || [];
-  const model = buildLiveModel({ summary, sales, purchasePage, batches, medicines, expiries });
+  const rangeLabel = range.from === range.to ? date(range.from) : `${date(range.from)} – ${date(range.to)}`;
+  const model = buildLiveModel({ summary, sales, purchasePage, batches, medicines, expiries, rangeLabel });
+  const today = localIsoDate(new Date());
+  const daysAgo = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return localIsoDate(d); };
+  const earliest = daysAgo(14); // dates before this are greyed out and cannot be picked
+  const presets = [
+    ['Today', today, today], ['Last 7 days', daysAgo(6), today],
+    ['Last 15 days', daysAgo(14), today],
+  ];
+  const clampDate = (value) => (value < earliest ? earliest : value > today ? today : value);
+  const pickFrom = (raw) => { if (!raw) return; const value = clampDate(raw); setRange((r) => ({ from: value, to: value > r.to ? value : r.to })); };
+  const pickTo = (raw) => { if (!raw) return; const value = clampDate(raw); setRange((r) => ({ from: value < r.from ? value : r.from, to: value })); };
+  const rangeBar = (
+    <div className="dash-range" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, margin: '0 0 14px' }}>
+      <strong style={{ fontSize: 14 }}>Date range</strong>
+      <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>From
+        <input type="date" value={range.from} min={earliest} max={today} onChange={(e) => pickFrom(e.target.value)} />
+      </label>
+      <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>To
+        <input type="date" value={range.to} min={earliest} max={today} onChange={(e) => pickTo(e.target.value)} />
+      </label>
+      {presets.map(([label, from, to]) => (
+        <button key={label} type="button" className="btn ghost sm"
+          style={range.from === from && range.to === to ? { fontWeight: 700 } : undefined}
+          onClick={() => setRange({ from, to })}>{label}</button>
+      ))}
+    </div>
+  );
   const stockRequestsPanel = isAdmin && (
     <AdminStockRequestsPanel
       stockRequests={stockRequests}
@@ -296,6 +329,7 @@ export default function Dashboard() {
 
   return (
     <>
+      {rangeBar}
       <DashboardOverview
         model={model}
         onRefresh={loadDashboardData}

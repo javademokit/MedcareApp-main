@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api, { errMsg } from '../api';
 import { Field } from '../components/ui';
+import Avatar, { imageToAvatarDataUrl } from '../components/Avatar';
 
-const blank = { username: '', fullName: '', password: '', confirmPassword: '', role: 'PHARMACIST', pharmacistRegNo: '', branchId: '' };
+const blank = { username: '', fullName: '', password: '', confirmPassword: '', role: 'PHARMACIST', pharmacistRegNo: '', branchId: '', profilePhoto: '' };
 
 export default function CreateUser({ embedded = false, onCreated }) {
   const navigate = useNavigate();
@@ -29,6 +30,20 @@ export default function CreateUser({ embedded = false, onCreated }) {
       .catch((e) => setError(errMsg(e)))
       .finally(() => setLoadingBranches(false));
   }, []);
+
+  const choosePhoto = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    try {
+      setError('');
+      setForm((current) => ({ ...current, profilePhoto: '' }));
+      const dataUrl = await imageToAvatarDataUrl(file);
+      setForm((current) => ({ ...current, profilePhoto: dataUrl }));
+    } catch (x) {
+      setError(x.message);
+    }
+  };
 
   const createUser = async (e) => {
     e.preventDefault();
@@ -84,6 +99,16 @@ export default function CreateUser({ embedded = false, onCreated }) {
         {error && <div className="alert err">{error}</div>}
         {success && <div className="alert ok" role="status">{success}</div>}
         <form className="form" onSubmit={createUser}>
+          <Field label="Profile picture (optional)">
+            <div className="row" style={{ alignItems: 'center', gap: 12 }}>
+              <Avatar src={form.profilePhoto} name={form.fullName} size={56} />
+              <input type="file" accept="image/png,image/jpeg,image/webp" onChange={choosePhoto} />
+              {form.profilePhoto && (
+                <button type="button" className="btn ghost sm" onClick={() => setForm({ ...form, profilePhoto: '' })}>Remove</button>
+              )}
+            </div>
+            <small>If you skip this, a default avatar is used.</small>
+          </Field>
           <Field label="Full name">
             <input required maxLength="120" value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} />
           </Field>
