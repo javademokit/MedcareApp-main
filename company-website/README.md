@@ -1,4 +1,4 @@
-# Medcare Company Website
+# Zavetra Tech & AI Company Website
 
 A standalone, responsive, single-page company and sales-enablement website built with plain HTML, CSS, and JavaScript. It has no package install or runtime dependencies.
 
@@ -27,13 +27,13 @@ At the top of the inline script in `index.html`, the supplied sales contact deta
 
 ```js
 const SITE_CONFIG = Object.freeze({
-  salesEmail: "medoraaicrm@gmail.com",
+  salesEmail: "zavetratech@gmail.com",
   liveDemoVideoUrl: "",
   salesTeamName: "Shyam Yadav",
   phoneDisplay: "+918095042235",
   phoneNumber: "+918095042235",
   whatsappNumber: "918095042235",
-  officeAddress: "SBR Kreethi, 404, Whitefield, Bangalore"
+  officeAddress: "SBR Keerthi, Old Madras Road, Bengaluru"
 });
 ```
 

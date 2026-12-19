@@ -1,0 +1,15 @@
+server:
+  port: 8081
+  # Login is not built yet, so only this computer can reach the API.
+  address: 127.0.0.1
+spring:
+  application:
+    name: zavetra-school-ai
+  data:
+    mongodb:
+      uri: mongodb://localhost:27017/zavetra_school
+app:
+  ai:
+    # Optional. Leave empty to use built-in templates. Set OPENAI_API_KEY in your environment to use OpenAI.
+    openai-key: ${OPENAI_API_KEY:}
+    model: gpt-4o-mini

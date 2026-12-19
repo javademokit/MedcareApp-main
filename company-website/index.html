@@ -4,8 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#102a2a">
-  <meta name="description" content="Discover Medcare's connected healthcare operations suite: hospital CRM, Payroll Desk, Pharmacy Desk, and Medora AI.">
-  <title>Medcare | Connected healthcare operations</title>
+  <meta name="description" content="Zavetra Tech &amp; AI builds software for healthcare and business teams: Zavetra Pharma, hospital CRM, Payroll Desk, and Medora AI.">
+  <link rel="icon" type="image/png" href="assets/zavetra-mark.png">
+  <title>Zavetra Tech &amp; AI | Software for pharmacies and healthcare teams</title>
   <style>
     :root {
       color-scheme: light;
@@ -47,6 +48,7 @@
     .site-header { position: sticky; top: 0; z-index: 10; background: rgba(247, 248, 243, .94); backdrop-filter: blur(16px); border-bottom: 1px solid rgba(226, 232, 223, .85); }
     .nav { min-height: 76px; display: flex; align-items: center; justify-content: space-between; gap: 24px; }
     .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; font-size: 1.03rem; font-weight: 850; letter-spacing: -.055em; }
+    .brand-logo { width: 40px; height: 40px; object-fit: contain; border-radius: 10px; display: block; }
     .brand-mark { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 11px; background: var(--green); color: var(--ink); }
     .brand-mark svg { width: 21px; height: 21px; }
     .brand small { display: block; margin-top: -3px; color: var(--muted); font-size: .62rem; font-weight: 700; letter-spacing: .13em; }
@@ -114,7 +116,7 @@
     .section-dark .section-heading p { color: #bdcbc4; }
     .section-dark .eyebrow { color: var(--green); }
 
-    .platform-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+    .platform-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(205px, 1fr)); gap: 14px; }
     .platform-card { position: relative; min-height: 250px; display: flex; flex-direction: column; padding: 23px; overflow: hidden; border: 1px solid var(--line); border-radius: 19px; background: #fff; transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease; }
     .platform-card:hover, .platform-card:focus-within { transform: translateY(-4px); border-color: #c9d8ca; box-shadow: 0 14px 32px rgba(16,42,42,.08); }
     .platform-card::after { content: ""; position: absolute; right: -25px; bottom: -47px; width: 120px; height: 120px; border-radius: 50%; background: var(--card-tint); opacity: .75; }
@@ -234,6 +236,12 @@
     .screen-data-note { margin: 14px 0 0; color: var(--muted); text-align: center; font-size: .68rem; }
     .pharmacy-screens .product-screen-image { aspect-ratio: 1.9 / 1; background: #f0f4f2; }
     .pharmacy-screens .product-screen-image img { object-fit: contain; }
+    .wf-steps { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin: 0 0 28px; padding: 0; counter-reset: wf; }
+    .wf-steps li { display: flex; gap: 12px; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; }
+    .wf-num { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; background: var(--green); color: var(--ink); font-weight: 700; }
+    .wf-steps small { display: block; color: var(--muted); }
+    .wf-steps strong { display: block; margin: 2px 0 4px; }
+    .wf-steps p { margin: 0; color: var(--ink-soft); font-size: .92rem; }
     .pharmacy-cta { display: flex; justify-content: center; margin-top: 24px; }
 
     .feature-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
@@ -477,14 +485,12 @@
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
-  <div class="announcement"><strong>Medcare healthcare suite</strong><span> &nbsp; Four connected products. One clearer view of care operations.</span></div>
+  <div class="announcement"><strong>Zavetra Tech &amp; AI</strong><span> &nbsp; Zavetra Pharma is live at Sri SAI Pharmacy. Built in Bengaluru.</span></div>
   <header class="site-header">
     <nav class="nav wrap" aria-label="Main navigation">
-      <a class="brand" href="#top" aria-label="Medcare home">
-        <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none"><path d="M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7V3Z" fill="currentColor"/></svg>
-        </span>
-        <span>medcare<small>HEALTHCARE OPERATIONS</small></span>
+      <a class="brand" href="#top" aria-label="Zavetra Tech &amp; AI home">
+        <img class="brand-logo" src="assets/zavetra-mark.png" alt="" width="40" height="40">
+        <span>zavetra<small>TECH &amp; AI</small></span>
       </a>
       <button class="menu-toggle" id="menuToggle" type="button" aria-expanded="false" aria-controls="navLinks" aria-label="Open menu">
         <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
@@ -494,6 +500,7 @@
         <a href="#products">Products</a>
         <a href="#project-dashboards">Dashboards</a>
         <a href="#pharmacy">Pharmacy</a>
+        <a href="#school">School AI</a>
         <a href="#demo">Product tour</a>
         <a href="#sales">For sales teams</a>
         <a class="button button-dark button-small nav-cta" href="#sales">Book a live demo <span aria-hidden="true">↗</span></a>
@@ -505,16 +512,16 @@
     <section class="hero" id="top">
       <div class="wrap hero-grid">
         <div>
-          <span class="eyebrow"><span class="eyebrow-dot"></span> Healthcare teams, working in sync</span>
+          <span class="eyebrow"><span class="eyebrow-dot"></span> Zavetra Tech &amp; AI · Bengaluru</span>
           <h1>Better care starts with <em>clearer operations.</em></h1>
-          <p class="hero-copy">Medcare brings hospital workflows, payroll, pharmacy operations, and practical AI into one connected story—so teams can spend less time switching tools and more time moving care forward.</p>
+          <p class="hero-copy">Zavetra Tech &amp; AI builds pharmacy, hospital, payroll, and practical AI software as one connected story—so teams can spend less time switching tools and more time moving care forward.</p>
           <div class="hero-actions">
             <a class="button" href="#sales">Plan a live walkthrough <span aria-hidden="true">↗</span></a>
             <a class="button button-quiet" href="#products">Explore the products <span aria-hidden="true">↓</span></a>
           </div>
           <p class="hero-note">
             <svg viewBox="0 0 20 20" width="18" height="18" fill="none" aria-hidden="true"><path d="m4 10 4 4 8-8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            A product overview built from the Medcare project suite—not a live patient system.
+            A product overview from Zavetra Tech &amp; AI—not a live patient system.
           </p>
         </div>
         <div class="hero-visual" aria-label="Illustrative healthcare operations dashboard">
@@ -565,7 +572,7 @@
         <div class="section-heading reveal">
           <span class="eyebrow"><span class="eyebrow-dot"></span> Built around your team's work</span>
           <h2>Start with the workflow you want to improve.</h2>
-          <p>Choose the team or challenge that matters most. Explore a focused product first, then see where the wider Medcare suite can connect.</p>
+          <p>Choose the team or challenge that matters most. Explore a focused product first, then see where the wider Zavetra suite can connect.</p>
         </div>
         <div class="platform-strip">
           <article class="platform-card reveal" style="--card-tint: var(--mint)">
@@ -588,6 +595,13 @@
             <h3>Pharmacy Desk</h3>
             <p>Connect supplier receiving, batch-aware stock, counter sales, and purchase reporting.</p>
             <a class="platform-card-action" href="#pharmacy">View Pharmacy screens <span aria-hidden="true">↗</span></a>
+          </article>
+          <article class="platform-card reveal" style="--card-tint: var(--blue)">
+            <span class="platform-step">SCHOOLS</span>
+            <span class="platform-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 9l9-5 9 5-9 5-9-5Z"/><path d="M7 11.5V16c0 1.4 2.2 3 5 3s5-1.6 5-3v-4.5"/></svg></span>
+            <h3>Zavetra School AI</h3>
+            <p>Run admissions, attendance, exams, fees and parent updates with AI-generated workflows and insights.</p>
+            <a class="platform-card-action" href="#school">View School AI <span aria-hidden="true">↗</span></a>
           </article>
           <article class="platform-card reveal" style="--card-tint: var(--purple)">
             <span class="platform-step">DIGITAL ASSISTANCE</span>
@@ -614,7 +628,7 @@
           <span class="eyebrow"><span class="eyebrow-dot"></span> Project-wise details</span>
           <h2>Explore the work behind the suite.</h2>
           <p>Choose a project to see its audience, core workflows, and a concise talk track for your next conversation.</p>
-          <div class="product-tabs" role="tablist" aria-label="Medcare products">
+          <div class="product-tabs" role="tablist" aria-label="Zavetra products">
             <button class="product-tab" type="button" id="tab-crm" role="tab" aria-selected="true" aria-controls="productPanel" data-product="crm">
               <span class="tab-icon" style="--tab-color: var(--mint)" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h16v14H4zM8 3v4m8-4v4M7 11h4m2 0h4m-10 4h4"/></svg></span>
               <span class="tab-label"><strong>Medcare CRM</strong><small>Hospital operations</small></span>
@@ -627,6 +641,10 @@
               <span class="tab-icon" style="--tab-color: var(--peach)" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z"/><path d="m4.5 7.8 7.5 4.3 7.5-4.3M12 12v8.5"/></svg></span>
               <span class="tab-label"><strong>Pharmacy Desk</strong><small>Inventory & dispensing</small></span>
             </button>
+            <button class="product-tab" type="button" id="tab-school" role="tab" aria-selected="false" aria-controls="productPanel" data-product="school" tabindex="-1">
+              <span class="tab-icon" style="--tab-color: var(--blue)" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 9l9-5 9 5-9 5-9-5Z"/><path d="M7 11.5V16c0 1.4 2.2 3 5 3s5-1.6 5-3v-4.5"/></svg></span>
+              <span class="tab-label"><strong>Zavetra School AI</strong><small>School management</small></span>
+            </button>
             <button class="product-tab" type="button" id="tab-medora" role="tab" aria-selected="false" aria-controls="productPanel" data-product="medora" tabindex="-1">
               <span class="tab-icon" style="--tab-color: var(--purple)" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v3m0 12v3M4.6 4.6l2.1 2.1m10.6 10.6 2.1 2.1M3 12h3m12 0h3"/><circle cx="12" cy="12" r="4"/></svg></span>
               <span class="tab-label"><strong>Medora AI</strong><small>AI-enabled workflows</small></span>
@@ -636,7 +654,7 @@
         <article class="product-panel reveal" id="productPanel" role="tabpanel" aria-labelledby="tab-crm" tabindex="0">
           <div class="product-panel-top">
             <div>
-              <span class="product-kicker" id="productKicker">Hospital CRM · MedcareApp-main</span>
+              <span class="product-kicker" id="productKicker">Hospital CRM · Zavetra Tech &amp; AI</span>
               <h3 id="productTitle">A calmer command centre for care.</h3>
               <p class="product-lede" id="productLede">Bring patient journeys and hospital operations into a clearer workflow—from registration and appointments to clinical follow-up, billing, nursing, and discharge.</p>
             </div>
@@ -663,7 +681,7 @@
             </div>
           </div>
           <div class="product-foot">
-            <p id="productPitch">Talk track: “Medcare connects patient-facing workflows with the operational teams supporting every visit.”</p>
+            <p id="productPitch">Talk track: “Zavetra connects patient-facing workflows with the operational teams supporting every visit.”</p>
             <a class="button button-dark button-small" href="#sales" id="productCta">Discuss this product <span aria-hidden="true">↗</span></a>
           </div>
         </article>
@@ -681,6 +699,7 @@
           <button class="dashboard-tab" id="dashboard-tab-pharmacy" type="button" role="tab" aria-selected="true" aria-controls="projectDashboardPanel" data-dashboard="pharmacy">Pharmacy Desk</button>
           <button class="dashboard-tab" id="dashboard-tab-crm" type="button" role="tab" aria-selected="false" aria-controls="projectDashboardPanel" data-dashboard="crm" tabindex="-1">Medcare CRM</button>
           <button class="dashboard-tab" id="dashboard-tab-payroll" type="button" role="tab" aria-selected="false" aria-controls="projectDashboardPanel" data-dashboard="payroll" tabindex="-1">Payroll Desk</button>
+          <button class="dashboard-tab" id="dashboard-tab-school" type="button" role="tab" aria-selected="false" aria-controls="projectDashboardPanel" data-dashboard="school" tabindex="-1">School AI</button>
           <button class="dashboard-tab" id="dashboard-tab-medora" type="button" role="tab" aria-selected="false" aria-controls="projectDashboardPanel" data-dashboard="medora" tabindex="-1">Medora AI</button>
         </div>
         <div class="dashboard-panel" id="projectDashboardPanel" role="tabpanel" aria-labelledby="dashboard-tab-pharmacy" tabindex="0">
@@ -710,41 +729,110 @@
     <section class="section section-soft" id="pharmacy">
       <div class="wrap">
         <div class="section-heading reveal">
-          <span class="eyebrow"><span class="eyebrow-dot"></span> Pharmacy Desk</span>
-          <h2>From supplier purchase to safe dispensing.</h2>
-          <p>Explore the pharmacy workflow across purchasing, batch and expiry tracking, point-of-sale billing, and daily operations reporting.</p>
+          <span class="eyebrow"><span class="eyebrow-dot"></span> Zavetra Pharma</span>
+          <h2>From supplier order to GST return, in one workflow.</h2>
+          <p>Zavetra Pharma is built by Zavetra Tech &amp; AI and is live at Sri SAI Pharmacy. It is made for retail pharmacies in India: purchasing, batch and expiry stock, GST billing, customer SMS and loyalty, and compliance files.</p>
         </div>
-        <div class="product-screens pharmacy-screens" aria-label="Pharmacy Desk product screenshots">
+        <ol class="wf-steps" aria-label="Pharmacy workflow"><li><span class="wf-num">1</span><div><small>Order</small><strong>Purchase orders</strong><p>Raise a supplier order and send it as PDF or Excel by email.</p></div></li><li><span class="wf-num">2</span><div><small>Receive</small><strong>Purchase invoices and scan</strong><p>Enter a supplier bill by hand or read it from a photo, then receive stock with batch, expiry and MRP.</p></div></li><li><span class="wf-num">3</span><div><small>Store</small><strong>Stock and expiry</strong><p>Batch-wise stock, FEFO selling and a top-bar bell for expired and near-expiry medicines.</p></div></li><li><span class="wf-num">4</span><div><small>Bill</small><strong>New sale bill</strong><p>Search medicines, add patient, doctor and customer GSTIN, apply limited discounts, and keep the bill if staff switch windows.</p></div></li><li><span class="wf-num">5</span><div><small>Share</small><strong>Invoice, SMS and loyalty</strong><p>Print a GST tax invoice, text the bill to the customer, and give reward points.</p></div></li><li><span class="wf-num">6</span><div><small>Comply</small><strong>GST and drug registers</strong><p>GSTR-1 and GSTR-3B exports, Schedule H and H1 registers, sales and purchase audits.</p></div></li></ol>
+        <div class="product-screens pharmacy-screens" aria-label="Zavetra Zavetra Pharma screenshots">
           <figure class="product-screen">
-            <div class="product-screen-image"><img src="assets/pharmacy/dashboard.png" alt="PharmaOne 360 dashboard showing sample sales, purchases, supplier outstanding, and stock alerts" loading="lazy" decoding="async"></div>
-            <figcaption class="product-screen-caption"><small>Daily overview</small><h3>Sales, purchases & supplier totals</h3><p>Review operational summaries and stock alerts together.</p></figcaption>
+            <div class="product-screen-image"><img src="assets/pharmacy/z-dashboard.png" alt="Zavetra Pharma Sales, purchases and stock alerts screen" loading="lazy" decoding="async"></div>
+            <figcaption class="product-screen-caption"><small>Daily overview</small><h3>Sales, purchases and stock alerts</h3><p>Dashboard for the day: sales, bills, supplier dues and stock to review.</p></figcaption>
           </figure>
           <figure class="product-screen">
-            <div class="product-screen-image"><img src="assets/pharmacy/purchases.png" alt="Pharmacy purchases screen with supplier invoices, payment status, and stock import actions" loading="lazy" decoding="async"></div>
-            <figcaption class="product-screen-caption"><small>Purchasing</small><h3>Supplier invoices & receiving</h3><p>Track invoice balances and receive stock through imports or manual entry.</p></figcaption>
+            <div class="product-screen-image"><img src="assets/pharmacy/z-new-bill.png" alt="Zavetra Pharma New sale bill screen" loading="lazy" decoding="async"></div>
+            <figcaption class="product-screen-caption"><small>Counter billing</small><h3>New sale bill</h3><p>Medicine search, patient and doctor details, GSTIN and payment in one screen.</p></figcaption>
           </figure>
           <figure class="product-screen">
-            <div class="product-screen-image"><img src="assets/pharmacy/inventory.png" alt="Pharmacy stock and expiry screen with batch expiry dates and stock actions" loading="lazy" decoding="async"></div>
-            <figcaption class="product-screen-caption"><small>Inventory</small><h3>Batch stock & expiry watch</h3><p>Review batches, low stock, and upcoming expiries.</p></figcaption>
+            <div class="product-screen-image"><img src="assets/pharmacy/z-purchase-orders.png" alt="Zavetra Pharma Purchase orders screen" loading="lazy" decoding="async"></div>
+            <figcaption class="product-screen-caption"><small>Purchase</small><h3>Purchase orders</h3><p>Order medicines from each supplier and send the order as PDF or Excel.</p></figcaption>
           </figure>
           <figure class="product-screen">
-            <div class="product-screen-image"><img src="assets/pharmacy/pos.png" alt="Pharmacy new bill screen with medicine search, patient details, and prescription fields" loading="lazy" decoding="async"></div>
-            <figcaption class="product-screen-caption"><small>Point of sale</small><h3>Counter billing</h3><p>Search medicines and capture patient and prescription details during checkout.</p></figcaption>
+            <div class="product-screen-image"><img src="assets/pharmacy/z-scan.png" alt="Zavetra Pharma Scan purchase bill screen" loading="lazy" decoding="async"></div>
+            <figcaption class="product-screen-caption"><small>Purchase</small><h3>Scan purchase bill</h3><p>Read a supplier invoice from photos into editable boxes before anything is saved.</p></figcaption>
           </figure>
           <figure class="product-screen">
-            <div class="product-screen-image"><img src="assets/pharmacy/login.png" alt="PharmaOne 360 staff sign-in screen with empty username and password fields" loading="lazy" decoding="async"></div>
-            <figcaption class="product-screen-caption"><small>Staff access</small><h3>Pharmacy sign-in</h3><p>A dedicated entry point for authorized pharmacy team members.</p></figcaption>
+            <div class="product-screen-image"><img src="assets/pharmacy/z-stock.png" alt="Zavetra Pharma Stock and expiry screen" loading="lazy" decoding="async"></div>
+            <figcaption class="product-screen-caption"><small>Inventory</small><h3>Stock and expiry</h3><p>Batches, low stock and upcoming expiries.</p></figcaption>
+          </figure>
+          <figure class="product-screen">
+            <div class="product-screen-image"><img src="assets/pharmacy/z-gst.png" alt="Zavetra Pharma GST and tax screen" loading="lazy" decoding="async"></div>
+            <figcaption class="product-screen-caption"><small>GST and compliance</small><h3>GST and tax</h3><p>Fix-it checklist, GSTR-1 and GSTR-3B files, and income-tax pack.</p></figcaption>
+          </figure>
+          <figure class="product-screen">
+            <div class="product-screen-image"><img src="assets/pharmacy/z-loyalty.png" alt="Zavetra Pharma Loyalty points screen" loading="lazy" decoding="async"></div>
+            <figcaption class="product-screen-caption"><small>Customers</small><h3>Loyalty points</h3><p>Diamond, Gold and Silver levels with points earned and used.</p></figcaption>
+          </figure>
+          <figure class="product-screen">
+            <div class="product-screen-image"><img src="assets/pharmacy/z-settings.png" alt="Zavetra Pharma Discounts, SMS, email and AI screen" loading="lazy" decoding="async"></div>
+            <figcaption class="product-screen-caption"><small>Settings</small><h3>Discounts, SMS, email and AI</h3><p>Staff discount limit, bill SMS, Gmail sending and AI invoice reading.</p></figcaption>
           </figure>
         </div>
-        <p class="screen-data-note">Screens are from a local build and do not connect to a live pharmacy system. Review visible account labels, supplier and invoice details, dates, and sample totals before public deployment.</p>
-        <div class="pharmacy-cta"><a class="button button-dark" href="#sales">Discuss Pharmacy Desk <span aria-hidden="true">↗</span></a></div>
+        <p class="screen-data-note">Screens are from a test build with sample data. They do not connect to a live pharmacy system.</p>
+        <div class="pharmacy-cta"><a class="button button-dark" href="#sales">Book a Zavetra Pharma demo <span aria-hidden="true">↗</span></a></div>
       </div>
     </section>
 
+    <section class="section" id="school">
+      <div class="wrap">
+        <div class="section-heading reveal">
+          <span class="eyebrow"><span class="eyebrow-dot"></span> New · Zavetra School AI</span>
+          <h2>A school management system with AI built in.</h2>
+          <p>Zavetra School AI connects the school office, teachers and parents. AI writes the first draft of workflows, timetables and remarks. Staff always review before anything goes out.</p>
+        </div>
+        <ol class="wf-steps" aria-label="School workflow"><li><span class="wf-num">1</span><div><small>Admit</small><strong>Admissions</strong><p>Online enquiry and application, document checks, class allotment.</p></div></li><li><span class="wf-num">2</span><div><small>Mark</small><strong>Attendance</strong><p>Daily roll call by class, with automatic absence messages to parents.</p></div></li><li><span class="wf-num">3</span><div><small>Plan</small><strong>AI timetable</strong><p>AI drafts the timetable and substitute plan around teacher and room limits.</p></div></li><li><span class="wf-num">4</span><div><small>Assess</small><strong>Exams and report cards</strong><p>Marks entry, grades, and AI-drafted teacher remarks for review.</p></div></li><li><span class="wf-num">5</span><div><small>Collect</small><strong>Fees</strong><p>Fee plans, receipts, dues and reminders.</p></div></li><li><span class="wf-num">6</span><div><small>Inform</small><strong>Parent updates</strong><p>Notices, results and an AI assistant for parent questions.</p></div></li></ol>
+        <ol class="wf-steps" aria-label="AI features"><li><span class="wf-num">AI</span><div><strong>Workflow generator</strong><p>Describe a school process in plain words and AI drafts the steps, owners and reminders.</p></div></li><li><span class="wf-num">AI</span><div><strong>Early-alert insights</strong><p>Flags students with falling attendance or marks so teachers can act early.</p></div></li><li><span class="wf-num">AI</span><div><strong>Report-card remarks</strong><p>Drafts personal remarks from marks and attendance. Teachers edit before publishing.</p></div></li><li><span class="wf-num">AI</span><div><strong>Parent assistant</strong><p>Answers fee, timetable and holiday questions from school-approved information.</p></div></li></ol>
+        <div class="app-preview-note"><p class="screen-data-note">The School AI dashboard is an illustrative sample. Open the School AI tab under Dashboards to explore it. It does not show real student data.</p></div>
+        <div class="pharmacy-cta"><a class="button button-dark" href="#sales">Book a School AI demo <span aria-hidden="true">↗</span></a></div>
+      </div>
+    </section>
+
+    <template id="dashboard-school">
+      <div class="app-shell">
+        <aside class="app-sidebar" aria-label="School AI sample navigation">
+          <div class="app-brand"><span class="app-brand-mark">Z</span> Zavetra</div>
+          <div class="app-product-name"><strong>School AI</strong><small>School management</small></div>
+          <div class="app-nav-label">Workspace</div>
+          <nav class="app-nav" aria-label="School AI sections">
+            <span class="is-active">Dashboard</span><span>Admissions</span><span>Students</span><span>Attendance</span><span>Timetable</span><span>Exams</span><span>Fees</span><span>Parents</span>
+          </nav>
+          <div class="app-role">Sample workspace<br>Principal</div>
+        </aside>
+        <div class="app-main">
+          <div class="app-topbar"><div class="app-topbar-title"><span></span> School overview</div><span class="sample-label">ILLUSTRATIVE DATA</span></div>
+          <div class="app-heading"><div><h3>Today at school</h3><p>Attendance, fees, results and AI insights</p></div></div>
+          <div class="app-metrics">
+            <article class="app-metric"><small>Students</small><strong>1,248</strong><span class="metric-note">Sample count</span></article>
+            <article class="app-metric"><small>Present today</small><strong>94%</strong><span class="metric-note">Sample rate</span></article>
+            <article class="app-metric"><small>Fees collected this month</small><strong>₹18.4L</strong><span class="metric-note">Sample amount</span></article>
+            <article class="app-metric"><small>AI alerts</small><strong>7</strong><span class="metric-note">To review</span></article>
+          </div>
+          <div class="app-content-grid">
+            <section class="app-panel" aria-label="Illustrative attendance trend">
+              <div class="app-panel-heading"><div><h4>Attendance trend</h4><small>Sample rate · last 7 days</small></div><strong>94%</strong></div>
+              <div class="chart-bars" role="img" aria-label="Illustrative weekly attendance bars"><div class="chart-day"><span class="chart-bar" style="--bar-height:88%"></span><small>M</small></div><div class="chart-day"><span class="chart-bar" style="--bar-height:91%"></span><small>T</small></div><div class="chart-day"><span class="chart-bar" style="--bar-height:86%"></span><small>W</small></div><div class="chart-day"><span class="chart-bar" style="--bar-height:93%"></span><small>T</small></div><div class="chart-day"><span class="chart-bar" style="--bar-height:84%"></span><small>F</small></div><div class="chart-day"><span class="chart-bar" style="--bar-height:72%"></span><small>S</small></div><div class="chart-day"><span class="chart-bar is-current" style="--bar-height:94%"></span><small>Today</small></div></div>
+            </section>
+            <section class="app-panel">
+              <div class="app-panel-heading"><div><h4>AI insights</h4><small>Drafted for staff review</small></div><strong>3 new</strong></div>
+              <div class="app-payments">
+                <div class="payment-row"><div class="payment-label"><span>Class 8B attendance falling</span><strong>3 weeks</strong></div><div class="payment-track"><span style="--payment-width:72%"></span></div></div>
+                <div class="payment-row"><div class="payment-label"><span>Maths marks below average</span><strong>Class 9</strong></div><div class="payment-track"><span style="--payment-width:54%"></span></div></div>
+                <div class="payment-row"><div class="payment-label"><span>Fee dues over 30 days</span><strong>21 families</strong></div><div class="payment-track"><span style="--payment-width:38%"></span></div></div>
+              </div>
+            </section>
+          </div>
+          <section class="app-panel app-bottom-panel">
+            <div class="app-panel-heading"><div><h4>Classes to review</h4><small>Example classes</small></div><strong>2 classes</strong></div>
+            <table class="app-table"><thead><tr><th>Class</th><th>Attendance</th><th>Average marks</th><th>Status</th></tr></thead><tbody><tr><td>Class 8B</td><td>86%</td><td>61%</td><td><span class="table-status is-warning">Needs attention</span></td></tr><tr><td>Class 10A</td><td>96%</td><td>78%</td><td><span class="table-status">On track</span></td></tr></tbody></table>
+          </section>
+        </div>
+      </div>
+    </template>
+
     <template id="dashboard-pharmacy">
       <div class="app-shell">
-        <aside class="app-sidebar" aria-label="Pharmacy Desk sample navigation">
-          <div class="app-brand"><span class="app-brand-mark">M</span> Medora</div>
+        <aside class="app-sidebar" aria-label="Zavetra Pharma sample navigation">
+          <div class="app-brand"><span class="app-brand-mark">Z</span> Zavetra</div>
           <div class="app-product-name"><strong>Pharmacy Desk</strong><small>Dispensing and stock</small></div>
           <div class="app-nav-label">Workspace</div>
           <nav class="app-nav" aria-label="Pharmacy Desk sections">
@@ -1029,7 +1117,7 @@
             </a>
             <div class="sales-contact-item">
               <span class="sales-contact-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg></span>
-              <span class="sales-contact-copy"><small>Office</small><address id="salesAddress">SBR Kreethi, 404, Whitefield, Bangalore</address></span>
+              <span class="sales-contact-copy"><small>Office</small><address id="salesAddress">SBR Keerthi, Old Madras Road, Bengaluru</address></span>
             </div>
           </div>
           <div class="sales-contact"><strong>Recorded demo:</strong> no video URL was supplied yet. Add an approved link to <code>SITE_CONFIG.liveDemoVideoUrl</code>; visitors can call or WhatsApp the sales team for a live walkthrough.</div>
@@ -1038,7 +1126,7 @@
           <h3>Plan a tailored demo</h3>
           <p>Leave your email address so sales can follow up. The form asks for no other personal details.</p>
           <form id="leadForm" method="POST">
-            <input type="hidden" name="_subject" value="Medcare demo request">
+            <input type="hidden" name="_subject" value="Zavetra Tech &amp; AI demo request">
             <input type="hidden" name="_next" value="https://javademokit.github.io/MedcareApp-main/?contact=sent#sales">
             <input type="hidden" name="_template" value="table">
             <div class="form-grid">
@@ -1106,20 +1194,21 @@
   <footer class="footer">
     <div class="wrap footer-inner">
       <div>
-        <a class="brand" href="#top" aria-label="Medcare home">
-          <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7V3Z" fill="currentColor"/></svg></span>
-          <span>medcare<small>HEALTHCARE OPERATIONS</small></span>
+        <a class="brand" href="#top" aria-label="Zavetra Tech &amp; AI home">
+          <img class="brand-logo" src="assets/zavetra-mark.png" alt="" width="40" height="40">
+          <span>zavetra<small>TECH &amp; AI</small></span>
         </a>
-        <p class="footer-note">© <span id="year"></span> Medcare · Product overview and sales enablement.</p>
+        <p class="footer-note">© <span id="year"></span> Zavetra Tech &amp; AI · Product overview and sales enablement.</p>
       </div>
       <section class="footer-sales" aria-labelledby="footerSalesHeading">
         <h2 id="footerSalesHeading">Sales contact</h2>
         <p id="footerSalesName">Shyam Yadav</p>
         <a id="footerPhoneLink" href="tel:+918095042235">Mobile: +918095042235</a>
         <a id="footerWhatsAppLink" href="https://wa.me/918095042235" target="_blank" rel="noopener noreferrer">WhatsApp: +918095042235</a>
-        <a id="footerEmailLink" href="mailto:medoraaicrm@gmail.com" hidden></a>
+        <a id="footerEmailLink" href="mailto:zavetratech@gmail.com" hidden></a>
         <p id="footerEmailFallback">Email: not provided yet</p>
-        <p id="footerAddress">SBR Kreethi, 404, Whitefield, Bangalore</p>
+        <a href="tel:+919742446492">Office: +919742446492</a>
+        <p id="footerAddress">SBR Keerthi, Old Madras Road, Bengaluru</p>
       </section>
       <nav class="footer-links" aria-label="Footer navigation">
         <a href="#products">Products</a>
@@ -1133,19 +1222,19 @@
   <script>
     // Replace these with approved company destinations before publishing.
     const SITE_CONFIG = Object.freeze({
-      salesEmail: "medoraaicrm@gmail.com",
+      salesEmail: "zavetratech@gmail.com",
       liveDemoVideoUrl: "",
       salesTeamName: "Shyam Yadav",
       phoneDisplay: "+918095042235",
       phoneNumber: "+918095042235",
       whatsappNumber: "918095042235",
-      officeAddress: "SBR Kreethi, 404, Whitefield, Bangalore"
+      officeAddress: "SBR Keerthi, Old Madras Road, Bengaluru"
     });
 
     const productDetails = {
       crm: {
         tab: "tab-crm",
-        kicker: "Hospital CRM · MedcareApp-main",
+        kicker: "Hospital CRM · Zavetra Tech &amp; AI",
         title: "A calmer command centre for care.",
         lede: "Bring patient journeys and hospital operations into a clearer workflow—from registration and appointments to clinical follow-up, billing, nursing, and discharge.",
         status: "Core product",
@@ -1162,7 +1251,7 @@
           "Show emergency, ambulance, nursing, and pharmacy workflows as operational extensions.",
           "Tailor the walkthrough to the prospect's existing hospital process."
         ],
-        pitch: "Talk track: “Medcare connects patient-facing workflows with the operational teams supporting every visit.”"
+        pitch: "Talk track: “Zavetra connects patient-facing workflows with the operational teams supporting every visit.”"
       },
       payroll: {
         tab: "tab-payroll",
@@ -1205,6 +1294,27 @@
           "Discuss local licensing, tax setup, and state-specific register requirements."
         ],
         pitch: "Talk track: “Pharmacy Desk connects inventory accuracy with safer, role-aware dispensing workflows.”"
+      },
+      school: {
+        tab: "tab-school",
+        kicker: "Zavetra School AI · School management with AI",
+        title: "Run the whole school from one clear dashboard.",
+        lede: "A school management system that connects admissions, attendance, timetable, exams, fees and parent communication, with AI that drafts workflows, flags students who need help and answers parent questions.",
+        status: "New project",
+        capabilities: [
+          "Manage admissions, student and staff records, classes and sections.",
+          "Mark attendance daily and send absence updates to parents.",
+          "Generate timetables and substitute plans with AI, then review before publishing.",
+          "Enter marks, build report cards and get AI-drafted teacher remarks.",
+          "Track fee plans, dues and receipts, with reminders to parents."
+        ],
+        benefits: [
+          "Show the principal one dashboard for attendance, fees and results.",
+          "Explain how AI drafts the work and staff approve it.",
+          "Show early alerts for students with falling attendance or marks.",
+          "Discuss your board, fee structure and parent app needs."
+        ],
+        pitch: "Talk track: “Zavetra School AI gives the office, teachers and parents one connected workflow, with AI doing the first draft.”"
       },
       medora: {
         tab: "tab-medora",
