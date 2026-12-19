@@ -649,6 +649,12 @@ public final class Controllers {
     @RestController @RequestMapping("/api/v1/supplier-dashboard") @RequiredArgsConstructor
     public static class SupplierDashboardController {
         private final com.pharmacy.service.SupplierDashboardService svc;
+        @GetMapping("/{supplierId}") @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER','AUDITOR')")
+        public com.pharmacy.service.SupplierDashboardService.Detail one(@PathVariable String supplierId,
+                @RequestParam(required = false) String from, @RequestParam(required = false) String to) {
+            return svc.detail(supplierId, from == null || from.isBlank() ? null : java.time.LocalDate.parse(from),
+                    to == null || to.isBlank() ? null : java.time.LocalDate.parse(to));
+        }
         @GetMapping @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER','AUDITOR')")
         public com.pharmacy.service.SupplierDashboardService.Response get(
                 @RequestParam(required = false) String from, @RequestParam(required = false) String to) {

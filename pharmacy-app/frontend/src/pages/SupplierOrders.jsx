@@ -139,8 +139,10 @@ export default function SupplierOrders() {
           <label className="f supplier-order-search">Search
             <input value={draft.q} onChange={setDraftField('q')} placeholder="Supplier, invoice, medicine, code, batch" />
           </label>
-          <button className="btn" type="submit">Apply filters</button>
-          <button className="btn ghost" type="button" onClick={clearFilters}>Clear</button>
+          <div style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+            <button className="btn" type="submit">Apply filters</button>
+            <button className="btn ghost" type="button" onClick={clearFilters}>Clear</button>
+          </div>
         </form>
       </section>
 
@@ -152,11 +154,6 @@ export default function SupplierOrders() {
             <div><span>Stock units received</span><b>{report.totalUnits.toLocaleString('en-IN')}</b></div>
             <div><span>Purchase value</span><b>{money(report.totalValue)}</b></div>
           </section>
-
-          <div className="grid2 report-grid">
-            <Chart title="Daily purchases" description="Units received · latest 14 purchase days" entries={report.daily} period="day" />
-            <Chart title="Monthly purchases" description="Units received · latest 12 purchase months" entries={report.monthly} period="month" />
-          </div>
 
           <section className="panel supplier-order-list">
             <div className="supplier-order-list-heading">

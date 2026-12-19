@@ -19,6 +19,7 @@ api.interceptors.request.use((cfg) => {
 api.interceptors.response.use(
   (r) => r,
   (e) => {
+    if (e.response?.data?.code === 'LICENSE_EXPIRED') window.dispatchEvent(new Event('license-expired'));
     if (e.response?.status === 401 && !location.pathname.startsWith('/login')) {
       localStorage.clear();
       location.href = '/login';

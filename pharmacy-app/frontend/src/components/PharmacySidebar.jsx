@@ -52,10 +52,10 @@ const MENU = [
   },
   {
     id: 'inventory',
-    label: 'Inventory',
+    label: 'Inventory Management',
     icon: Boxes,
     children: [
-      { id: 'medicines', label: 'Medicine master', icon: Pill, path: '/medicines' },
+      { id: 'medicines', label: 'Medicine Catalogue', icon: Pill, path: '/medicines' },
       { id: 'stock', label: 'Stock & expiry', icon: Boxes, path: '/inventory' },
     ],
   },
@@ -70,7 +70,8 @@ const MENU = [
   },
   {
     id: 'audit-module',
-    label: 'Audit',
+    label: 'Audit & reporting',
+    disabled: true, // shown but not clickable for now
     icon: ClipboardCheck,
     children: [
       { id: 'audit-runs', label: 'Sales & Purchase Audit', icon: ClipboardCheck, path: '/audit', roles: ['ADMIN', 'MANAGER', 'AUDITOR'] },
@@ -192,7 +193,7 @@ export default function PharmacySidebar({
           }
 
           const hasActive = item.children.some((child) => routeIsActive(child.path, pathname));
-          const isOpen = item.forceOpen || Boolean(open[item.id]);
+          const isOpen = !item.disabled && (item.forceOpen || Boolean(open[item.id]));
           return (
             <div
               key={item.id}
@@ -201,14 +202,17 @@ export default function PharmacySidebar({
               <button
                 className="ps-row"
                 type="button"
-                onClick={() => toggleGroup(item.id)}
+                onClick={() => !item.disabled && toggleGroup(item.id)}
+                disabled={item.disabled}
+                aria-disabled={item.disabled || undefined}
+                style={item.disabled ? { opacity: 0.45, cursor: 'not-allowed' } : undefined}
                 aria-expanded={isOpen}
                 aria-controls={`pharmacy-menu-${item.id}`}
                 title={collapsed ? item.label : undefined}
               >
                 <span className="ps-tile"><Icon size={19} /></span>
                 <span className="ps-label">{item.label}</span>
-                <ChevronDown size={18} className="ps-chev" aria-hidden="true" />
+                {!item.disabled && <ChevronDown size={18} className="ps-chev" aria-hidden="true" />}
               </button>
               <div className="ps-children" id={`pharmacy-menu-${item.id}`}>
                 <div className="ps-children-inner">

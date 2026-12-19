@@ -757,12 +757,10 @@ export default function Purchases() {
             </>
           )}
           {canEdit && <button className="btn" onClick={() => { setErr(''); setOpen(true); }}>Manual stock entry</button>}
-          {canAddMedicine && <button className="btn ghost" onClick={() => navigate('/medicines')}>Manage medicines</button>}
           {canEdit && <details className="more-actions">
             <summary className="btn ghost">More</summary>
             <div className="more-actions-menu">
               <button className="link" onClick={downloadStockTemplate}>Download stock template</button>
-              <button className="link" onClick={() => navigate('/suppliers')}>Manage suppliers</button>
             </div>
           </details>}
         </div>
@@ -823,23 +821,6 @@ export default function Purchases() {
       )}
       {purchaseError && <div className="alert err" role="alert">{purchaseError}</div>}
       <section className="panel">
-        <p className="import-help">Every supplier bill with what you owe, what you have paid and the balance left.</p>
-        <form className="row purchase-filters" onSubmit={(event) => {
-          event.preventDefault();
-          setFilters((current) => ({ ...current, page: 0 }));
-          loadPurchases();
-        }}>
-          <label className="f">Date range<select defaultValue="" onChange={(e) => applyDatePreset(e.target.value)}><option value="">Custom</option><option value="today">Today</option><option value="thisWeek">This week</option><option value="thisMonth">This month</option><option value="lastMonth">Last month</option></select></label>
-          <label className="f">From<input type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value, page: 0 })} /></label>
-          <label className="f">To<input type="date" value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value, page: 0 })} /></label>
-          <label className="f">Supplier<select value={filters.supplierId} onChange={(e) => setFilters({ ...filters, supplierId: e.target.value, page: 0 })}><option value="">All suppliers</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-          <label className="f">Payment status<select value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value, page: 0 })}><option value="">All</option><option value="UNPAID">Unpaid</option><option value="PARTIAL">Partial</option><option value="PAID">Paid</option><option value="VOIDED">Voided</option></select></label>
-          <label className="f">Source<select value={filters.source} onChange={(e) => setFilters({ ...filters, source: e.target.value, page: 0 })}><option value="">All sources</option><option value="MANUAL">Manual</option><option value="EXCEL_IMPORT">Excel import</option><option value="PDF_IMPORT">PDF import</option></select></label>
-          <label className="f">Invoice search<input value={filters.q} onChange={(e) => setFilters({ ...filters, q: e.target.value, page: 0 })} placeholder="Invoice number" /></label>
-          <label className="f">Sort by<select value={filters.sort || 'invoiceDate'} onChange={(e) => setFilters({ ...filters, sort: e.target.value })}><option value="invoiceDate">Invoice date</option><option value="receivedDate">Received date</option><option value="supplierName">Supplier</option><option value="supplierInvoiceNo">Invoice no.</option><option value="total">Net amount</option><option value="amountPaid">Paid</option></select></label>
-          <label className="f">Order<select value={filters.direction || 'desc'} onChange={(e) => setFilters({ ...filters, direction: e.target.value })}><option value="desc">Newest first</option><option value="asc">Oldest first</option></select></label>
-          <button type="button" className="btn ghost sm" onClick={() => setFilters({ from: '', to: '', supplierId: '', status: '', source: '', q: '', page: 0, pageSize: 25 })}>Clear filters</button>
-        </form>
         <div className="scroll">
           <table className="tbl">
             <thead><tr><th>Invoice date</th><th>Received</th><th>Supplier</th><th>Supplier phone</th><th>Invoice no.</th><th>Representative</th><th>Salesman mobile</th><th>ED Order</th><th className="num">Items</th><th className="num">Net amount</th><th className="num">Paid</th><th className="num">Balance</th><th>Payment</th><th>Source</th><th>Entered by</th><th>Actions</th></tr></thead>
@@ -868,16 +849,6 @@ export default function Purchases() {
           <label className="f">Rows<select value={filters.pageSize} onChange={(e) => setFilters({ ...filters, pageSize: Number(e.target.value), page: 0 })}><option value="25">25</option><option value="50">50</option><option value="100">100</option></select></label>
           <button className="btn ghost sm" disabled={filters.page === 0} onClick={() => setFilters({ ...filters, page: filters.page - 1 })}>Previous</button>
           <button className="btn ghost sm" disabled={(filters.page + 1) * purchasePage.pageSize >= purchasePage.total} onClick={() => setFilters({ ...filters, page: filters.page + 1 })}>Next</button>
-        </div>
-      </section>
-
-      <section className="panel purchase-reports">
-        <div className="head">
-          <div>
-            <h2>Supplier-wise sales and profit</h2>
-            <small>Sales, profit and medicines sold for every supplier, by day, month or any date range.</small>
-          </div>
-          <button className="btn" onClick={() => navigate('/supplier-dashboard')}>Open supplier dashboard</button>
         </div>
       </section>
 

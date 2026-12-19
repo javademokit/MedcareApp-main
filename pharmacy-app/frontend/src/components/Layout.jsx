@@ -6,7 +6,7 @@ import SiteFooter from './SiteFooter';
 import PharmacySidebar, { AppHeader } from './PharmacySidebar';
 
 const PAGE_TITLES = {
-  '/': 'Dashboard', '/dashboard': 'Dashboard', '/pos': 'Generate Medical Bills', '/sales': 'Customer Invoices', '/medicines': 'Medicine master',
+  '/': 'Dashboard', '/dashboard': 'Dashboard', '/pos': 'Generate Medical Bills', '/sales': 'Customer Invoices', '/medicines': 'Medicine Catalogue',
   '/inventory': 'Stock & expiry', '/purchases': 'Import Supplier Invoices', '/suppliers': 'Supplier Registration', '/supplier-dashboard': 'Supplier Dashboard',
   '/supplier-orders': 'View Supplier Medicines', '/medicine-orders': 'Supplier Order', '/registers': 'Drug registers',
   '/audit': 'Sales & Purchase Audit', '/purchase-returns': 'Purchase Returns', '/sales-returns': 'Sales Returns', '/physical-count': 'Physical Stock Count', '/audit-invoices': 'Sales audit', '/supplier-audit': 'Purchase audit', '/tax-audit': 'GST & tax', '/invoice-scan': 'Scan purchase bill', '/reward-points': 'Loyalty points',

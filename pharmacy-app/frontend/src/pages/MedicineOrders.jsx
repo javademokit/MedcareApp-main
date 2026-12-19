@@ -291,7 +291,7 @@ export default function MedicineOrders() {
 
       {canEdit && (
         <section className="panel medicine-order-section">
-          <h2>{editingId ? 'Edit item' : 'Add item'}</h2>
+          <h2>{editingId ? 'Edit item' : 'Add Medicines'}</h2>
           <form className="medicine-order-grid" onSubmit={saveItem}>
             <Field label="Medicine name" full>
               <input required maxLength={150} value={form.medicineName}
