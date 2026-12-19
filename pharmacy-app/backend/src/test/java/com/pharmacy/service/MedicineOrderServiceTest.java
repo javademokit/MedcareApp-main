@@ -39,12 +39,15 @@ class MedicineOrderServiceTest {
     @Mock private SupplierRepository suppliers;
     @Mock private AuditService audit;
     @Mock private ObjectProvider<JavaMailSender> mailSenders;
+    @Mock private PharmacyProfileService profile;
+    @Mock private BranchService branches;
+    @Mock private EmailSettingsService emailSettings;
 
     private MedicineOrderService service;
 
     @BeforeEach
     void setUp() {
-        service = new MedicineOrderService(orders, suppliers, audit, mailSenders);
+        service = new MedicineOrderService(orders, suppliers, audit, mailSenders, profile, branches, emailSettings);
         BranchContextTestSupport.setBranch("branch-1");
     }
 
@@ -108,7 +111,7 @@ class MedicineOrderServiceTest {
                 .branchId("branch-1").medicineName("Paracetamol").quantity(20)
                 .unit("strips").priority("NORMAL").build()));
 
-        service.sendToSupplier("supplier-1", "Please supply these items.");
+        service.sendToSupplier("supplier-1", "Please supply these items.", "EXCEL");
 
         ArgumentCaptor<MimeMessage> message = ArgumentCaptor.forClass(MimeMessage.class);
         verify(mail).send(message.capture());
@@ -126,7 +129,7 @@ class MedicineOrderServiceTest {
 
     @Test
     void refusesToEmailWhenSupplierExistsButSmtpIsNotConfigured() {
-        assertThrows(ApiException.class, () -> service.sendToSupplier("supplier-1", "Please supply these items."));
+        assertThrows(ApiException.class, () -> service.sendToSupplier("supplier-1", "Please supply these items.", "EXCEL"));
 
         verify(suppliers, never()).findById("supplier-1");
     }

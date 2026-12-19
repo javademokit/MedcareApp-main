@@ -44,6 +44,7 @@ import org.springframework.mock.web.MockMultipartFile;
 class SupplierPdfImportServiceTest {
     private static final String SUPPLIER_ID = "supplier-1";
     @Mock private AvenuesInvoiceOcrService ocr;
+    @Mock private SupplierInvoiceAiExtractionService aiExtraction;
     @Mock private SupplierRepository suppliers;
     @Mock private MedicineRepository medicines;
     @Mock private SupplierItemMapRepository itemMaps;
@@ -54,7 +55,7 @@ class SupplierPdfImportServiceTest {
     @BeforeEach
     void setUp() {
         BranchContextTestSupport.setBranch("branch-1");
-        service = new SupplierPdfImportService(ocr, suppliers, medicines, itemMaps, grns, mongo);
+        service = new SupplierPdfImportService(ocr, aiExtraction, suppliers, medicines, itemMaps, grns, mongo);
         lenient().when(suppliers.findById(SUPPLIER_ID)).thenReturn(Optional.of(
                 Supplier.builder().id(SUPPLIER_ID).name("Supplier").gstin("GSTIN").build()));
         lenient().when(grns.existsBySupplierIdAndSupplierInvoiceNoIgnoreCase(SUPPLIER_ID, "INV-1"))
@@ -124,7 +125,7 @@ class SupplierPdfImportServiceTest {
         when(ocr.extract(any())).thenReturn(invoice(line()));
 
         var preview = service.preview(SUPPLIER_ID,
-                new MockMultipartFile("file", "invoice.pdf", "application/pdf", new byte[] {1}));
+                new MockMultipartFile("file", "invoice.pdf", "application/pdf", new byte[] {1}), false);
 
         assertEquals(SUPPLIER_ID, preview.supplierId());
         assertEquals("Supplier", preview.supplierName());
@@ -139,7 +140,7 @@ class SupplierPdfImportServiceTest {
     @Test
     void requiresSupplierSelectionForPdfPreview() {
         ApiException error = assertThrows(ApiException.class, () -> service.preview(null,
-                new MockMultipartFile("file", "invoice.pdf", "application/pdf", new byte[] {1})));
+                new MockMultipartFile("file", "invoice.pdf", "application/pdf", new byte[] {1}), false));
 
         assertEquals("Select a supplier from the supplier list before uploading the PDF.", error.getMessage());
         verify(ocr, never()).extract(any());

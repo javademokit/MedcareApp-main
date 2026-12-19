@@ -24,7 +24,8 @@ class StockAvailabilitySmsServiceTest {
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         StockAvailabilitySmsService service = new StockAvailabilitySmsService(
-                new TwilioSmsSender(builder, "AC123", "secret", "+15551234567"));
+                new TwilioSmsSender(builder, "AC123", "secret", "+15551234567", "", "q"),
+                org.mockito.Mockito.mock(SmsLogService.class));
         MultiValueMap<String, String> expectedForm = new LinkedMultiValueMap<>();
         expectedForm.add("To", "+919876543210");
         expectedForm.add("From", "+15551234567");
@@ -48,7 +49,8 @@ class StockAvailabilitySmsServiceTest {
     @Test
     void reportsMissingConfigurationWithoutSendingARequest() {
         StockAvailabilitySmsService service = new StockAvailabilitySmsService(
-                new TwilioSmsSender(RestClient.builder(), "", "", ""));
+                new TwilioSmsSender(RestClient.builder(), "", "", "", "", "q"),
+                org.mockito.Mockito.mock(SmsLogService.class));
         StockRequest request = StockRequest.builder().id("request-1").mobileNo("+919876543210")
                 .medicineName("Crocin").build();
 
