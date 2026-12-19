@@ -11,8 +11,11 @@ import MedicineOrders from './pages/MedicineOrders';
 import Suppliers from './pages/Suppliers';
 import SupplierOrders from './pages/SupplierOrders';
 import Sales from './pages/Sales';
-import AuditInvoices from './pages/AuditInvoices';
-import SupplierAudit from './pages/SupplierAudit';
+import AuditRuns from './pages/AuditRuns';
+import AuditRunDetail from './pages/AuditRunDetail';
+import PurchaseReturns from './pages/PurchaseReturns';
+import SalesReturns from './pages/SalesReturns';
+import PhysicalCount from './pages/PhysicalCount';
 import SupplierDashboard from './pages/SupplierDashboard';
 import Registers from './pages/Registers';
 import UserManagement from './pages/UserManagement';
@@ -53,8 +56,11 @@ export default function App() {
         <Route index element={<Dashboard />} />
         <Route path="pos" element={<Pos />} />
         <Route path="sales" element={<Sales />} />
-        <Route path="audit-invoices" element={<AdminOnly><AuditInvoices /></AdminOnly>} />
-        <Route path="supplier-audit" element={<SupplierAudit />} />
+        <Route path="audit" element={<AuditRuns />} />
+        <Route path="audit/:id" element={<AuditRunDetail />} />
+        <Route path="purchase-returns" element={<PurchaseReturns />} />
+        <Route path="sales-returns" element={<SalesReturns />} />
+        <Route path="physical-count" element={<PhysicalCount />} />
         <Route path="supplier-dashboard" element={<SupplierDashboard />} />
         <Route path="medicines" element={<Medicines />} />
         <Route path="inventory" element={<Inventory />} />

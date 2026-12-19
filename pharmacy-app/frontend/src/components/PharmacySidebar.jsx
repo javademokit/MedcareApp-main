@@ -2,6 +2,7 @@ import Avatar from './Avatar';
 import { useEffect, useState } from 'react';
 import ExpiryBell from './ExpiryBell';
 import SmsBell from './SmsBell';
+import AuditBell from './AuditBell';
 import { NavLink, useLocation } from 'react-router-dom';
 import {
   BookOpenCheck,
@@ -64,9 +65,18 @@ const MENU = [
     icon: BookOpenCheck,
     children: [
       { id: 'registers', label: 'Drug registers', icon: BookOpenCheck, path: '/registers', roles: ['ADMIN', 'MANAGER', 'PHARMACIST', 'AUDITOR'] },
-      { id: 'audit', label: 'Sales audit', icon: ClipboardCheck, path: '/audit-invoices', roles: ['ADMIN'] },
-      { id: 'supplier-audit', label: 'Purchase audit', icon: ClipboardList, path: '/supplier-audit', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
       { id: 'tax-audit', label: 'GST & tax', icon: ClipboardList, path: '/tax-audit', roles: ['ADMIN', 'MANAGER', 'AUDITOR'] },
+    ],
+  },
+  {
+    id: 'audit-module',
+    label: 'Audit',
+    icon: ClipboardCheck,
+    children: [
+      { id: 'audit-runs', label: 'Sales & Purchase Audit', icon: ClipboardCheck, path: '/audit', roles: ['ADMIN', 'MANAGER', 'AUDITOR'] },
+      { id: 'purchase-returns', label: 'Purchase Returns', icon: Truck, path: '/purchase-returns', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
+      { id: 'sales-returns', label: 'Sales Returns', icon: ReceiptText, path: '/sales-returns', roles: ['ADMIN', 'MANAGER', 'PHARMACIST', 'CASHIER', 'AUDITOR'] },
+      { id: 'physical-count', label: 'Physical Stock Count', icon: Boxes, path: '/physical-count', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
     ],
   },
   {
@@ -275,6 +285,7 @@ export function AppHeader({ pageTitle, branchName, user }) {
         </div>
       )}
       <SmsBell />
+      <AuditBell />
       <ExpiryBell />
       <div className="ph-user">
         <span className="ph-avatar" aria-hidden="true" style={{ overflow: 'hidden' }}><Avatar src={user?.profilePhoto} name={userName} size={32} /></span>

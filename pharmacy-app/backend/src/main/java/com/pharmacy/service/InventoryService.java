@@ -34,6 +34,8 @@ public class InventoryService {
     private final MongoTemplate mongo;
     private final MedicineRepository medicines;
     private final AuditService audit;
+    @org.springframework.beans.factory.annotation.Autowired(required = false) private AuditLockService locks;
+    private void assertPeriodOpen(java.time.LocalDate date) { if (locks != null) locks.assertUnlocked(date); }
 
     @Data public static class StockRow { private String id; private int qty; }
 
@@ -76,6 +78,7 @@ public class InventoryService {
     @Transactional
     public void adjust(AdjustRequest r) {
         if (r.qtyDelta() == 0) throw ApiException.bad("Quantity change cannot be zero");
+        assertPeriodOpen(LocalDate.now(IST));
         var q = where("id").is(r.batchId()).and("branchId").is(BranchContext.requireBranchId());
         if (r.qtyDelta() < 0) q = q.and("qtyAvailable").gte(-r.qtyDelta());
         Batch b = mongo.findAndModify(query(q), new Update().inc("qtyAvailable", r.qtyDelta()),

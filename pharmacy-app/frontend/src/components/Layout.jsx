@@ -9,7 +9,7 @@ const PAGE_TITLES = {
   '/': 'Dashboard', '/dashboard': 'Dashboard', '/pos': 'Generate Medical Bills', '/sales': 'Customer Invoices', '/medicines': 'Medicine master',
   '/inventory': 'Stock & expiry', '/purchases': 'Import Supplier Invoices', '/suppliers': 'Supplier Registration', '/supplier-dashboard': 'Supplier Dashboard',
   '/supplier-orders': 'View Supplier Medicines', '/medicine-orders': 'Supplier Order', '/registers': 'Drug registers',
-  '/audit-invoices': 'Sales audit', '/supplier-audit': 'Purchase audit', '/tax-audit': 'GST & tax', '/invoice-scan': 'Scan purchase bill', '/reward-points': 'Loyalty points',
+  '/audit': 'Sales & Purchase Audit', '/purchase-returns': 'Purchase Returns', '/sales-returns': 'Sales Returns', '/physical-count': 'Physical Stock Count', '/audit-invoices': 'Sales audit', '/supplier-audit': 'Purchase audit', '/tax-audit': 'GST & tax', '/invoice-scan': 'Scan purchase bill', '/reward-points': 'Loyalty points',
   '/discount-settings': 'Settings', '/users': 'Users & roles', '/users/create': 'Create account',
 };
 
@@ -89,7 +89,7 @@ export default function Layout() {
     ? branches.find((branch) => branch.id === selectedBranchId)
     : null;
   const branchName = activeBranch?.branchName || user?.branchName;
-  const pageTitle = PAGE_TITLES[pathname] || 'Pharmacy';
+  const pageTitle = PAGE_TITLES[pathname] || (pathname.startsWith('/audit/') ? 'Audit details' : 'Pharmacy');
 
   return (
     <div className="pharmacy-app-shell">

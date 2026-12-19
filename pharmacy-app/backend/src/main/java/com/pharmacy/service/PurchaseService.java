@@ -42,6 +42,8 @@ public class PurchaseService {
     private final MongoTemplate mongo;
     private final AuditService audit;
     @Value("${pharmacy.state-code:29}") private String pharmacyStateCode;
+    @org.springframework.beans.factory.annotation.Autowired(required = false) private AuditLockService locks;
+    private void assertPeriodOpen(java.time.LocalDate date) { if (locks != null) locks.assertUnlocked(date); }
 
     @Transactional
     public Grn createGrn(GrnRequest request) {
@@ -78,6 +80,7 @@ public class PurchaseService {
             GrnRequest request, String source, SupplierPdfFooter invoiceFooter, String customerCode,
             String invoiceSupplierGstin, String representativeCode, String representativeName,
             String salesmanMobile, String edOrderNo) {
+        assertPeriodOpen(request.invoiceDate());
         String branchId = BranchContext.requireBranchId();
         Supplier supplier = suppliers.findById(request.supplierId())
                 .orElseThrow(() -> ApiException.notFound("Supplier not found"));
@@ -298,6 +301,7 @@ public class PurchaseService {
     @Transactional
     public SupplierPayment recordPayment(String purchaseId, SupplierPaymentRequest request) {
         Grn purchase = get(purchaseId);
+        assertPeriodOpen(request.paymentDate());
         if (!isActive(purchase)) throw ApiException.bad("Payments cannot be added to a voided purchase.");
         if (!PAYMENT_MODES.contains(request.mode())) throw ApiException.bad("Unsupported payment mode.");
         if (request.paymentDate().isAfter(LocalDate.now(InventoryService.IST)))
@@ -324,6 +328,7 @@ public class PurchaseService {
         SupplierPayment payment = payments.findById(paymentId)
                 .filter(p -> purchaseId.equals(p.getPurchaseId()))
                 .orElseThrow(() -> ApiException.notFound("Supplier payment not found"));
+        assertPeriodOpen(payment.getPaymentDate());
         payments.delete(payment);
         refreshPaymentFields(purchase);
         grns.save(purchase);
@@ -333,6 +338,7 @@ public class PurchaseService {
     @Transactional
     public Grn voidPurchase(String id, String reason) {
         Grn purchase = get(id);
+        assertPeriodOpen(purchase.getInvoiceDate());
         if (!isActive(purchase)) throw ApiException.conflict("This purchase is already voided.");
         String user = AuditService.currentUser();
         LocalDateTime now = LocalDateTime.now(InventoryService.IST);

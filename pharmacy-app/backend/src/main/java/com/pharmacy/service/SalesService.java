@@ -51,6 +51,8 @@ public class SalesService {
     private final com.pharmacy.repo.Repos.PatientRepository patientRepo;
 
     @Value("${pharmacy.max-discount-percent:30}") private int maxDiscount;
+    @org.springframework.beans.factory.annotation.Autowired(required = false) private AuditLockService locks;
+    private void assertPeriodOpen(java.time.LocalDate date) { if (locks != null) locks.assertUnlocked(date); }
     @Value("${pharmacy.admin-max-discount-percent:50}") private int adminMaxDiscount;
 
     static boolean has(Authentication a, String role) {
@@ -152,6 +154,7 @@ public class SalesService {
         String customerPhone = PatientService.normalizePhone(req.customerPhone());
         String user = auth.getName();
         String branchId = BranchContext.requireBranchId();
+        assertPeriodOpen(LocalDate.now(InventoryService.IST));
         PharmacyProfileResponse profile = pharmacyProfile.get();
         boolean pharmacist = has(auth, "PHARMACIST");
         User currentUser = users.findByUsername(user).orElseThrow();
@@ -396,6 +399,7 @@ public class SalesService {
     @Transactional
     public Sale cancel(String id, String reason) {
         Sale s = findStoredSale(id);
+        if (s.getInvoiceDate() != null) assertPeriodOpen(s.getInvoiceDate().toLocalDate());
         if (!"COMPLETED".equals(s.getStatus())) throw ApiException.conflict("Invoice is already cancelled");
         String user = AuditService.currentUser();
         for (Sale.Line l : s.getItems()) {
