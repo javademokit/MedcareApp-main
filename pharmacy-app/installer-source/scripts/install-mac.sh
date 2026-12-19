@@ -1,7 +1,8 @@
 #!/bin/bash
 # Zavetra Pharmacy installer for macOS. Safe to run again to install a new release.
 set -euo pipefail
-REL="$(cd "$(dirname "$0")/.." && pwd)"
+REL="$(cd "$(dirname "$0")/.." && pwd)"   # the app folder
+TOP="$(dirname "$REL")"
 ROOT="$HOME/Zavetra"
 DB="$HOME/pharmacy-db"
 BACKUP="$HOME/pharmacy-backup"
@@ -14,7 +15,7 @@ JAR="$REL/build-jar/pharmacy-backend.jar"
 UI="$REL/frontend-build"
 SRV="$REL/ui-server/server.cjs"
 for f in "$JAR" "$UI/index.html" "$SRV"; do
-  [ -e "$f" ] || { echo "Missing $f. Run 'Build Release (Mac).command' first."; exit 1; }
+  [ -e "$f" ] || { echo "Missing $f. Run 'Build Zavetra Installer.command' on the Mac first."; exit 1; }
 done
 
 step "Checking what is already installed (only missing items are installed)"
@@ -86,7 +87,7 @@ cp "$JAR" "$ROOT/backend/pharmacy-backend.jar"
 rm -rf "$ROOT/frontend"; mkdir -p "$ROOT/frontend"; cp -R "$UI/." "$ROOT/frontend/"
 cp "$SRV" "$ROOT/ui-server/server.cjs"
 cp "$REL/scripts/restart-mac.sh" "$REL/scripts/backup-mac.sh" "$ROOT/scripts/"
-cp "$REL/Restart Zavetra.command" "$REL/Backup Database.command" "$ROOT/"
+cp "$TOP/Restart Zavetra.command" "$TOP/Backup Database.command" "$ROOT/"
 chmod +x "$ROOT/scripts/"*.sh "$ROOT/"*.command
 PROPS="$ROOT/backend/config/application.properties"
 if [ ! -f "$PROPS" ]; then

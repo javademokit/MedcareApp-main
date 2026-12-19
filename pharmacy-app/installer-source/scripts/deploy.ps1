@@ -14,7 +14,8 @@ param(
     [int]$UiPort = 4173
 )
 $ErrorActionPreference = 'Stop'
-$release = Split-Path -Parent $PSScriptRoot
+$release = Split-Path -Parent $PSScriptRoot   # the 'app' folder
+$top = Split-Path -Parent $release
 
 function Step([string]$text) { Write-Host ''; Write-Host "== $text" -ForegroundColor Cyan }
 
@@ -121,7 +122,7 @@ $jarSource = Join-Path $release 'build-jar\pharmacy-backend.jar'
 $uiSource = Join-Path $release 'frontend-build'
 $serverSource = Join-Path $release 'ui-server\server.cjs'
 foreach ($p in @($jarSource, (Join-Path $uiSource 'index.html'), $serverSource)) {
-    if (-not (Test-Path $p)) { throw "Missing $p. Copy the whole 'Zavetra Pharmacy Deployment' folder to this laptop. If the jar is missing, run 'Build Release (Mac).command' on the Mac first." }
+    if (-not (Test-Path $p)) { throw "Missing $p. Unzip the whole 'Zavetra Install' package first. If the jar is missing, it was not built: run 'Build Zavetra Installer.command' on the Mac." }
 }
 if (-not (Get-Command winget.exe -ErrorAction SilentlyContinue)) {
     throw 'winget is not available. Install "App Installer" from the Microsoft Store, then run Install Zavetra Software.bat again.'
@@ -214,8 +215,8 @@ Get-ChildItem -LiteralPath $frontendDir -Force | Remove-Item -Recurse -Force
 Copy-Item -Path (Join-Path $uiSource '*') -Destination $frontendDir -Recurse -Force
 Copy-Item -LiteralPath $serverSource -Destination (Join-Path $uiDir 'server.cjs') -Force
 Copy-Item -Path (Join-Path $release 'scripts\*.ps1') -Destination $scriptsDir -Force
-Copy-Item -LiteralPath (Join-Path $release 'Restart Zavetra.bat') -Destination $InstallRoot -Force
-Copy-Item -LiteralPath (Join-Path $release 'Backup Database.bat') -Destination $InstallRoot -Force
+Copy-Item -LiteralPath (Join-Path $top 'Restart Zavetra.bat') -Destination $InstallRoot -Force
+Copy-Item -LiteralPath (Join-Path $top 'Backup Database.bat') -Destination $InstallRoot -Force
 $props = Join-Path $backendDir 'config\application.properties'
 if (-not (Test-Path $props)) {
     Write-Utf8 $props @"

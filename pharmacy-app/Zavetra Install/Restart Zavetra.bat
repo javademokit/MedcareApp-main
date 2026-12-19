@@ -5,7 +5,7 @@ if %errorlevel% neq 0 (
   powershell -NoProfile -Command "Start-Process -FilePath '%~f0' -Verb RunAs"
   exit /b
 )
-cd /d "%~dp0"
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\restart-app.ps1"
+if exist "%~dp0app\scripts\restart-app.ps1" (set "S=%~dp0app\scripts\restart-app.ps1") else (set "S=%~dp0scripts\restart-app.ps1")
+powershell -NoProfile -ExecutionPolicy Bypass -File "%S%"
 echo.
 pause
