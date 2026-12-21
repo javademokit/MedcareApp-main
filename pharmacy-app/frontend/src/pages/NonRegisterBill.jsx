@@ -6,7 +6,7 @@ import Invoice from '../components/Invoice';
 import { Modal } from '../components/ui';
 
 /*
- * Generate Non-Register Bill
+ * Generate Non-Registered Bill
  * Bills items that are NOT in the medicine/product catalogue. The cashier types each item in.
  * Items are saved only on the invoice (itemSource = MANUAL): they are never added to the catalogue
  * and never change stock. The bill goes through the normal POST /sales billing workflow.
@@ -21,6 +21,8 @@ export const GST_RATES = [0, 5, 12, 18, 28, 40];
 const PAYMENT_MODES = [
   { value: 'CASH', label: 'Cash' },
   { value: 'UPI', label: 'UPI' },
+  { value: 'CARD', label: 'Card' },
+  { value: 'OTHER', label: 'Others' },
 ];
 
 const EMPTY_ITEM = {
@@ -136,7 +138,7 @@ function ManualItemModal({ initial, editing, discountLimit, onSave, onClose }) {
   const Err = ({ field }) => (show(field) ? <small className="nrb-error" role="alert">{errors[field]}</small> : null);
 
   return (
-    <Modal title={editing ? 'Edit manual item' : 'Add manual item'} onClose={onClose} wide>
+    <Modal title={editing ? 'Edit manual item' : 'Add Medicines Manually'} onClose={onClose} wide>
       <form className="nrb-form" noValidate onSubmit={(e) => { e.preventDefault(); save(false); }}>
         <p className="nrb-note">
           For a medicine or product that is not in the catalogue. It is billed on this invoice only —
@@ -221,7 +223,7 @@ function ManualItemModal({ initial, editing, discountLimit, onSave, onClose }) {
 
         <div className="nrb-actions">
           <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>
-          {!editing && <button type="button" className="btn ghost" onClick={() => save(true)}>Add &amp; add another</button>}
+          {!editing && <button type="button" className="btn ghost" onClick={() => save(true)}>Add another Item</button>}
           <button type="submit" className="btn">{editing ? 'Update item' : 'Add to cart'}</button>
         </div>
       </form>
@@ -240,8 +242,8 @@ export default function NonRegisterBill() {
   const sv = saved.current;
 
   const [cart, setCart] = useState(Array.isArray(sv.cart) ? sv.cart : []);
-  const [cust, setCust] = useState({ phone: '', name: '', doctor: '', ...(sv.cust || {}) });
-  const [pay, setPay] = useState(sv.pay === 'UPI' ? 'UPI' : 'CASH');
+  const [cust, setCust] = useState({ phone: '', name: '', doctor: '', address: '', ...(sv.cust || {}) });
+  const [pay, setPay] = useState(['CASH', 'UPI', 'CARD', 'OTHER'].includes(sv.pay) ? sv.pay : 'CASH');
   const [inter, setInter] = useState(Boolean(sv.inter));
   const [modal, setModal] = useState(null); // null | { key?: string }
   const [discountSettings, setDiscountSettings] = useState(null);
@@ -292,7 +294,7 @@ export default function NonRegisterBill() {
 
   const reset = () => {
     setCart([]);
-    setCust({ phone: '', name: '', doctor: '' });
+    setCust({ phone: '', name: '', doctor: '', address: '' });
     setPay('CASH');
     setInter(false);
     setErr('');
@@ -309,6 +311,7 @@ export default function NonRegisterBill() {
         customerName: cust.name.trim() || null,
         customerPhone: cust.phone,
         doctorName: cust.doctor.trim() || null,
+        customerAddress: (cust.address || '').trim() || null,
         interState: inter,
         paymentMode: pay,
         items: [],
@@ -332,10 +335,10 @@ export default function NonRegisterBill() {
         <div className="nrb-main">
           <div className="panel nrb-head">
             <div>
-              <h2>Non-register bill</h2>
+              <h2>Non-registered Bill</h2>
               <p>Bill medicines or products that are not in the catalogue. Items stay on this invoice only — the catalogue and stock are not changed.</p>
             </div>
-            <button className="btn" onClick={() => setModal({})}>+ Add manual item</button>
+            <button className="btn" onClick={() => setModal({})}>+ Add Medicines Manually</button>
           </div>
 
           <div className="scroll">
@@ -388,7 +391,7 @@ export default function NonRegisterBill() {
             </table>
             {!cart.length && (
               <div className="empty">
-                No items yet. Click <b>Add manual item</b> to type in a medicine or product that is not in the catalogue.
+                No items yet. Click <b>Add Medicines Manually</b> to type in a medicine or product that is not in the catalogue.
               </div>
             )}
           </div>
@@ -398,8 +401,7 @@ export default function NonRegisterBill() {
           <div className="checkout-heading">
             <span className="checkout-heading-mark" aria-hidden="true">NR</span>
             <div>
-              <h2>Customer &amp; payment</h2>
-              <p>Non-register bill · Cash or UPI</p>
+              <h2>Customer &amp; Payment</h2>
             </div>
           </div>
 
@@ -430,6 +432,10 @@ export default function NonRegisterBill() {
                 <input maxLength={120} placeholder="Optional" value={cust.doctor} onChange={(e) => setCust({ ...cust, doctor: e.target.value })} />
               </label>
             </div>
+            <label className="f">Customer address
+              <textarea rows={2} maxLength={500} placeholder="Optional" value={cust.address || ''}
+                onChange={(e) => setCust({ ...cust, address: e.target.value })} />
+            </label>
           </section>
 
           <section className="checkout-section">
@@ -437,15 +443,11 @@ export default function NonRegisterBill() {
               <span className="checkout-step">02</span>
               <div><h3>Payment</h3><p>Choose how the customer pays</p></div>
             </div>
-            <div className="nrb-pay" role="radiogroup" aria-label="Payment method">
-              {PAYMENT_MODES.map((m) => (
-                <button type="button" key={m.value} role="radio" aria-checked={pay === m.value}
-                  className={pay === m.value ? 'on' : ''} onClick={() => setPay(m.value)}>
-                  <span className="nrb-pay-icon" aria-hidden="true">{m.value === 'CASH' ? '₹' : 'UPI'}</span>
-                  {m.label}
-                </button>
-              ))}
-            </div>
+            <label className="f">Payment method
+              <select value={pay} onChange={(e) => setPay(e.target.value)} aria-label="Payment method">
+                {PAYMENT_MODES.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+              </select>
+            </label>
             <label className="checkout-checkbox">
               <input type="checkbox" checked={inter} onChange={(e) => setInter(e.target.checked)} />
               <span>
@@ -467,7 +469,7 @@ export default function NonRegisterBill() {
               </>}
           </div>
           <div className="checkout-total">
-            <span>Bill total<small>{cart.length} {cart.length === 1 ? 'item' : 'items'} · {pay === 'UPI' ? 'UPI' : 'Cash'}</small></span>
+            <span>Bill total<small>{cart.length} {cart.length === 1 ? 'item' : 'items'} · {PAYMENT_MODES.find((m) => m.value === pay)?.label || 'Cash'}</small></span>
             <strong>{money(totals.total)}</strong>
           </div>
           <p className="checkout-help">Discount limit for your role: {discountLimit}%</p>

@@ -34,6 +34,13 @@ public class GlobalExceptionHandler {
         return body(HttpStatus.FORBIDDEN, "You do not have permission for this action");
     }
 
+    /** An API path the running backend does not have (usually: backend not restarted after an update). */
+    @ExceptionHandler(org.springframework.web.servlet.resource.NoResourceFoundException.class)
+    public ResponseEntity<Map<String, Object>> notFound(org.springframework.web.servlet.resource.NoResourceFoundException e) {
+        log.warn("No handler for {}", e.getResourcePath());
+        return body(HttpStatus.NOT_FOUND, "This feature is not available on the server. Restart the backend after updating the software.");
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> other(Exception e) {
         log.error("Unhandled error", e);

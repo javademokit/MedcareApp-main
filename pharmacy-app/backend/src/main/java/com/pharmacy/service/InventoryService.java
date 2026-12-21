@@ -50,12 +50,57 @@ public class InventoryService {
         return out;
     }
 
+    /** A medicine is low when at most this percent of what was received is left (default 10%). */
+    @org.springframework.beans.factory.annotation.Value("${pharmacy.low-stock-percent:10}")
+    private int lowStockPercent = 10;
+
+    /**
+     * Medicines that need restocking in the active branch:
+     * - low: some stock left, and either at most {@code lowStockPercent}% of the units received for the current
+     *   (sellable) batches remain, or stock is below the medicine's reorder level;
+     * - sold out: 0 sellable units after having had stock in this branch.
+     * Rows with stock 0 are "out of stock"; rows with stock > 0 are "low stock".
+     */
     public List<LowStockRow> lowStock() {
-        Map<String, Integer> stock = stockByMedicine();
+        String branchId = BranchContext.requireBranchId();
+        LocalDate today = LocalDate.now(IST);
+        // sellable batches: stock per medicine, and which batches it sits in
+        List<Batch> sellable = mongo.find(query(where("branchId").is(branchId).and("status").is("ACTIVE")
+                .and("expiryDate").gt(today).and("qtyAvailable").gt(0)), Batch.class);
+        Map<String, Integer> stock = new HashMap<>();
+        Map<String, String> batchMedicine = new HashMap<>();
+        for (Batch b : sellable) {
+            if (b.getMedicineId() == null) continue;
+            stock.merge(b.getMedicineId(), b.getQtyAvailable(), Integer::sum);
+            batchMedicine.put(b.getId(), b.getMedicineId());
+        }
+        // units received for those batches (purchases minus purchase returns / voids)
+        Map<String, Integer> received = new HashMap<>();
+        if (!batchMedicine.isEmpty()) {
+            Aggregation agg = newAggregation(
+                    match(where("branchId").is(branchId).and("batchId").in(batchMedicine.keySet())
+                            .and("type").in("PURCHASE", "PURCHASE_RETURN", "PURCHASE_VOID")),
+                    group("batchId").sum("qty").as("qty"));
+            for (StockRow r : mongo.aggregate(agg, StockMovement.class, StockRow.class).getMappedResults()) {
+                String med = batchMedicine.get(r.getId());
+                if (med != null && r.getQty() > 0) received.merge(med, r.getQty(), Integer::sum);
+            }
+        }
+        Set<String> everStocked = new HashSet<>(mongo.findDistinct(
+                query(where("branchId").is(branchId)), "medicineId", Batch.class, String.class));
+        int pct = Math.max(1, Math.min(100, lowStockPercent));
         return medicines.findAll().stream()
-                .filter(m -> m.isActive() && m.getReorderLevel() > 0)
-                .map(m -> new LowStockRow(m.getId(), m.getBrandName(), stock.getOrDefault(m.getId(), 0), m.getReorderLevel()))
-                .filter(r -> r.stock() < r.reorderLevel())
+                .filter(Medicine::isActive)
+                .map(m -> {
+                    int left = stock.getOrDefault(m.getId(), 0);
+                    // opening stock may have no purchase record: never treat received as less than what is left
+                    int got = Math.max(received.getOrDefault(m.getId(), 0), left);
+                    return new LowStockRow(m.getId(), m.getBrandName(), left, m.getReorderLevel(), got);
+                })
+                .filter(r -> r.stock() <= 0
+                        ? everStocked.contains(r.medicineId())
+                        : (r.reorderLevel() > 0 && r.stock() < r.reorderLevel())
+                          || (r.received() > 0 && r.stock() * 100L <= (long) r.received() * pct))
                 .sorted(Comparator.comparingInt(LowStockRow::stock)).toList();
     }
 

@@ -18,6 +18,7 @@ import PurchaseReturns from './pages/PurchaseReturns';
 import SalesReturns from './pages/SalesReturns';
 import PhysicalCount from './pages/PhysicalCount';
 import SupplierDashboard from './pages/SupplierDashboard';
+import SupplierCatalog from './pages/SupplierCatalog';
 import Registers from './pages/Registers';
 import UserManagement from './pages/UserManagement';
 import CreateUser from './pages/CreateUser';
@@ -70,6 +71,7 @@ export default function App() {
         <Route path="sales-returns" element={<SalesReturns />} />
         <Route path="physical-count" element={<PhysicalCount />} />
         <Route path="supplier-dashboard" element={<SupplierDashboard />} />
+        <Route path="supplier-catalog" element={<SupplierCatalog />} />
         <Route path="medicines" element={<Medicines />} />
         <Route path="inventory" element={<Inventory />} />
         <Route path="purchases" element={<Purchases />} />

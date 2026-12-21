@@ -116,7 +116,10 @@ function buildLiveModel({ summary, sales, purchasePage, batches, medicines, expi
     .slice(0, 20);
 
   const activeMedicineIds = new Set(medicines.filter((medicine) => medicine.active !== false).map((medicine) => medicine.id));
-  const lowStockIds = new Set(lowStock.map((item) => item.medicineId));
+  // Only medicines that still have some stock are "low stock"; 0 units is "out of stock".
+  const lowStockIds = new Set(lowStock
+    .filter((item) => Number(item.stock) > 0)
+    .map((item) => item.medicineId));
   const today = localIsoDate(new Date());
   const sellableIds = new Set(batches
     .filter((batch) => batch.status === 'ACTIVE' && Number(batch.qtyAvailable) > 0 && batch.expiryDate > today)
@@ -125,14 +128,25 @@ function buildLiveModel({ summary, sales, purchasePage, batches, medicines, expi
     .filter((batch) => Number(batch.qtyAvailable) > 0 && batch.expiryDate <= today)
     .map((batch) => batch.medicineId));
   const lowStockCount = [...lowStockIds].filter((id) => activeMedicineIds.has(id)).length;
+  // medicines that had stock in this branch and are now sold out (0 sellable units)
+  const soldOutItems = lowStock.filter((item) => Number(item.stock) <= 0 && activeMedicineIds.has(item.medicineId));
+  const restockList = [
+    ...soldOutItems.map((item) => ({ ...item, status: 'OUT' })),
+    ...lowStock.filter((item) => lowStockIds.has(item.medicineId) && activeMedicineIds.has(item.medicineId))
+      .map((item) => ({ ...item, status: 'LOW' })),
+  ];
   const inStockCount = [...sellableIds].filter((id) => activeMedicineIds.has(id) && !lowStockIds.has(id)).length;
   const expiredCount = [...expiredIds].filter((id) => activeMedicineIds.has(id) && !sellableIds.has(id) && !lowStockIds.has(id)).length;
-  const noStockCount = Math.max(0, activeMedicineIds.size - lowStockCount - inStockCount - expiredCount);
+  // Out of stock = bought before and now sold out (same list as the Low / Out of Stock card).
+  // Medicines only in the catalogue, never bought in this branch, are counted separately.
+  const outOfStockCount = soldOutItems.filter((item) => !expiredIds.has(item.medicineId)).length;
+  const neverStockedCount = Math.max(0, activeMedicineIds.size - lowStockCount - inStockCount - expiredCount - outOfStockCount);
   const inventory = [
     { label: 'In stock', value: inStockCount, color: '#0f8a66' },
     { label: 'Low stock', value: lowStockCount, color: '#f4a62a' },
-    { label: 'Out of stock', value: noStockCount, color: '#e45757' },
+    { label: 'Out of stock', value: outOfStockCount, color: '#e45757' },
     { label: 'Expired', value: expiredCount, color: '#6b5bd6' },
+    { label: 'Not purchased yet', value: neverStockedCount, color: '#b8c4bf' },
   ];
   const payments = (summary.paymentBreakdown || []).map((item, index) => ({
     label: PAYMENT_LABELS[item.paymentMode] || item.paymentMode,
@@ -155,6 +169,7 @@ function buildLiveModel({ summary, sales, purchasePage, batches, medicines, expi
     totalProfit,
     totalCustomers: customers.size,
     lowStockCount,
+    restockList,
     inventoryTotal: activeMedicineIds.size,
     inventory,
     topMedicines: [...medicineSales.values()]
@@ -176,7 +191,7 @@ function buildLiveModel({ summary, sales, purchasePage, batches, medicines, expi
       { label: `Purchases · ${rangeLabel}`, value: purchaseTotals ? money(purchaseMonth) : '—', change: `${purchaseCount} purchase invoices`, icon: '↗', tone: 'green' },
       { label: `Total Profit · ${rangeLabel}`, value: hasProfit ? money(totalProfit) : '—', change: hasProfit ? `Sales ex-GST ${money(Number(summary.salesExGst || 0))} − cost ${money(costOfGoods)}` : 'Restart backend to calculate', icon: '₹', tone: 'purple' },
       { label: `Customers · ${rangeLabel}`, value: customers.size.toLocaleString('en-IN'), change: `Unique buyers in ${sales.length} bills`, icon: '♙', tone: 'orange' },
-      { label: 'Low Stock Items', value: lowStockCount.toLocaleString('en-IN'), change: 'Below reorder level', icon: '!', tone: 'red' },
+      { label: 'Low / Out of Stock', value: (lowStockCount + soldOutItems.length).toLocaleString('en-IN'), change: `${lowStockCount} low (≤10% left) · ${soldOutItems.length} sold out`, icon: '!', tone: 'red' },
     ],
     summary: [
       { label: `Sales · ${rangeLabel}`, value: money(salesTotal), note: `${billsTotal} completed bills` },

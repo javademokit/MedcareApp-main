@@ -316,7 +316,8 @@ public final class Dto {
     public record BatchView(String id, String medicineId, String medicineName, String batchNo, LocalDate mfgDate,
                             LocalDate expiryDate, BigDecimal mrp, BigDecimal purchaseRate, int qtyAvailable,
                             int unitsPerPack, String status) {}
-    public record LowStockRow(String medicineId, String name, int stock, int reorderLevel) {}
+    /** received = units bought for the batches that still hold sellable stock (0 when unknown). */
+    public record LowStockRow(String medicineId, String name, int stock, int reorderLevel, int received) {}
     public record DailySalesReport(LocalDate date, BigDecimal sales, int bills) {}
     public record PaymentModeReport(String paymentMode, BigDecimal sales, int bills) {}
     public record DashboardResponse(BigDecimal todaySales, int todayBills, long expiringSoon, long expired,

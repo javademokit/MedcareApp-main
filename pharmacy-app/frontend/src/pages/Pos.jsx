@@ -612,22 +612,23 @@ export default function Pos() {
             </div>
           )}
           <div className="scroll" style={{ marginTop: 14 }}>
-            <table className="tbl">
-              <thead><tr><th>Item</th><th className="num">MRP/package</th><th>Sell as</th><th>Qty</th><th>Discount %</th><th className="num">Total amount</th><th /></tr></thead>
+            <table className="tbl pos-cart">
+              <thead><tr><th>Item</th><th className="num">MRP / pack</th><th>Sell as</th><th>Qty</th><th>Discount %</th><th className="num">Amount</th><th /></tr></thead>
               <tbody>
                 {cart.map((i) => (
                   <tr key={i.medicineId}>
-                    <td><b>{i.brandName}</b> <ScheduleBadge value={i.schedule} /><br /><small style={{ color: 'var(--muted)' }}>{stockDescription(i)}</small></td>
+                    <td className="item-cell"><b>{i.brandName}</b> <ScheduleBadge value={i.schedule} /><br /><small style={{ color: 'var(--muted)' }}>{stockDescription(i)}</small></td>
                     <td className="num">{money(i.mrp)}</td>
                     <td>
                       {supportsLooseUnitSale(i.dosageForm) ? (
-                        <select aria-label={`Sell ${i.brandName} as`} value={i.saleUnit}
+                        <select className="sell-select" aria-label={`Sell ${i.brandName} as`} value={i.saleUnit}
+                          title={i.saleUnit === 'PACK' ? `Pack of ${i.unitsPerPack} ${looseUnitLabel(i.dosageForm)}s` : `Single ${looseUnitLabel(i.dosageForm)}`}
                           onChange={(e) => patch(i.medicineId, { saleUnit: e.target.value, qty: 1 })}>
                           <option value="PACK" disabled={Math.floor(i.stock / i.unitsPerPack) < 1}>
-                            Pack ({i.unitsPerPack} {looseUnitLabel(i.dosageForm)}s · {money(i.mrp)})
+                            Pack of {i.unitsPerPack} · {money(i.mrp)}
                           </option>
                           <option value="UNIT">
-                            Single {looseUnitLabel(i.dosageForm)} ({money(roundHalfUp(Number(i.mrp) / Number(i.unitsPerPack), 2))})
+                            1 {looseUnitLabel(i.dosageForm)} · {money(roundHalfUp(Number(i.mrp) / Number(i.unitsPerPack), 2))}
                           </option>
                         </select>
                       ) : (
@@ -651,7 +652,7 @@ export default function Pos() {
                       </div>
                     </td>
                     <td className="num">{money(lineAmt(i))}</td>
-                    <td><button className="link" onClick={() => remove(i.medicineId)}>Remove</button></td>
+                    <td className="remove-cell"><button className="link" title={`Remove ${i.brandName}`} aria-label={`Remove ${i.brandName}`} onClick={() => remove(i.medicineId)}>✕</button></td>
                   </tr>
                 ))}
               </tbody>
@@ -664,20 +665,18 @@ export default function Pos() {
           <div className="checkout-heading">
             <span className="checkout-heading-mark" aria-hidden="true">360</span>
             <div>
-              <h2>Customer &amp; checkout</h2>
-              <p>Patient details, payment and bill total</p>
+              <h2>Customer &amp; Payment</h2>
             </div>
           </div>
 
           <section className="checkout-section">
             <div className="checkout-section-heading">
               <span className="checkout-step">01</span>
-              <div><h3>Customer details</h3><p>Start with the mobile number; the rest is optional</p></div>
+              <div><h3>Customer details</h3><p>Mobile number is required; the rest is optional</p></div>
             </div>
-            <div className="checkout-fields">
-              <label className="f">Mobile number
+            <label className="f">Mobile number *
                 <span style={{ display: 'flex', alignItems: 'stretch' }}>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', padding: '0 10px', border: '1px solid var(--border, #d5dedb)', borderRight: 0, borderRadius: '8px 0 0 8px', background: 'rgba(15,138,102,.08)', fontWeight: 700 }}>+91</span>
+                  <span className="nrb-prefix">+91</span>
                   <input required type="tel" inputMode="numeric" maxLength={14} placeholder="10-digit mobile number" value={cust.phone}
                     style={{ borderRadius: '0 8px 8px 0', flex: 1, minWidth: 0 }}
                     onChange={(e) => {
@@ -692,12 +691,7 @@ export default function Pos() {
                       });
                     }} />
                 </span>
-              </label>
-              <label className="f">Customer name{needsStatutoryDetails ? ' (required for H1/X/NDPS register entries)' : ' (optional)'}
-                <input required={needsStatutoryDetails} maxLength={120} placeholder="Customer name (optional)" value={cust.name} readOnly={Boolean(cust.patientRegNo && cust.name)}
-                  onChange={(e) => setCust({ ...cust, name: e.target.value })} />
-              </label>
-            </div>
+            </label>
             {patientLookup.status === 'searching' && <p className="checkout-help" role="status">Checking customer…</p>}
             {cust.patientRegNo && (
               <div className="alert ok checkout-status">✔ Registered customer{cust.name ? `: ${cust.name}` : ''} ({cust.patientRegNo})</div>
@@ -729,26 +723,21 @@ export default function Pos() {
                 </label>
               </div>
             )}
-            <label className="f full">Address (optional)
-              <textarea rows={2} maxLength={500} placeholder="House no., street, area" value={cust.address}
-                onChange={(e) => setCust({ ...cust, address: e.target.value })} />
-            </label>
-            <label className="f full">Customer GSTIN (only for clinics, hospitals and other registered buyers)
-              <input maxLength={15} placeholder="Leave empty for normal customers" value={cust.gstin || ''}
-                onChange={(e) => setCust({ ...cust, gstin: e.target.value.toUpperCase() })} />
-            </label>
             <div className="checkout-fields">
-              <label className="f">Medicine type (optional)
-                <select value={patientType} onChange={(e) => setPatientType(e.target.value)}>
-                  <option value="">Select type</option>
-                  <option value="PEDIATRIC">Pediatric</option>
-                  <option value="ADULT">Adult</option>
-                </select>
+              <label className="f">Customer name{needsStatutoryDetails ? ' *' : ''}
+                <input required={needsStatutoryDetails} maxLength={120} placeholder={needsStatutoryDetails ? 'Required for H1/X/NDPS' : 'Optional'}
+                  value={cust.name} readOnly={Boolean(cust.patientRegNo && cust.name)}
+                  onChange={(e) => setCust({ ...cust, name: e.target.value })} />
               </label>
-              <label className="f">Refer doctor name{needsStatutoryDetails ? ' (required)' : ' (optional)'}
-                <input required={needsStatutoryDetails} placeholder="Doctor name" value={doc.name} onChange={(e) => setDoc({ ...doc, name: e.target.value })} />
+              <label className="f">Doctor name{needsStatutoryDetails ? ' *' : ''}
+                <input required={needsStatutoryDetails} maxLength={120} placeholder={needsStatutoryDetails ? 'Required for H1/X/NDPS' : 'Optional'}
+                  value={doc.name} onChange={(e) => setDoc({ ...doc, name: e.target.value })} />
               </label>
             </div>
+            <label className="f full">Customer address
+              <textarea rows={2} maxLength={500} placeholder="Optional" value={cust.address}
+                onChange={(e) => setCust({ ...cust, address: e.target.value })} />
+            </label>
           </section>
 
           {needsRx && <section className="checkout-section">
@@ -784,11 +773,11 @@ export default function Pos() {
           <section className="checkout-section">
             <div className="checkout-section-heading">
               <span className="checkout-step">02</span>
-              <div><h3>Payment</h3><p>Choose how this bill will be paid</p></div>
+              <div><h3>Payment</h3><p>Choose how the customer pays</p></div>
             </div>
             <label className="f">Payment method
               <select value={pay} onChange={(e) => setPay(e.target.value)}>
-                <option value="CASH">Cash</option><option value="UPI">UPI</option><option value="CARD">Card</option><option value="CREDIT">Customer credit</option>
+                <option value="CASH">Cash</option><option value="UPI">UPI</option><option value="CARD">Card</option><option value="CREDIT">Customer credit</option><option value="OTHER">Others</option>
               </select>
             </label>
             <label className="checkout-checkbox">

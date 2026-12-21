@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import api, { errMsg } from '../api';
 import { useAuth } from '../auth';
 import { money } from '../fmt';
@@ -7,7 +8,8 @@ import { Empty, ExpiryChip } from '../components/ui';
 export default function Inventory() {
   const { hasRole } = useAuth();
   const canAct = hasRole('ADMIN', 'MANAGER', 'PHARMACIST');
-  const [tab, setTab] = useState('expiry');
+  const location = useLocation();
+  const [tab, setTab] = useState(location.state?.tab === 'low' ? 'low' : 'expiry');
   const [days, setDays] = useState(90);
   const [rows, setRows] = useState([]);
   const [low, setLow] = useState([]);
@@ -69,12 +71,23 @@ export default function Inventory() {
       {tab === 'low' && (
         <div className="scroll">
           <table className="tbl">
-            <thead><tr><th>Medicine</th><th className="num">In stock (units)</th><th className="num">Reorder level</th></tr></thead>
-            <tbody>{low.map((r) => <tr key={r.medicineId}><td>{r.name}</td><td className="num">{r.stock}</td><td className="num">{r.reorderLevel}</td></tr>)}</tbody>
+            <thead><tr><th>Medicine</th><th className="num">In stock (units)</th><th className="num">Received (units)</th><th className="num">Left</th><th className="num">Reorder level</th><th>Status</th></tr></thead>
+            <tbody>{low.map((r) => (
+              <tr key={r.medicineId}>
+                <td>{r.name}</td>
+                <td className="num">{r.stock}</td>
+                <td className="num">{r.received > 0 ? r.received : '—'}</td>
+                <td className="num">{r.received > 0 ? `${Math.round((Number(r.stock) * 100) / Number(r.received))}%` : '—'}</td>
+                <td className="num">{r.reorderLevel > 0 ? r.reorderLevel : '—'}</td>
+                <td>{Number(r.stock) <= 0
+                  ? <span className="badge CANCELLED">Out of stock</span>
+                  : <span className="badge OPEN">Low stock</span>}</td>
+              </tr>
+            ))}</tbody>
           </table>
         </div>
       )}
-      {tab === 'low' && !low.length && <Empty>Everything is above its reorder level.</Empty>}
+      {tab === 'low' && !low.length && <Empty>No medicine is low or out of stock.</Empty>}
     </>
   );
 }

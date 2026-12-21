@@ -698,3 +698,26 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; colo
 }
 .nrb-gst-incl { align-self: end; min-height: 40px; padding: 6px 10px; }
 @media (max-width: 760px) { .nrb-gst-incl { grid-column: 1 / -1; } }
+
+/* Generate Medical Bills: compact cart rows */
+.pos-cart th, .pharmacy-main .tbl.pos-cart thead th { padding: 4px 8px; white-space: nowrap; }
+.pos-cart td, .pharmacy-main .tbl.pos-cart tbody td { padding: 10px 8px; vertical-align: middle; }
+.pos-cart td.item-cell { min-width: 150px; max-width: 220px; }
+.pos-cart td.item-cell small { display: block; line-height: 1.35; margin-top: 2px; }
+.pos-cart input.qty, .pharmacy-main .tbl.pos-cart input.qty { width: 64px; min-width: 64px; padding: 7px 6px; text-align: center; }
+.pos-cart .discount-control { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+.pos-cart .discount-control .btn.sm { padding: 6px 12px; white-space: nowrap; }
+.pos-cart select.sell-select, .pharmacy-main .tbl.pos-cart select.sell-select { width: 200px; min-width: 200px; padding: 7px 28px 7px 10px; font-size: 13px; font-weight: 600; text-overflow: ellipsis; }
+.pos-cart td.remove-cell, .pharmacy-main .tbl.pos-cart tbody td.remove-cell { width: 28px; padding-left: 2px; padding-right: 10px; text-align: center; }
+.pos-cart td.remove-cell .link { font-size: 16px; font-weight: 700; color: var(--red, #c0392b); padding: 2px 4px; }
+
+/* Dashboard: Needs restock list under Stock Summary */
+.dash-restock { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
+.dash-restock-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.dash-restock-head h3 { margin: 0; font-size: 14px; }
+.dash-restock-head a { font-size: 12px; font-weight: 700; color: var(--primary); }
+.dash-restock ul { list-style: none; margin: 0; padding: 0; }
+.dash-restock li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 5px 0; font-size: 13px; border-bottom: 1px dashed #e6ece9; }
+.dash-restock li:last-child { border-bottom: 0; }
+.dash-restock-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.dash-restock-more, .dash-restock-empty { color: var(--muted); font-size: 12px; margin: 4px 0 0; }

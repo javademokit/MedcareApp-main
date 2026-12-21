@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { date, money } from '../fmt';
 import { Empty } from './ui';
 
@@ -135,6 +136,25 @@ export default function DashboardOverview({ model, onRefresh, refreshing, dataEr
                 </li>
               ))}
             </ul>
+          </div>
+          <div className="dash-restock">
+            <div className="dash-restock-head">
+              <h3>Needs restock</h3>
+              <Link to="/inventory" state={{ tab: 'low' }}>View all</Link>
+            </div>
+            {data.restockList?.length ? (
+              <ul>
+                {data.restockList.slice(0, 6).map((item) => (
+                  <li key={item.medicineId}>
+                    <span className="dash-restock-name">{item.name}</span>
+                    {item.status === 'OUT'
+                      ? <span className="badge CANCELLED">Out of stock</span>
+                      : <span className="badge OPEN">{item.stock} left</span>}
+                  </li>
+                ))}
+                {data.restockList.length > 6 && <li className="dash-restock-more">+{data.restockList.length - 6} more</li>}
+              </ul>
+            ) : <p className="dash-restock-empty">All medicines are in stock.</p>}
           </div>
         </section>
       </div>

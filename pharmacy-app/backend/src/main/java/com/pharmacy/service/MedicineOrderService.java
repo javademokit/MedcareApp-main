@@ -141,6 +141,23 @@ public class MedicineOrderService {
     }
 
     public void sendToSupplier(String supplierId, String message, String format) {
+        send(supplierId, this::list, message, format);
+    }
+
+    /** PDF purchase order for any list of order lines (used by the Supplier Sell Catalog page). */
+    public byte[] exportItemsPdf(String supplierId, List<MedicineOrder> items, String note) {
+        if (items == null || items.isEmpty()) throw ApiException.bad("Add at least one item before downloading an order.");
+        Supplier supplier = supplierId == null || supplierId.isBlank() ? null : suppliers.findById(supplierId).orElse(null);
+        return buildPdf(items, supplier, note);
+    }
+
+    /** Emails the given order lines to the supplier as PDF and/or Excel. Same rules as the Supplier Order page. */
+    public void sendItemsToSupplier(String supplierId, List<MedicineOrder> items, String message, String format) {
+        send(supplierId, () -> items, message, format);
+    }
+
+    /** Checks run in the same order as before: SMTP, supplier, then the order lines. */
+    private void send(String supplierId, java.util.function.Supplier<List<MedicineOrder>> lines, String message, String format) {
         JavaMailSender mail = emailSettings.sender();
         String fromAddr = emailSettings.fromAddress();
         String fromName = emailSettings.fromName();
@@ -157,8 +174,8 @@ public class MedicineOrderService {
         if (supplier.getEmail() == null || supplier.getEmail().isBlank())
             throw ApiException.bad("This supplier has no email address. Add one on the Suppliers page.");
 
-        List<MedicineOrder> currentOrders = list();
-        if (currentOrders.isEmpty()) throw ApiException.bad("Add at least one item before emailing an order.");
+        List<MedicineOrder> currentOrders = lines.get();
+        if (currentOrders == null || currentOrders.isEmpty()) throw ApiException.bad("Add at least one item before emailing an order.");
         String fmt = format == null ? "BOTH" : format.trim().toUpperCase();
         if (!List.of("PDF", "EXCEL", "BOTH").contains(fmt)) throw ApiException.bad("Choose PDF, Excel or both.");
         byte[] excel = "PDF".equals(fmt) ? null : buildExcel(currentOrders);
