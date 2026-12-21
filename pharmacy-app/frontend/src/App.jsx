@@ -4,6 +4,7 @@ import Layout from './components/Layout';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import Pos from './pages/Pos';
+import NonRegisterBill from './pages/NonRegisterBill';
 import Medicines from './pages/Medicines';
 import Inventory from './pages/Inventory';
 import Purchases from './pages/Purchases';
@@ -38,6 +39,12 @@ function AdminOnly({ children }) {
   return hasRole('ADMIN') ? children : <Navigate to="/" replace />;
 }
 
+// Same roles that can open "Generate Medical Bills" in the menu.
+function BillingRoles({ children }) {
+  const { hasRole } = useAuth();
+  return hasRole('ADMIN', 'MANAGER', 'PHARMACIST', 'CASHIER') ? children : <Navigate to="/" replace />;
+}
+
 function LoginPage() {
   return (
     <div className="site-frame">
@@ -55,6 +62,7 @@ export default function App() {
       <Route element={<Protected><Layout /></Protected>}>
         <Route index element={<Dashboard />} />
         <Route path="pos" element={<Pos />} />
+        <Route path="non-register-bill" element={<BillingRoles><NonRegisterBill /></BillingRoles>} />
         <Route path="sales" element={<Sales />} />
         <Route path="audit" element={<AuditRuns />} />
         <Route path="audit/:id" element={<AuditRunDetail />} />

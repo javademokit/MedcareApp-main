@@ -42,6 +42,9 @@ export default function Invoice({ sale, onClose }) {
   const cancelled = sale.status === 'CANCELLED';
   const gstRates = [...new Set(sale.items.map((l) => Number(l.gstPercent)))];
   const oneRate = gstRates.length === 1 ? gstRates[0] : null;
+  const isManual = (line) => line.itemSource === 'MANUAL';
+  const hasManual = sale.items.some(isManual);
+  const hasExclusiveManual = sale.items.some((l) => isManual(l) && !l.priceIncludesGst);
   const discountLabel = (line) => {
     const amt = Number(line.discountAmount ?? 0);
     return amt > 0 ? `${money(amt)} (${(Number(line.discountPercent) || 0).toFixed(2)}%)` : '—';
@@ -103,17 +106,27 @@ export default function Invoice({ sale, onClose }) {
         </section>
 
         <section>
-          <h4>Medicine details</h4>
+          <h4>{hasManual ? 'Item details' : 'Medicine details'}</h4>
           <div className="scroll invoice-table-scroll">
             <table className="inv2-table">
               <thead>
-                <tr><th>Medicine</th><th>Batch</th><th>Expiry</th><th>HSN</th><th className="r">Qty</th><th className="r">MRP</th><th className="r">Discount</th><th className="r">GST</th><th className="r">Amount</th></tr>
+                <tr><th>{hasManual ? 'Item' : 'Medicine'}</th><th>Batch</th><th>Expiry</th><th>HSN</th><th className="r">Qty</th><th className="r">{hasManual ? 'MRP / Rate' : 'MRP'}</th><th className="r">Discount</th><th className="r">GST</th><th className="r">Amount</th></tr>
               </thead>
               <tbody>
                 {sale.items.map((l, i) => (
                   <tr key={i}>
-                    <td>{l.name}</td><td>{l.batchNo}</td><td>{date(l.expiryDate)}</td><td>{l.hsn}</td>
-                    <td className="r">{l.qty}</td><td className="r">{money(l.mrp)}</td><td className="r">{discountLabel(l)}</td>
+                    <td>
+                      {l.name}
+                      {isManual(l) && (
+                        <div className="inv2-small">
+                          {l.itemType === 'GENERAL_PRODUCT' ? 'General product' : 'Medicine'} · not in catalogue
+                          {l.priceIncludesGst ? '' : ' · rate excl. GST'}
+                          {l.remarks ? ` · ${l.remarks}` : ''}
+                        </div>
+                      )}
+                    </td>
+                    <td>{l.batchNo}</td><td>{date(l.expiryDate)}</td><td>{l.hsn}</td>
+                    <td className="r">{l.qty}{isManual(l) && l.unit ? ` ${l.unit}` : ''}</td><td className="r">{money(l.mrp)}</td><td className="r">{discountLabel(l)}</td>
                     <td className="r">{Number(l.gstPercent)}%</td><td className="r">{money(l.total)}</td>
                   </tr>
                 ))}
@@ -144,7 +157,7 @@ export default function Invoice({ sale, onClose }) {
           <div>
             <h4>Terms &amp; Conditions</h4>
             <ol className="inv2-terms">{INVOICE_TERMS.map((term) => <li key={term}>{term}</li>)}</ol>
-            <div className="inv2-small">MRP is inclusive of GST.</div>
+            <div className="inv2-small">MRP is inclusive of GST.{hasExclusiveManual ? ' For items marked "rate excl. GST", GST is added to the rate.' : ''}</div>
             <div className="inv2-small inv2-by">
               Dispensed by: {sale.dispensedBy || sale.createdBy}
               {sale.pharmacistRegNo && <> · Registered pharmacist Reg. No: {sale.pharmacistRegNo}</>}

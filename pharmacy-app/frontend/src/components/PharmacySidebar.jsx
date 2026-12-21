@@ -10,6 +10,7 @@ import {
   ChevronDown,
   ClipboardCheck,
   ClipboardList,
+  FilePenLine,
   FilePlus2,
   LayoutDashboard,
   LogOut,
@@ -34,6 +35,7 @@ const MENU = [
     icon: ReceiptText,
     children: [
       { id: 'new-invoice', label: 'Generate Medical Bills', icon: FilePlus2, path: '/pos', roles: ['ADMIN', 'MANAGER', 'PHARMACIST', 'CASHIER'] },
+      { id: 'non-register-bill', label: 'Generate Non-Register Bill', icon: FilePenLine, path: '/non-register-bill', roles: ['ADMIN', 'MANAGER', 'PHARMACIST', 'CASHIER'] },
       { id: 'invoices', label: 'Customer Invoices', icon: ReceiptText, path: '/sales' },
     ],
   },

@@ -169,6 +169,8 @@ public class ReturnsService {
         Map<String, Integer> thisReturn = new HashMap<>();
         for (SalesReturnItemReq req : r.items()) {
             if (req.qty() <= 0) throw ApiException.bad("Return quantity must be more than zero.");
+            if (req.batchId() == null || req.batchId().isBlank() || "null".equals(req.batchId()))
+                throw ApiException.bad("Manually added (non-registered) items have no stock batch and cannot be returned here.");
             int sold = 0;
             BigDecimal soldAmount = BigDecimal.ZERO;
             Sale.Line first = null;

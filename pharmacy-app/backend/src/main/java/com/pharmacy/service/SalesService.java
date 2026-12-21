@@ -34,6 +34,10 @@ public class SalesService {
     static final Set<String> RESTRICTED = Set.of("H", "H1", "X", "NDPS");
     private static final Set<String> STATUTORY_REGISTER_SCHEDULES = Set.of("H1", "X", "NDPS");
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
+    /** GST rates accepted for manually added items (Indian GST slabs, including the older 12% and 28%). */
+    static final Set<BigDecimal> MANUAL_ITEM_GST_RATES = Set.of(
+            new BigDecimal("0"), new BigDecimal("0.25"), new BigDecimal("3"), new BigDecimal("5"),
+            new BigDecimal("12"), new BigDecimal("18"), new BigDecimal("28"), new BigDecimal("40"));
 
     private final MedicineRepository medicines;
     private final SaleRepository sales;
@@ -150,6 +154,10 @@ public class SalesService {
 
     @Transactional
     public Sale create(SaleRequest req, Authentication auth) {
+        List<SaleItemReq> catalogItems = req.items() == null ? List.of() : req.items();
+        List<ManualSaleItemReq> manualItems = req.manualItems() == null ? List.of() : req.manualItems();
+        if (catalogItems.isEmpty() && manualItems.isEmpty())
+            throw ApiException.bad("Add at least one item to the bill");
         validatePatientDetails(req.patientType(), req.patientAge());
         String customerPhone = PatientService.normalizePhone(req.customerPhone());
         String user = auth.getName();
@@ -173,7 +181,7 @@ public class SalesService {
             loyalty.discountFor(redeemer, req.redeemPoints(), new BigDecimal("999999999"));
         }
 
-        for (SaleItemReq it : req.items()) {
+        for (SaleItemReq it : catalogItems) {
             Medicine m = medicines.findById(it.medicineId()).filter(Medicine::isActive)
                     .orElseThrow(() -> ApiException.notFound("Medicine not found"));
             boolean restricted = RESTRICTED.contains(m.getSchedule());
@@ -215,6 +223,14 @@ public class SalesService {
                         .branchId(branchId).refType("SALE").at(LocalDateTime.now()).by(user).build());
             }
         }
+        // Items that are not in the catalogue: billed from the details the cashier typed in.
+        // They are never saved to the catalogue and never change stock.
+        LocalDate billDay = LocalDate.now(InventoryService.IST);
+        for (ManualSaleItemReq it : manualItems) {
+            validateManualItem(it, cap, billDay);
+            lines.add(buildManualLine(it, req.interState()));
+        }
+
         Patient patient = patients.resolveOrRegister(req.customerName(), customerPhone, req.customerAddress(),
                 req.patientType(), req.patientAge());
         String patientName = patient == null ? req.customerName() : patient.getName();
@@ -265,7 +281,9 @@ public class SalesService {
                     .dispensedBy(dispensingPharmacist.getUsername())
                     .pharmacistRegNo(dispensingPharmacist.getPharmacistRegNo()).at(saleAt).build());
         }
-        audit.log("SALE", "Sale", sale.getId(), sale.getInvoiceNo() + " Rs." + grand);
+        long manualCount = lines.stream().filter(Sale.Line::isManual).count();
+        audit.log("SALE", "Sale", sale.getId(), sale.getInvoiceNo() + " Rs." + grand
+                + (manualCount > 0 ? " (" + manualCount + " manual item" + (manualCount == 1 ? "" : "s") + ")" : ""));
         boolean smsEnabled = (req.sendSms() == null || req.sendSms()) && smsSettings.isBillSmsEnabled();
         Runnable sendSms = () -> {
             if (!smsEnabled) return;
@@ -299,13 +317,71 @@ public class SalesService {
         BigDecimal cgst = BigDecimal.ZERO.setScale(2), sgst = cgst, igst = cgst;
         if (interState) igst = tax;
         else { cgst = tax.divide(BigDecimal.valueOf(2), 2, RoundingMode.HALF_UP); sgst = tax.subtract(cgst); }
-        return Sale.Line.builder().medicineId(m.getId()).batchId(b.getId()).supplierId(b.getSupplierId())
+        return Sale.Line.builder().itemSource(Sale.SOURCE_CATALOG)
+                .medicineId(m.getId()).batchId(b.getId()).supplierId(b.getSupplierId())
                 .name(m.getBrandName()).schedule(m.getSchedule())
                 .batchNo(b.getBatchNo()).expiryDate(b.getExpiryDate()).hsn(m.getHsnCode()).gstPercent(m.getGstPercent())
                 .mrp(b.getMrp()).unitPrice(unitPrice).qty(qty).discountPercent(discountPercent)
                 .discountAmount(discountAmount).taxable(taxable).cgst(cgst)
                 .sgst(sgst).igst(igst).total(total).build();
     }
+
+    /** Checks a manually typed item beyond the request annotations: tax slab, discount limit, expiry. */
+    static void validateManualItem(ManualSaleItemReq it, int discountCapPercent, LocalDate today) {
+        String name = it.name() == null ? "" : it.name().trim();
+        if (name.isEmpty()) throw ApiException.bad("Item name is required");
+        if (it.qty() < 1) throw ApiException.bad(name + ": quantity must be at least 1");
+        if (it.unitPrice() == null || it.unitPrice().signum() <= 0)
+            throw ApiException.bad(name + ": price per unit must be more than zero");
+        if (it.gstPercent() == null || MANUAL_ITEM_GST_RATES.stream().noneMatch(r -> r.compareTo(it.gstPercent()) == 0))
+            throw ApiException.bad(name + ": GST % must be one of 0, 0.25, 3, 5, 12, 18, 28 or 40");
+        BigDecimal discount = it.discountPercent() == null ? BigDecimal.ZERO : it.discountPercent();
+        if (discount.signum() < 0 || discount.compareTo(HUNDRED) > 0)
+            throw ApiException.bad(name + ": discount must be between 0% and 100%");
+        if (discount.compareTo(BigDecimal.valueOf(discountCapPercent)) > 0)
+            throw ApiException.bad("Discount cannot exceed your limit of " + discountCapPercent + "%.");
+        if (it.expiryDate() != null && it.expiryDate().isBefore(today))
+            throw ApiException.bad(name + " expired on " + it.expiryDate() + " and cannot be sold");
+    }
+
+    /**
+     * Prices a manual line. Subtotal = price x qty; discount = subtotal x discount%.
+     * If the price excludes GST (default): taxable = subtotal - discount, GST = taxable x rate, total = taxable + GST.
+     * If the price includes GST (like an MRP): total = subtotal - discount and GST is taken out of it,
+     * exactly like catalogue medicines.
+     */
+    static Sale.Line buildManualLine(ManualSaleItemReq it, boolean interState) {
+        BigDecimal rate = it.gstPercent();
+        BigDecimal unitPrice = it.unitPrice().setScale(2, RoundingMode.HALF_UP);
+        BigDecimal discountPercent = it.discountPercent() == null ? BigDecimal.ZERO : it.discountPercent();
+        boolean inclusive = Boolean.TRUE.equals(it.priceIncludesGst());
+        BigDecimal gross = unitPrice.multiply(BigDecimal.valueOf(it.qty())).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal discountAmount = gross.multiply(discountPercent).divide(HUNDRED, 2, RoundingMode.HALF_UP);
+        BigDecimal afterDiscount = gross.subtract(discountAmount);
+        BigDecimal taxable, tax, total;
+        if (inclusive) {
+            total = afterDiscount;
+            taxable = total.multiply(HUNDRED).divide(HUNDRED.add(rate), 2, RoundingMode.HALF_UP);
+            tax = total.subtract(taxable);
+        } else {
+            taxable = afterDiscount;
+            tax = taxable.multiply(rate).divide(HUNDRED, 2, RoundingMode.HALF_UP);
+            total = taxable.add(tax);
+        }
+        BigDecimal cgst = BigDecimal.ZERO.setScale(2), sgst = cgst, igst = cgst;
+        if (interState) igst = tax;
+        else { cgst = tax.divide(BigDecimal.valueOf(2), 2, RoundingMode.HALF_UP); sgst = tax.subtract(cgst); }
+        return Sale.Line.builder().itemSource(Sale.SOURCE_MANUAL)
+                .medicineId(null).batchId(null).supplierId(null)
+                .name(it.name().trim()).itemType(it.itemType()).unit(it.unit().trim())
+                .priceIncludesGst(inclusive).remarks(blankToNull(it.remarks()))
+                .batchNo(blankToNull(it.batchNo())).expiryDate(it.expiryDate()).hsn(blankToNull(it.hsn()))
+                .gstPercent(rate).mrp(unitPrice).unitPrice(unitPrice).qty(it.qty())
+                .discountPercent(discountPercent).discountAmount(discountAmount)
+                .taxable(taxable).cgst(cgst).sgst(sgst).igst(igst).total(total).build();
+    }
+
+    private static String blankToNull(String s) { return s == null || s.isBlank() ? null : s.trim(); }
 
     static BigDecimal discountedLineTotal(BigDecimal gross, BigDecimal discountAmount) {
         return gross.subtract(discountAmount).setScale(2, RoundingMode.HALF_UP);
@@ -403,6 +479,7 @@ public class SalesService {
         if (!"COMPLETED".equals(s.getStatus())) throw ApiException.conflict("Invoice is already cancelled");
         String user = AuditService.currentUser();
         for (Sale.Line l : s.getItems()) {
+            if (l.isManual() || l.getBatchId() == null) continue;   // manual items never took stock
             mongo.updateFirst(query(where("id").is(l.getBatchId())
                     .and("branchId").is(BranchContext.requireBranchId())),
                     new Update().inc("qtyAvailable", l.getQty()), Batch.class);

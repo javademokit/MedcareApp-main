@@ -218,13 +218,36 @@ public final class Dto {
 
     public record SaleItemReq(@NotBlank String medicineId, @Min(1) int qty,
                               @DecimalMin("0.0") BigDecimal discountAmountPerPack) {}
+    /**
+     * An item that is not in the medicine/product catalogue, typed in by the cashier at billing time.
+     * It is saved only on the invoice (Sale.Line with itemSource=MANUAL) and never added to the catalogue
+     * or to stock.
+     */
+    public record ManualSaleItemReq(
+            @NotBlank(message = "Item name is required") @Size(max = 150) String name,
+            @NotBlank(message = "Item type is required")
+            @Pattern(regexp = "MEDICINE|GENERAL_PRODUCT", message = "Item type must be MEDICINE or GENERAL_PRODUCT") String itemType,
+            @Min(value = 1, message = "Quantity must be at least 1") @Max(value = 100000, message = "Quantity is too large") int qty,
+            @NotBlank(message = "Unit is required") @Size(max = 20) String unit,
+            @NotNull(message = "Price per unit is required") @DecimalMin(value = "0.01", message = "Price per unit must be more than zero")
+            @DecimalMax(value = "1000000", message = "Price per unit is too large") @Digits(integer = 7, fraction = 2) BigDecimal unitPrice,
+            @DecimalMin(value = "0", message = "Discount cannot be negative")
+            @DecimalMax(value = "100", message = "Discount cannot be more than 100%") BigDecimal discountPercent,
+            @NotNull(message = "GST % is required") BigDecimal gstPercent,
+            Boolean priceIncludesGst,
+            @Size(max = 40) String batchNo,
+            LocalDate expiryDate,
+            @Size(max = 8) @Pattern(regexp = "^$|^[0-9]{4,8}$", message = "HSN code must be 4 to 8 digits") String hsn,
+            @Size(max = 300) String remarks) {}
+    /** At least one of items (catalogue) or manualItems must be given; checked in SalesService. */
     public record SaleRequest(@Size(max = 120) String customerName, @NotBlank @Size(max = 20) String customerPhone,
                               @Size(max = 500) String customerAddress, PatientType patientType,
                               @Min(0) @Max(120) Integer patientAge, @Size(max = 120) String doctorName,
                               @Size(max = 100) String doctorRegNo, @Size(max = 50) String dispensingPharmacistUsername,
                               boolean interState, @NotBlank String paymentMode,
-                              @NotEmpty @Valid List<SaleItemReq> items, Boolean sendSms, Integer redeemPoints,
-                              @Size(max = 15) String customerGstin) {}
+                              @Valid List<SaleItemReq> items, Boolean sendSms, Integer redeemPoints,
+                              @Size(max = 15) String customerGstin,
+                              @Valid @Size(max = 100, message = "A bill can have at most 100 manual items") List<ManualSaleItemReq> manualItems) {}
     public record DiscountSettingsUpdateRequest(@Min(0) @Max(100) int pharmacistDiscountPercent) {}
     public record DiscountSettingsResponse(int pharmacistDiscountPercent, int staffDiscountPercent,
                                            int adminDiscountPercent, String updatedBy,

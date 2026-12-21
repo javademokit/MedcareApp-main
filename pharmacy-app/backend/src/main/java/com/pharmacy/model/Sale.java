@@ -52,10 +52,32 @@ public class Sale {
     private String pharmacyDrugLicenceNo;
     private String pharmacyGstin;
 
+    /** Line comes from the registered medicine catalogue (stock is deducted from a batch). */
+    public static final String SOURCE_CATALOG = "CATALOG";
+    /** Line was typed in by the cashier; no catalogue medicine, no batch and no stock movement. */
+    public static final String SOURCE_MANUAL = "MANUAL";
+
+    /** True when at least one line of this bill was added manually (non-registered item). */
+    public boolean hasManualItems() {
+        return items != null && items.stream().anyMatch(Line::isManual);
+    }
+
     @Data @Builder @NoArgsConstructor @AllArgsConstructor
     public static class Line {
+        /** CATALOG or MANUAL. Bills saved before this field existed have null, which means CATALOG. */
+        private String itemSource;
+        /** Null for MANUAL lines: the item is not in the medicine catalogue. */
         private String medicineId;
+        /** Null for MANUAL lines: no stock batch is used. */
         private String batchId;
+        /** MANUAL lines only: MEDICINE or GENERAL_PRODUCT. */
+        private String itemType;
+        /** MANUAL lines only: Piece, Bottle, Strip, Box, ... */
+        private String unit;
+        /** MANUAL lines only: whether the price typed in already included GST. */
+        private Boolean priceIncludesGst;
+        /** MANUAL lines only: free-text note from the cashier. */
+        private String remarks;
         private String supplierId;
         private String name;
         private String schedule;
@@ -73,5 +95,7 @@ public class Sale {
         @Field(targetType = FieldType.DECIMAL128) private BigDecimal sgst;
         @Field(targetType = FieldType.DECIMAL128) private BigDecimal igst;
         @Field(targetType = FieldType.DECIMAL128) private BigDecimal total;
+
+        public boolean isManual() { return SOURCE_MANUAL.equals(itemSource); }
     }
 }

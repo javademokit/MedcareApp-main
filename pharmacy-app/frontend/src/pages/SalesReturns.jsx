@@ -72,9 +72,11 @@ export default function SalesReturns() {
             <>
               <p style={{ marginTop: 12 }}><strong>{sale.invoiceNo}</strong> <button className="btn ghost sm" onClick={() => setSale(null)}>Choose another bill</button></p>
               <table className="tbl"><thead><tr><th>Medicine</th><th>Batch</th><th>Sold</th><th>Return qty</th></tr></thead>
-                <tbody>{(sale.items || []).map((i) => (
-                  <tr key={i.batchId}><td>{i.name}</td><td>{i.batchNo}</td><td>{i.qty}</td>
-                    <td><input type="number" min="0" max={i.qty} style={{ width: 90 }} value={qty[i.batchId] ?? ''} onChange={(e) => setQty({ ...qty, [i.batchId]: e.target.value })} /></td></tr>
+                <tbody>{(sale.items || []).map((i, idx) => (
+                  <tr key={i.batchId || `manual-${idx}`}><td>{i.name}{i.itemSource === 'MANUAL' && <small style={{ color: 'var(--muted)' }}> · manual item</small>}</td><td>{i.batchNo}</td><td>{i.qty}</td>
+                    <td>{i.itemSource === 'MANUAL' || !i.batchId
+                      ? <small style={{ color: 'var(--muted)' }}>Not returnable (not in stock)</small>
+                      : <input type="number" min="0" max={i.qty} style={{ width: 90 }} value={qty[i.batchId] ?? ''} onChange={(e) => setQty({ ...qty, [i.batchId]: e.target.value })} />}</td></tr>
                 ))}</tbody></table>
               <div className="au-flt" style={{ marginTop: 12 }}>
                 <input placeholder="Reason" value={reason} onChange={(e) => setReason(e.target.value)} style={{ flex: 1 }} />
