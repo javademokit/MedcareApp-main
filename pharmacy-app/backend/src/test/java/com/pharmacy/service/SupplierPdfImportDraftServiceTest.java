@@ -69,6 +69,7 @@ class SupplierPdfImportDraftServiceTest {
         assertEquals("manager", stored.get().getCreatedBy());
         SupplierPdfImportDraft.Line storedLine = stored.get().getInvoice().lines().get(0);
         assertEquals(2, storedLine.qty());
+        assertEquals(new BigDecimal("3764.00"), stored.get().getInvoice().footer().invoiceAmount());
         assertEquals("Medicine", storedLine.supplierItemName());
         assertEquals("B-1", storedLine.batchNo());
         assertNull(storedLine.freeQty());
@@ -94,6 +95,7 @@ class SupplierPdfImportDraftServiceTest {
         verify(imports).importReviewedStored(request.capture(), any(byte[].class),
                 org.mockito.ArgumentMatchers.eq("invoice.pdf"));
         assertEquals(List.of(invoice.lines().get(0)), request.getValue().invoice().lines());
+        assertEquals(new BigDecimal("3764.00"), request.getValue().invoice().grandTotal());
         assertFalse(request.getValue().invoice().reviewConfirmed());
         verify(mongo).remove(stored);
     }
@@ -114,7 +116,9 @@ class SupplierPdfImportDraftServiceTest {
                         LocalDate.of(2028, 9, 30), new BigDecimal("54.40"), "30049079",
                         new BigDecimal("15.20"), null, null, null, null,
                         new BigDecimal("30.40"), null, null, null)),
-                null, List.of(), false, false, null, null, null, null));
+                new SupplierPdfImportDraft.Footer(null, null, null, null, new BigDecimal("3764.00"),
+                        null, null, null, null, null, null),
+                List.of(), false, false, null, null, null, null));
         return draft;
     }
 
@@ -123,7 +127,7 @@ class SupplierPdfImportDraftServiceTest {
                 LocalDate.of(2028, 9, 30), new BigDecimal("54.40"),
                 new BigDecimal("15.20"), "30049079", new BigDecimal("30.40"));
         return new SupplierPdfInvoice("INV-1", LocalDate.of(2026, 12, 13),
-                List.of(line), List.of(), false, false);
+                List.of(line), List.of(), false, false, new BigDecimal("3764.00"));
     }
 
     private static MockMultipartFile pdf() {

@@ -236,6 +236,9 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; colo
 .pdf-import-table td:nth-child(6) input { width: 82px; }
 .pdf-import-table td:nth-child(7) input { width: 92px; }
 .pdf-import-table td:nth-child(8) input { width: 96px; }
+.pdf-import-table .pdf-grand-total td:first-child { width: auto; text-align: right; font-weight: 700; }
+.pdf-import-table .pdf-grand-total td:last-child { width: 96px; }
+.pdf-import-table .pdf-grand-total td:last-child input { width: 96px; font-weight: 700; }
 .pdf-import-table .pdf-ocr-missing { border-color: #d98a18; background: #fff8e9; }
 .manual-grn-table { width: 100%; min-width: 980px; table-layout: fixed; }
 .manual-grn-table th { padding: 9px 8px; }

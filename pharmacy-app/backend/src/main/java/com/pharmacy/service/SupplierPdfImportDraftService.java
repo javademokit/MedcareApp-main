@@ -105,8 +105,11 @@ public class SupplierPdfImportDraftService {
                         line.batchNo(), line.expiryDate(), line.mrp(), line.hsnCode(), line.rate(),
                         null, null, null, null, line.totalAmount(), null, null, null))
                 .toList();
+        SupplierPdfImportDraft.Footer footer = invoice.grandTotal() == null ? null
+                : new SupplierPdfImportDraft.Footer(null, null, null, null, invoice.grandTotal(),
+                        null, null, null, null, null, null);
         return new SupplierPdfImportDraft.Invoice(invoice.invoiceNo(), invoice.invoiceDate(), null,
-                null, null, null, null, null, null, null, lines, null, invoice.ocrWarnings(),
+                null, null, null, null, null, null, null, lines, footer, invoice.ocrWarnings(),
                 invoice.reviewConfirmed(), invoice.aiAssisted(), null, null, null, null);
     }
 
@@ -117,7 +120,8 @@ public class SupplierPdfImportDraftService {
                         line.expiryDate(), line.mrp(), line.saleRate(), line.hsnCode(), line.lineTotal()))
                 .toList();
         return new SupplierPdfInvoice(invoice.invoiceNo(), invoice.invoiceDate(), lines,
-                invoice.ocrWarnings(), invoice.reviewConfirmed(), invoice.aiAssisted());
+                invoice.ocrWarnings(), invoice.reviewConfirmed(), invoice.aiAssisted(),
+                invoice.footer() == null ? null : invoice.footer().invoiceAmount());
     }
 
     private SupplierPdfImportDraft findOwned(String id, String username) {

@@ -164,7 +164,13 @@ public final class Dto {
     }
     public record SupplierPdfInvoice(
             String invoiceNo, LocalDate invoiceDate, List<SupplierPdfLine> lines, List<String> ocrWarnings,
-            boolean reviewConfirmed, boolean aiAssisted) {}
+            boolean reviewConfirmed, boolean aiAssisted,
+            BigDecimal grandTotal) { // typed by the user from the paper invoice, never read by the AI
+        public SupplierPdfInvoice(String invoiceNo, LocalDate invoiceDate, List<SupplierPdfLine> lines,
+                                  List<String> ocrWarnings, boolean reviewConfirmed, boolean aiAssisted) {
+            this(invoiceNo, invoiceDate, lines, ocrWarnings, reviewConfirmed, aiAssisted, null);
+        }
+    }
     public record SupplierPdfPreview(
             String supplierId, String supplierName, SupplierPdfInvoice invoice, boolean duplicateInvoice) {}
     public record SupplierPdfImportRequest(@NotBlank String supplierId,
