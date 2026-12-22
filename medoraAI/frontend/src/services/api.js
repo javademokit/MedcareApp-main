@@ -1,5 +1,5 @@
 // API service for Medora AI backend
-const BASE_URL = 'http://localhost:8080';
+const BASE_URL = import.meta.env.VITE_API_BASE || 'http://localhost:8081';
 
 // Ask a disease question via RAG
 export async function askDiseaseQuestion(question) {
@@ -8,30 +8,6 @@ export async function askDiseaseQuestion(question) {
     throw new Error('Failed to get answer from RAG service');
   }
   return response.json();
-}
-
-// Send a message to Kafka
-export async function sendKafkaMessage(message) {
-  const response = await fetch(`${BASE_URL}/api/kafka/send?message=${encodeURIComponent(message)}`, {
-    method: 'POST',
-  });
-  if (!response.ok) {
-    throw new Error('Failed to send Kafka message');
-  }
-  return response.text();
-}
-
-// Send a notification event via Kafka
-export async function sendNotificationEvent(eventData) {
-  const response = await fetch(`${BASE_URL}/api/kafka/send`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: `message=${encodeURIComponent(JSON.stringify(eventData))}`,
-  });
-  if (!response.ok) {
-    throw new Error('Failed to send notification event');
-  }
-  return response.text();
 }
 
 // Submit feedback for a RAG answer
@@ -87,6 +63,27 @@ export async function simulateWorkflow(message) {
   });
   if (!response.ok) {
     throw new Error('Failed to simulate workflow');
+  }
+  return response.json();
+}
+
+// Upload a bill (PDF or image) and get its details extracted by the local AI
+export async function extractBill(file) {
+  const form = new FormData();
+  form.append('file', file);
+  let response;
+  try {
+    response = await fetch(`${BASE_URL}/api/bills/extract`, { method: 'POST', body: form });
+  } catch {
+    throw new Error('Cannot reach the Medora AI backend. Make sure it is running on port 8081.');
+  }
+  if (!response.ok) {
+    let message = `Could not read this bill (error ${response.status}).`;
+    try {
+      const body = await response.json();
+      message = body.detail || body.message || message;
+    } catch { /* keep default message */ }
+    throw new Error(message);
   }
   return response.json();
 }

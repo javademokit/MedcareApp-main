@@ -28,7 +28,7 @@ public class MessageEntity {
     @Column
     private String status = "COMPLETE";
 
-    @Column(columnDefinition = "JSONB")
+    @Column(columnDefinition = "TEXT")
     private String sources;
 
     private String model;

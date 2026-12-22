@@ -1,9 +1,8 @@
 import { useState, useEffect } from 'react';
 import RagQuery from './pages/RagQuery';
-import KafkaMessage from './pages/KafkaMessage';
-import NotificationTester from './pages/NotificationTester';
 import AppointmentChat from './pages/AppointmentChat';
 import WorkflowGraph from './pages/WorkflowGraph';
+import BillExtract from './pages/BillExtract';
 import './App.css';
 
 function App() {
@@ -20,8 +19,7 @@ function App() {
     { id: 'rag', icon: '🔬', label: 'Disease Query' },
     { id: 'appointment', icon: '📅', label: 'Appointments' },
     { id: 'workflow', icon: '🔬', label: 'Workflow Graph' },
-    { id: 'kafka', icon: '📨', label: 'Kafka Messages' },
-    { id: 'notification', icon: '🔔', label: 'Notifications' },
+    { id: 'bill', icon: '🧾', label: 'Bill Extract' },
   ];
 
   return (
@@ -108,10 +106,6 @@ function App() {
                 <span>RAG Engine</span>
               </div>
               <div className="header-stat">
-                <span className="stat-dot blue"></span>
-                <span>Kafka Streaming</span>
-              </div>
-              <div className="header-stat">
                 <span className="stat-dot purple"></span>
                 <span>AI Chat Bot</span>
               </div>
@@ -142,8 +136,7 @@ function App() {
           {activeTab === 'rag' && <RagQuery />}
           {activeTab === 'appointment' && <AppointmentChat />}
           {activeTab === 'workflow' && <WorkflowGraph />}
-          {activeTab === 'kafka' && <KafkaMessage />}
-          {activeTab === 'notification' && <NotificationTester />}
+          {activeTab === 'bill' && <BillExtract />}
         </div>
       </main>
 
@@ -200,8 +193,6 @@ function App() {
                 <h4>Platform</h4>
                 <a href="#" onClick={() => setActiveTab('rag')}>Disease Query</a>
                 <a href="#" onClick={() => setActiveTab('appointment')}>Appointments</a>
-                <a href="#" onClick={() => setActiveTab('kafka')}>Kafka Streaming</a>
-                <a href="#" onClick={() => setActiveTab('notification')}>Notifications</a>
               </div>
               <div className="footer-link-group">
                 <h4>Company</h4>

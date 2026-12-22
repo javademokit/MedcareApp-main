@@ -1,0 +1,57 @@
+.bill-page { max-width: 1100px; margin: 0 auto; padding: 8px 4px 40px; text-align: left; }
+.bill-head h2 { margin: 0 0 4px; font-size: 1.6rem; color: #1e1b4b; }
+.bill-head p { margin: 0 0 18px; color: #64748b; }
+
+.bill-drop {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  min-height: 170px; padding: 24px; border: 2px dashed #c7d2fe; border-radius: 16px;
+  background: #f8faff; cursor: pointer; transition: border-color .15s, background .15s; text-align: center;
+}
+.bill-drop:hover, .bill-drop.drag { border-color: var(--primary, #6366f1); background: #eef2ff; }
+.bill-drop.has-file { min-height: 110px; }
+.bill-drop strong { color: #1e1b4b; }
+.bill-drop small { color: #64748b; }
+.bill-drop-icon { font-size: 28px; color: var(--primary, #6366f1); }
+.bill-file { display: flex; align-items: center; gap: 16px; text-align: left; }
+.bill-file img { width: 84px; height: 84px; object-fit: cover; border-radius: 10px; border: 1px solid #e2e8f0; }
+.bill-file div { display: flex; flex-direction: column; gap: 4px; }
+.bill-file-icon {
+  display: grid; place-items: center; width: 64px; height: 80px; border-radius: 8px;
+  background: #fee2e2; color: #b91c1c; font-weight: 800; font-size: 14px;
+}
+
+.bill-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 16px 0; }
+.bill-btn {
+  padding: 11px 22px; border: 0; border-radius: 10px; font-weight: 700; font-size: 15px; cursor: pointer;
+  background: linear-gradient(135deg, var(--primary, #6366f1), var(--accent, #06b6d4)); color: #fff;
+}
+.bill-btn:disabled { opacity: .5; cursor: not-allowed; }
+.bill-btn.ghost { background: #fff; color: var(--primary-dark, #4f46e5); border: 1.5px solid #c7d2fe; }
+.bill-wait { color: #64748b; font-size: 13px; }
+
+.bill-alert { padding: 12px 14px; border-radius: 10px; margin-bottom: 14px; font-size: 14px; line-height: 1.5; }
+.bill-alert.err { background: #fee2e2; color: #991b1b; }
+.bill-alert.warn { background: #fef3c7; color: #92400e; }
+
+.bill-meta { display: flex; flex-wrap: wrap; gap: 14px; color: #64748b; font-size: 13px; margin-bottom: 10px; }
+.bill-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 16px 18px; margin-bottom: 14px; box-shadow: 0 4px 14px rgba(30, 27, 75, .05); }
+.bill-card h3 { margin: 0 0 10px; font-size: 1.05rem; color: #1e1b4b; display: flex; align-items: center; gap: 8px; }
+.bill-count { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: #eef2ff; color: var(--primary-dark, #4f46e5); }
+.bill-muted { color: #94a3b8; margin: 0; }
+
+.bill-scroll { overflow-x: auto; }
+.bill-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.bill-table th, .bill-table td { padding: 8px 10px; border-bottom: 1px solid #f1f5f9; text-align: left; vertical-align: top; }
+.bill-table thead th { background: #f8fafc; color: #475569; font-size: 12px; text-transform: uppercase; letter-spacing: .03em; white-space: nowrap; }
+.bill-table .num { text-align: right; white-space: nowrap; }
+.bill-table.kv th { width: 220px; color: #64748b; font-weight: 600; }
+.bill-totals .bill-table.kv { max-width: 420px; margin-left: auto; }
+.bill-table tr.grand th, .bill-table tr.grand td { font-weight: 800; color: #1e1b4b; font-size: 15px; border-top: 2px solid #e2e8f0; }
+
+.bill-link { background: none; border: 0; padding: 0; color: var(--primary-dark, #4f46e5); font-weight: 600; cursor: pointer; }
+.bill-raw { margin-top: 10px; max-height: 320px; overflow: auto; padding: 12px; background: #0f172a; color: #e2e8f0; border-radius: 10px; font-size: 12px; white-space: pre-wrap; }
+
+.bill-name { min-width: 220px; font-weight: 600; color: #1e1b4b; }
+.bill-grand { display: flex; justify-content: flex-end; align-items: baseline; gap: 18px; margin-top: 12px; padding-top: 12px; border-top: 2px solid #e2e8f0; }
+.bill-grand span { color: #64748b; font-weight: 700; text-transform: uppercase; font-size: 13px; letter-spacing: .04em; }
+.bill-grand strong { font-size: 1.35rem; color: #1e1b4b; }

@@ -1,31 +1,27 @@
 server:
-  port: 8080
+  # 8081 so it can run next to the pharmacy backend (which uses 8080)
+  port: ${SERVER_PORT:8081}
   shutdown: graceful
 
 spring:
   application:
     name: medora-ai
 
-  # DataSource
+  # DataSource - embedded H2 database stored in ~/medora-ai-data (no PostgreSQL needed)
   datasource:
-    url: jdbc:postgresql://localhost:5432/medora_ai
-    username: ${POSTGRES_USER:rishabhaadi}
-    password: ${POSTGRES_PASSWORD:}
-    driver-class-name: org.postgresql.Driver
+    url: jdbc:h2:file:${MEDORA_DB_DIR:${user.home}/medora-ai-data}/medora;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;AUTO_SERVER=TRUE
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
 
-  # JPA
+  # JPA - tables are created/updated automatically from the entities
   jpa:
     hibernate:
-      ddl-auto: validate
+      ddl-auto: update
     open-in-view: false
     properties:
       hibernate:
         format_sql: true
-
-  # Flyway
-  flyway:
-    enabled: true
-    locations: classpath:db/migration
 
   # Spring AI - Ollama (lazy init to avoid blocking startup)
   ai:
@@ -38,13 +34,6 @@ spring:
       embedding:
         model: nomic-embed-text
 
-    # pgvector store - disabled until VectorStore bean is defined
-    vectorstore:
-      pgvector:
-        dimensions: 768
-        index-type: HNSW
-        distance-type: COSINE
-        initialize-schema: false
 
   # Async
   task:
@@ -101,7 +90,7 @@ medora:
     chat-per-minute: 30
     upload-per-hour: 10
   uploads:
-    directory: ${UPLOADS_DIR:/data/uploads}
+    directory: ${UPLOADS_DIR:${user.home}/medora-uploads}
 
 # DevTools - disabled to avoid classloader conflicts with LangGraph4j async execution
 devtools:
