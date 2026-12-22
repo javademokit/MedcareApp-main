@@ -721,3 +721,27 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; colo
 .dash-restock li:last-child { border-bottom: 0; }
 .dash-restock-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .dash-restock-more, .dash-restock-empty { color: var(--muted); font-size: 12px; margin: 4px 0 0; }
+
+/* Supplier Order: medicine name combo box */
+.mo-combo { position: relative; }
+.mo-combo > input { width: 100%; padding-right: 38px; }
+.mo-combo-toggle { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); border: 0; background: transparent; color: var(--muted); font-size: 14px; cursor: pointer; padding: 6px 8px; }
+.mo-combo-list { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 4px); max-height: 300px; overflow-y: auto; margin: 0; padding: 6px; list-style: none; background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 14px 34px rgba(16, 40, 30, .16); }
+.mo-combo-group { padding: 6px 10px 4px; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.mo-combo-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 10px; border-radius: 8px; cursor: pointer; font-size: 14px; color: var(--ink); }
+.mo-combo-item.on { background: #e8f4f1; }
+.mo-combo-name b { color: var(--primary-d, #0b6e51); }
+.mo-combo-meta { flex: none; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.mo-combo-new { margin-top: 4px; border-top: 1px dashed var(--line); border-radius: 0 0 8px 8px; color: var(--primary-d, #0b6e51); font-weight: 600; }
+
+/* Supplier Order: space between Edit and Remove */
+.order-actions { white-space: nowrap; }
+.order-actions .link + .link { margin-left: 14px; }
+
+/* Supplier Order: WhatsApp */
+.mo-wa-number { display: flex; align-items: stretch; }
+.mo-wa-number input { flex: 1; min-width: 0; border-radius: 0 8px 8px 0; }
+.mo-wa-use { display: inline-block; margin-top: 4px; font-size: 12px; }
+.medicine-order-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.btn.mo-wa-btn { display: inline-flex; align-items: center; gap: 8px; background: #25d366; border-color: #25d366; color: #fff; }
+.btn.mo-wa-btn:hover:not(:disabled) { background: #1ebe5a; border-color: #1ebe5a; }

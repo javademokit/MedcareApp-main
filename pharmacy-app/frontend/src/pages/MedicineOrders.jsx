@@ -14,6 +14,12 @@ const blankItem = () => ({
   note: '',
 });
 const units = ['strips', 'boxes', 'bottles', 'vials', 'tubes', 'pieces'];
+const DEFAULT_WHATSAPP = '7795339335';
+/** wa.me needs country code + digits; Indian 10-digit numbers get 91. */
+const waDigits = (phone) => {
+  const d = String(phone || '').replace(/\D/g, '').replace(/^0+/, '');
+  return d.length === 10 ? `91${d}` : d;
+};
 const defaultMessage = 'Hello, please supply the medicines in the attached order sheet. Thank you.';
 
 export default function MedicineOrders() {
@@ -33,6 +39,8 @@ export default function MedicineOrders() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [emailSending, setEmailSending] = useState(false);
+  const [waNumber, setWaNumber] = useState(DEFAULT_WHATSAPP);
+  const [waSending, setWaSending] = useState(false);
   const [sendFormat, setSendFormat] = useState('BOTH');
   const [busyItem, setBusyItem] = useState('');
   const [error, setError] = useState('');
@@ -227,6 +235,47 @@ export default function MedicineOrders() {
     }
   };
 
+  const sendWhatsApp = async () => {
+    setError('');
+    const number = waDigits(waNumber);
+    if (number.length < 11) { setError('Enter a valid WhatsApp number (10 digits).'); return; }
+    if (!items.length) { setError('Add at least one item before sending an order.'); return; }
+    setWaSending(true);
+    try {
+      const { data } = await api.get('/medicine-orders/export.pdf', { params: { supplierId: supplierId || undefined }, responseType: 'blob' });
+      const fileName = `purchase-order-${new Date().toISOString().slice(0, 10)}.pdf`;
+      const text = [
+        message?.trim() || defaultMessage,
+        '',
+        selectedSupplier ? `Supplier: ${selectedSupplier.name}` : null,
+        ...items.map((item, i) => `${i + 1}. ${item.medicineName}${item.strength ? ` (${item.strength})` : ''} - ${item.quantity} ${item.unit}${item.priority === 'URGENT' ? ' (URGENT)' : ''}`),
+      ].filter((line) => line !== null).join('\n');
+      const file = new File([data], fileName, { type: 'application/pdf' });
+      const isPhone = window.matchMedia?.('(pointer: coarse)').matches;
+      if (isPhone && navigator.canShare?.({ files: [file] })) {
+        // phones: share sheet → choose WhatsApp → the PDF goes as an attachment
+        await navigator.share({ files: [file], text });
+        notify('Order shared.');
+        return;
+      }
+      // computer: download the PDF and open the WhatsApp chat with the order text
+      const url = URL.createObjectURL(data);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      window.open(`https://wa.me/${number}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+      notify('WhatsApp opened and PDF downloaded — attach the PDF in the chat.');
+    } catch (e) {
+      if (e?.name !== 'AbortError') setError(errMsg(e));
+    } finally {
+      setWaSending(false);
+    }
+  };
+
   const downloadExcel = async () => {
     setError('');
     try {
@@ -294,17 +343,14 @@ export default function MedicineOrders() {
           <h2>{editingId ? 'Edit item' : 'Add Medicines'}</h2>
           <form className="medicine-order-grid" onSubmit={saveItem}>
             <Field label="Medicine name" full>
-              <input required maxLength={150} value={form.medicineName}
-                placeholder="e.g. Paracetamol"
-                list="purchase-order-medicine-options"
-                onChange={(event) => setForm((current) => ({ ...current, medicineName: event.target.value }))} />
-              <datalist id="purchase-order-medicine-options">
-                {purchaseOrderMedicines.map((medicine) => (
-                  <option key={medicine.medicineName} value={medicine.medicineName} />
-                ))}
-              </datalist>
+              <MedicineCombo value={form.medicineName} options={purchaseOrderMedicines}
+                onChange={(medicineName) => setForm((current) => ({ ...current, medicineName }))} />
               <small className="medicine-order-hint">
-                Suggestions come from Purchase orders. You can also enter a new medicine.
+                {!form.medicineName.trim()
+                  ? 'Pick a medicine you bought before, or type a new name.'
+                  : selectedPurchaseOrderMedicine
+                    ? 'Existing medicine from your purchases.'
+                    : 'New medicine — it will be added to this order as typed.'}
               </small>
             </Field>
             <Field label="Strength / pack">
@@ -402,7 +448,7 @@ export default function MedicineOrders() {
         <section className="panel medicine-order-section">
           <h2>Send to supplier</h2>
           <p className="medicine-order-hint">
-            Supplier email is the recipient. Sending also needs an outgoing SMTP server configured for this pharmacy.
+            Send by email (needs the pharmacy's email set up in Settings) or by WhatsApp.
           </p>
           {pendingCount > 0 && <p className="medicine-order-hint">{pendingCount} item(s) are not reviewed yet. You can still send.</p>}
           <form className="medicine-order-grid" onSubmit={emailOrder}>
@@ -433,11 +479,31 @@ export default function MedicineOrders() {
               <textarea rows="3" maxLength={1000} value={message}
                 onChange={(event) => setMessage(event.target.value)} />
             </Field>
+            <Field label="WhatsApp number">
+              <div className="mo-wa-number">
+                <span className="nrb-prefix">+91</span>
+                <input type="tel" inputMode="numeric" maxLength={14} value={waNumber} placeholder="10-digit WhatsApp number"
+                  onChange={(event) => setWaNumber(event.target.value.replace(/[^\d]/g, '').slice(-10))} />
+              </div>
+              {selectedSupplier?.phone && waDigits(selectedSupplier.phone) !== waDigits(waNumber) && (
+                <button type="button" className="link mo-wa-use" onClick={() => setWaNumber(String(selectedSupplier.phone).replace(/\D/g, '').slice(-10))}>
+                  Use supplier's number ({selectedSupplier.phone})
+                </button>
+              )}
+            </Field>
             <div className="medicine-order-actions">
               <button className="btn" disabled={!items.length || !selectedSupplier?.email || emailSending}>
-                {emailSending ? 'Sending order...' : 'Send order to supplier'}
+                {emailSending ? 'Sending order...' : 'Send order by email'}
+              </button>
+              <button type="button" className="btn mo-wa-btn" disabled={!items.length || waSending} onClick={sendWhatsApp}>
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.9 9.9 0 0 0 4.74 1.21h.01c5.46 0 9.9-4.45 9.9-9.91A9.86 9.86 0 0 0 12.04 2Zm5.8 14.03c-.25.69-1.45 1.32-2 1.36-.51.05-.99.24-3.33-.69-2.82-1.11-4.6-3.99-4.74-4.18-.14-.18-1.13-1.5-1.13-2.87 0-1.36.72-2.03.97-2.31.25-.28.55-.35.74-.35l.53.01c.17.01.4-.06.62.48.24.56.8 1.94.87 2.08.07.14.12.3.02.49-.09.18-.14.3-.28.46-.14.16-.29.36-.42.48-.14.14-.28.29-.12.57.16.28.72 1.19 1.55 1.93 1.07.95 1.96 1.25 2.24 1.39.28.14.44.12.6-.07.17-.19.7-.81.88-1.09.19-.28.37-.23.62-.14.26.09 1.62.76 1.9.9.28.14.46.21.53.33.07.11.07.66-.18 1.35Z"/></svg>
+                {waSending ? 'Preparing...' : 'Send on WhatsApp'}
               </button>
             </div>
+            <p className="medicine-order-hint medicine-order-full">
+              WhatsApp opens with the order list typed in, and the PDF is downloaded — drag it into the chat to attach.
+              It is sent from the WhatsApp account logged in on this computer.
+            </p>
           </form>
           {!suppliers.length && !supplierError && (
             <p className="medicine-order-hint">Add a supplier with an email address before emailing. <button type="button"
@@ -447,6 +513,84 @@ export default function MedicineOrders() {
       )}
 
       {toast && <div className={`medicine-order-toast ${toastBad ? 'bad' : ''}`} role={toastBad ? 'alert' : 'status'}>{toast}</div>}
+    </div>
+  );
+}
+
+/** Medicine name box: pick one you bought before, or type a new one. */
+function MedicineCombo({ value, options, onChange }) {
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const box = useRef(null);
+  const listRef = useRef(null);
+  const term = value.trim().toLocaleLowerCase();
+  const matches = useMemo(() => {
+    const list = options.filter((o) => o?.medicineName);
+    if (!term) return list.slice(0, 50);
+    const starts = list.filter((o) => o.medicineName.toLocaleLowerCase().startsWith(term));
+    const contains = list.filter((o) => !o.medicineName.toLocaleLowerCase().startsWith(term)
+      && o.medicineName.toLocaleLowerCase().includes(term));
+    return [...starts, ...contains].slice(0, 50);
+  }, [options, term]);
+  const exact = matches.some((o) => o.medicineName.toLocaleLowerCase() === term);
+  const showNew = Boolean(term) && !exact;
+  const total = matches.length + (showNew ? 1 : 0);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = (e) => { if (box.current && !box.current.contains(e.target)) setOpen(false); };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [open]);
+  useEffect(() => { setActive(0); }, [term]);
+  useEffect(() => {
+    const el = listRef.current?.querySelector(`[data-i="${active}"]`);
+    if (el) el.scrollIntoView({ block: 'nearest' });
+  }, [active]);
+
+  const choose = (name) => { onChange(name); setOpen(false); };
+  const onKey = (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setActive((i) => Math.min(total - 1, i + 1)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((i) => Math.max(0, i - 1)); }
+    else if (e.key === 'Enter' && open && total > 0) {
+      e.preventDefault();
+      if (active < matches.length) choose(matches[active].medicineName); else choose(value.trim());
+    } else if (e.key === 'Escape') setOpen(false);
+  };
+  const mark = (name) => {
+    const i = name.toLocaleLowerCase().indexOf(term);
+    if (!term || i < 0) return name;
+    return <>{name.slice(0, i)}<b>{name.slice(i, i + term.length)}</b>{name.slice(i + term.length)}</>;
+  };
+
+  return (
+    <div className="mo-combo" ref={box}>
+      <input required maxLength={150} value={value} placeholder="Type or pick a medicine, e.g. Paracetamol"
+        role="combobox" aria-expanded={open} aria-autocomplete="list" autoComplete="off"
+        onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onKeyDown={onKey}
+        onChange={(e) => { onChange(e.target.value); setOpen(true); }} />
+      <button type="button" className="mo-combo-toggle" tabIndex={-1} aria-label="Show medicines"
+        onClick={() => setOpen((o) => !o)}>▾</button>
+      {open && total > 0 && (
+        <ul className="mo-combo-list" role="listbox" ref={listRef}>
+          {matches.length > 0 && <li className="mo-combo-group">From your purchases</li>}
+          {matches.map((o, i) => (
+            <li key={o.medicineName} data-i={i} role="option" aria-selected={active === i}
+              className={`mo-combo-item${active === i ? ' on' : ''}`}
+              onMouseEnter={() => setActive(i)} onMouseDown={(e) => { e.preventDefault(); choose(o.medicineName); }}>
+              <span className="mo-combo-name">{mark(o.medicineName)}</span>
+              {o.mrp != null && <span className="mo-combo-meta">{money(o.mrp)} / {o.quantityUnit === 'PACK' ? 'pack' : 'unit'}</span>}
+            </li>
+          ))}
+          {showNew && (
+            <li data-i={matches.length} role="option" aria-selected={active === matches.length}
+              className={`mo-combo-item mo-combo-new${active === matches.length ? ' on' : ''}`}
+              onMouseEnter={() => setActive(matches.length)} onMouseDown={(e) => { e.preventDefault(); choose(value.trim()); }}>
+              <span>+ Add new medicine: <b>"{value.trim()}"</b></span>
+            </li>
+          )}
+        </ul>
+      )}
     </div>
   );
 }
