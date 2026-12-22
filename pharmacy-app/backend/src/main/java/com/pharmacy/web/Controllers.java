@@ -212,9 +212,8 @@ public final class Controllers {
         @PostMapping(value = "/import/pdf/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
         @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")
         public SupplierPdfPreview previewSupplierPdf(@RequestParam String supplierId,
-                                                     @RequestParam(defaultValue = "false") boolean useAi,
                                                      @RequestParam("file") MultipartFile file) {
-            return pdfImports.preview(supplierId, file, useAi);
+            return pdfImports.preview(supplierId, file);
         }
         @GetMapping("/import/pdf/drafts")
         @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")

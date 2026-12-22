@@ -57,22 +57,22 @@ pharmacy:
   name: PharmaOne 360
   state-code: "29"
   ai:
-    invoice:
-      # Claude reads supplier invoice PDFs (any layout) during stock import. Invoice page images are sent to
-      # Anthropic when enabled. Set the key in the environment: export ANTHROPIC_API_KEY=...
-      # Set enabled to false to go back to the local Tesseract reader.
-      enabled: "${PHARMACY_AI_INVOICE_ENABLED:true}"
-      provider: "${PHARMACY_AI_INVOICE_PROVIDER:gemini}"   # gemini, anthropic or ollama
-      model: "${PHARMACY_AI_INVOICE_MODEL:gemini-3.5-flash-lite}"
-      base-url: "${PHARMACY_AI_INVOICE_BASE_URL:https://generativelanguage.googleapis.com}"
+    # Import Stock PDF / photo: the Medora AI bill reader, using this computer's Ollama.
+    # Nothing is sent to the cloud. Needs: ollama pull llama3.2  and  ollama pull qwen2.5vl:7b
+    local-bill:
+      base-url: "${OLLAMA_BASE_URL:http://localhost:11434}"
+      text-model: llama3.2          # digital PDFs
+      vision-model: "qwen2.5vl:7b"  # scanned PDFs and photos
       timeout-seconds: 180
-      api-key: "${PHARMACY_AI_INVOICE_API_KEY:AQ.Ab8RN6Kthbtrt5rWkZCbviIHgtIjHtBywUYo1ODvBTgefzNNOw}"
+      vision-timeout-seconds: 300   # per page
+    # NOT USED: Gemini invoice reading was replaced by local Ollama above. Kept only as a note; the code for it is removed.
+    # invoice:
+    #   provider: gemini
+    #   model: gemini-3.5-flash-lite
+    #   base-url: https://generativelanguage.googleapis.com
+    #   api-key: ""   # never write a real key in this file
   ocr:
     tesseract-command: tesseract
-    # OpenAI vision fallback is opt-in. Invoice images leave this server only when this flag is true.
-    ai-enabled: "${PHARMACY_OCR_AI_ENABLED:false}"
-    ai-base-url: "${PHARMACY_OCR_AI_BASE_URL:https://api.openai.com/v1}"
-    ai-model: "${PHARMACY_OCR_AI_MODEL:gpt-4o-mini}"
   max-discount-percent: 30      # cap for non-admin staff other than pharmacists
   default-pharmacist-discount-percent: 50
   admin-max-discount-percent: 50

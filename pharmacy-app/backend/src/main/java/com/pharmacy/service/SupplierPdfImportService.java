@@ -18,6 +18,11 @@ import com.pharmacy.web.Dto.SupplierPdfLine;
 import com.pharmacy.web.Dto.SupplierPdfPreview;
 import jakarta.annotation.PostConstruct;
 import org.bson.Document;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.io.IOException;
@@ -34,7 +39,13 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import javax.imageio.ImageIO;
 import lombok.RequiredArgsConstructor;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.apache.pdfbox.pdmodel.common.PDRectangle;
+import org.apache.pdfbox.pdmodel.graphics.image.JPEGFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -45,8 +56,7 @@ import org.springframework.web.multipart.MultipartFile;
 @RequiredArgsConstructor
 public class SupplierPdfImportService {
     private static final long MAX_PDF_BYTES = 15L * 1024 * 1024;
-    private final AvenuesInvoiceOcrService ocr;
-    private final SupplierInvoiceAiExtractionService aiExtraction;
+    private final LocalBillReader billReader;
     private final SupplierRepository suppliers;
     private final MedicineRepository medicines;
     private final SupplierItemMapRepository itemMaps;
@@ -82,21 +92,11 @@ public class SupplierPdfImportService {
         }
     }
 
-    public SupplierPdfPreview preview(String supplierId, MultipartFile file, boolean useAi) {
+    public SupplierPdfPreview preview(String supplierId, MultipartFile file) {
         if (blank(supplierId))
-            throw ApiException.bad("Select a supplier from the supplier list before uploading the PDF.");
+            throw ApiException.bad("Select a supplier from the supplier list before uploading the invoice.");
         Supplier supplier = supplier(supplierId);
-        SupplierPdfInvoice invoice;
-        if (useAi) {
-            if (!aiExtraction.isEnabled())
-                throw ApiException.bad("AI invoice reading is switched off on the server (pharmacy.ai.invoice.enabled).");
-            // AI reads the invoice, including invoice number and date, for any supplier layout.
-            invoice = aiExtraction.extract(file);
-        } else {
-            SupplierPdfInvoice extracted = ocr.extract(file);
-            invoice = new SupplierPdfInvoice(null, null, extracted.lines(),
-                    extracted.ocrWarnings(), false, extracted.aiAssisted());
-        }
+        SupplierPdfInvoice invoice = billReader.extract(file);
         return new SupplierPdfPreview(supplier.getId(), supplier.getName(), invoice, false);
     }
 
@@ -280,6 +280,9 @@ public class SupplierPdfImportService {
                     .supplierItemName(line.itemName()).hsnCode(line.hsnCode()).build();
         }).toList();
         BigDecimal lineAmounts = sumAmounts(lines);
+        BigDecimal grandTotal = invoice.grandTotal();
+        if (grandTotal != null && grandTotal.signum() <= 0)
+            throw ApiException.bad("Grand Total must be more than 0.");
         LocalDate today = LocalDate.now(InventoryService.IST);
         String branchId = BranchContext.requireBranchId();
         Grn pending = grns.save(Grn.builder().branchId(branchId).supplierId(supplier.getId())
@@ -287,7 +290,7 @@ public class SupplierPdfImportService {
                 .supplierDrugLicenceNo(supplier.getDrugLicenceNo()).supplierEmail(supplier.getEmail())
                 .supplierPhone(supplier.getPhone()).supplierInvoiceNo(invoiceNo)
                 .invoiceDate(invoice.invoiceDate()).receivedDate(today).items(items)
-                .subtotal(lineAmounts).total(lineAmounts)
+                .subtotal(lineAmounts).total(grandTotal == null ? lineAmounts : grandTotal)
                 .amountPaid(BigDecimal.ZERO).paymentStatus("UNPAID").source("PDF_IMPORT")
                 .status("ACTIVE").stockReceived(false).createdAt(LocalDateTime.now(InventoryService.IST))
                 .stockReceiveWarning("Stock was not received. Review the extracted line fields before using the explicit stock-receive workflow.")
@@ -309,18 +312,41 @@ public class SupplierPdfImportService {
         if (file == null || file.isEmpty())
             throw ApiException.bad("Attach the original supplier invoice PDF before importing.");
         if (file.getSize() > MAX_PDF_BYTES)
-            throw ApiException.bad("PDF must be 15 MB or smaller.");
+            throw ApiException.bad("File must be 15 MB or smaller.");
         String name = file.getOriginalFilename();
-        if (name == null || !name.toLowerCase(Locale.ROOT).endsWith(".pdf"))
-            throw ApiException.bad("Only PDF invoices can be attached to a purchase.");
+        if (!LocalBillReader.isPdf(name) && !LocalBillReader.isImage(name))
+            throw ApiException.bad(LocalBillReader.FILE_TYPES);
         try {
+            if (LocalBillReader.isImage(name)) return photoAsPdf(file.getBytes(), name);
             byte[] content = file.getBytes();
             if (content.length < 5 || content[0] != '%' || content[1] != 'P'
                     || content[2] != 'D' || content[3] != 'F' || content[4] != '-')
                 throw ApiException.bad("The attached invoice is not a valid PDF file.");
             return content;
         } catch (IOException exception) {
-            throw ApiException.bad("Could not read the original invoice PDF.");
+            throw ApiException.bad("Could not read the original invoice file.");
+        }
+    }
+
+    /** A photographed invoice is kept as a one-page PDF, so drafts, purchases and downloads all work the same way. */
+    private static byte[] photoAsPdf(byte[] photo, String name) throws IOException {
+        BufferedImage image = ImageIO.read(new ByteArrayInputStream(photo));
+        if (image == null)
+            throw ApiException.bad("This image could not be read. " + LocalBillReader.FILE_TYPES);
+        try (PDDocument document = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            BufferedImage rgb = new BufferedImage(image.getWidth(), image.getHeight(), BufferedImage.TYPE_INT_RGB);
+            Graphics2D graphics = rgb.createGraphics();
+            graphics.drawImage(image, 0, 0, Color.WHITE, null);
+            graphics.dispose();
+            float fit = Math.min(1f, 842f / Math.max(image.getWidth(), image.getHeight()));
+            PDPage page = new PDPage(new PDRectangle(image.getWidth() * fit, image.getHeight() * fit));
+            document.addPage(page);
+            try (PDPageContentStream content = new PDPageContentStream(document, page)) {
+                content.drawImage(JPEGFactory.createFromImage(document, rgb, 0.9f), 0, 0,
+                        page.getMediaBox().getWidth(), page.getMediaBox().getHeight());
+            }
+            document.save(out);
+            return out.toByteArray();
         }
     }
 
@@ -328,7 +354,7 @@ public class SupplierPdfImportService {
         if (content == null || content.length < 5)
             throw ApiException.bad("Attach the original supplier invoice PDF before importing.");
         if (content.length > MAX_PDF_BYTES)
-            throw ApiException.bad("PDF must be 15 MB or smaller.");
+            throw ApiException.bad("File must be 15 MB or smaller.");
         if (fileName == null || !fileName.toLowerCase(Locale.ROOT).endsWith(".pdf"))
             throw ApiException.bad("Only PDF invoices can be attached to a purchase.");
         if (content[0] != '%' || content[1] != 'P' || content[2] != 'D'
@@ -341,6 +367,7 @@ public class SupplierPdfImportService {
         String baseName = name == null ? "" : name.replace('\\', '/');
         baseName = baseName.substring(baseName.lastIndexOf('/') + 1)
                 .replaceAll("[^A-Za-z0-9._ -]", "_").replaceAll("\\s+", "_");
+        if (LocalBillReader.isImage(baseName)) baseName = baseName.substring(0, baseName.lastIndexOf('.')) + ".pdf";
         String fallback = blank(invoiceNo) ? "supplier-invoice" : invoiceNo;
         return baseName.isBlank() ? "invoice-" + fallback.replaceAll("[^A-Za-z0-9._-]", "_") + ".pdf"
                 : baseName;

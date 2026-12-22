@@ -43,8 +43,7 @@ import org.springframework.mock.web.MockMultipartFile;
 @ExtendWith(MockitoExtension.class)
 class SupplierPdfImportServiceTest {
     private static final String SUPPLIER_ID = "supplier-1";
-    @Mock private AvenuesInvoiceOcrService ocr;
-    @Mock private SupplierInvoiceAiExtractionService aiExtraction;
+    @Mock private LocalBillReader billReader;
     @Mock private SupplierRepository suppliers;
     @Mock private MedicineRepository medicines;
     @Mock private SupplierItemMapRepository itemMaps;
@@ -55,7 +54,7 @@ class SupplierPdfImportServiceTest {
     @BeforeEach
     void setUp() {
         BranchContextTestSupport.setBranch("branch-1");
-        service = new SupplierPdfImportService(ocr, aiExtraction, suppliers, medicines, itemMaps, grns, mongo);
+        service = new SupplierPdfImportService(billReader, suppliers, medicines, itemMaps, grns, mongo);
         lenient().when(suppliers.findById(SUPPLIER_ID)).thenReturn(Optional.of(
                 Supplier.builder().id(SUPPLIER_ID).name("Supplier").gstin("GSTIN").build()));
         lenient().when(grns.existsBySupplierIdAndSupplierInvoiceNoIgnoreCase(SUPPLIER_ID, "INV-1"))
@@ -109,6 +108,20 @@ class SupplierPdfImportServiceTest {
     }
 
     @Test
+    void typedGrandTotalBecomesThePurchaseTotal() {
+        SupplierPdfInvoice typed = new SupplierPdfInvoice("INV-1", LocalDate.of(2026, 12, 13), List.of(line()),
+                List.of(), true, true, new BigDecimal("32.00"));
+        Grn saved = service.importReviewed(new SupplierPdfImportRequest(SUPPLIER_ID, typed), pdf());
+        assertEquals(new BigDecimal("32.00"), saved.getTotal());
+        assertEquals(new BigDecimal("30.40"), saved.getSubtotal());
+
+        SupplierPdfInvoice zero = new SupplierPdfInvoice("INV-1", LocalDate.of(2026, 12, 13), List.of(line()),
+                List.of(), true, true, BigDecimal.ZERO);
+        assertThrows(ApiException.class, () -> service.importReviewed(
+                new SupplierPdfImportRequest(SUPPLIER_ID, zero), pdf()));
+    }
+
+    @Test
     void duplicateInvoiceIsRejectedBeforeSaving() {
         when(grns.existsBySupplierIdAndSupplierInvoiceNoIgnoreCase(SUPPLIER_ID, "INV-1")).thenReturn(true);
 
@@ -122,15 +135,15 @@ class SupplierPdfImportServiceTest {
 
     @Test
     void previewReturnsOnlyExtractedEightFieldLines() {
-        when(ocr.extract(any())).thenReturn(invoice(line()));
+        when(billReader.extract(any())).thenReturn(invoice(line()));
 
         var preview = service.preview(SUPPLIER_ID,
-                new MockMultipartFile("file", "invoice.pdf", "application/pdf", new byte[] {1}), false);
+                new MockMultipartFile("file", "invoice.pdf", "application/pdf", new byte[] {1}));
 
         assertEquals(SUPPLIER_ID, preview.supplierId());
         assertEquals("Supplier", preview.supplierName());
-        assertNull(preview.invoice().invoiceNo());
-        assertNull(preview.invoice().invoiceDate());
+        assertEquals("INV-1", preview.invoice().invoiceNo());
+        assertEquals(invoice(line()).invoiceDate(), preview.invoice().invoiceDate());
         assertEquals(List.of(line()), preview.invoice().lines());
         assertEquals(List.of(), preview.invoice().ocrWarnings());
         verify(medicines, never()).save(any(Medicine.class));
@@ -138,12 +151,31 @@ class SupplierPdfImportServiceTest {
     }
 
     @Test
+    void invoicePhotoIsKeptAsAPdfDocument() throws Exception {
+        for (String type : List.of("jpg", "png")) {
+            var out = new java.io.ByteArrayOutputStream();
+            javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(600, 800,
+                    java.awt.image.BufferedImage.TYPE_INT_RGB), type, out);
+            var photo = new MockMultipartFile("file", "bill 1." + type, "image/" + type, out.toByteArray());
+            byte[] stored = SupplierPdfImportService.originalPdfContent(photo);
+            try (var doc = org.apache.pdfbox.Loader.loadPDF(stored)) {
+                assertEquals(1, doc.getNumberOfPages());
+            }
+            assertEquals("bill_1.pdf", SupplierPdfImportService.originalPdfName(photo, null));
+        }
+        assertThrows(ApiException.class, () -> SupplierPdfImportService.originalPdfContent(
+                new MockMultipartFile("file", "bill.jpg", "image/jpeg", "not a photo".getBytes(StandardCharsets.UTF_8))));
+        assertThrows(ApiException.class, () -> SupplierPdfImportService.originalPdfContent(
+                new MockMultipartFile("file", "bill.exe", "image/jpeg", new byte[] {1})));
+    }
+
+    @Test
     void requiresSupplierSelectionForPdfPreview() {
         ApiException error = assertThrows(ApiException.class, () -> service.preview(null,
-                new MockMultipartFile("file", "invoice.pdf", "application/pdf", new byte[] {1}), false));
+                new MockMultipartFile("file", "invoice.pdf", "application/pdf", new byte[] {1})));
 
-        assertEquals("Select a supplier from the supplier list before uploading the PDF.", error.getMessage());
-        verify(ocr, never()).extract(any());
+        assertEquals("Select a supplier from the supplier list before uploading the invoice.", error.getMessage());
+        verify(billReader, never()).extract(any());
     }
 
     @Test
