@@ -1,6 +1,183 @@
-# Medora AI - Kafka Producer, Consumer & RAG System
+# Medora AI
 
-A Spring Boot application demonstrating Kafka message production and consumption with retry, Dead Letter Queue (DLQ), email/SMS notifications, and a **RAG (Retrieval-Augmented Generation) system** for patient disease Q&A — built for the Medora medical CRM platform.
+Medora AI is a local AI assistant for pharmacies and clinics (Spring Boot backend + React website):
+
+- **Disease Query** – ask health questions answered from the medical knowledge base
+- **Appointments** – AI chat bot for booking appointments
+- **Workflow Graph** – view the appointment bot's workflow
+- **Bill Extract** – upload a bill (PDF or photo) and get Qty, Free Qty, Item name, Batch no., Expiry, HSN, MRP, S.Rate and the Total Amount in a table
+
+Everything runs **on your own computer**. No cloud AI, no PostgreSQL and no Kafka are needed.
+
+---
+
+## Quick start
+
+### What you need (one time)
+
+| Tool | Why it is needed | Required? |
+|------|------------------|-----------|
+| **Ollama** + 2 models | the local AI that reads bills and answers questions | yes |
+| **Java 21** | runs the backend | yes |
+| **Node.js 20+** | runs the website | yes |
+| **Tesseract** | reads text from photos – backup when a value is missed | recommended |
+
+**Computer:** 16 GB RAM recommended (8 GB works for chat, but bill photos will be slow), about **10 GB free disk**
+for the AI models. Apple Silicon Macs (M1/M2/M3/M4) are fastest.
+
+---
+
+## Installation (step by step)
+
+### Step 1 – Install Ollama
+
+**Mac**
+1. Go to **https://ollama.com/download** and download **Ollama for macOS**.
+2. Open the downloaded file and drag **Ollama** into **Applications**.
+3. Open **Ollama** from Applications. A llama icon appears in the menu bar, which means it is running.
+   (Allow it to install the command-line tool when asked.)
+   *Or with Homebrew:* `brew install ollama` then `brew services start ollama`.
+
+**Windows**
+1. Go to **https://ollama.com/download** and download **OllamaSetup.exe**.
+2. Run it and click **Install**. Ollama starts by itself and shows a llama icon in the system tray.
+
+**Check it** (Terminal on Mac, Command Prompt / PowerShell on Windows):
+```bash
+ollama --version                    # needs 0.7 or newer for bill photos
+curl http://localhost:11434/api/tags
+```
+
+### Step 2 – Download the AI models
+
+```bash
+ollama pull llama3.2        # ~2 GB  – chat, disease questions, appointments, text PDFs
+ollama pull qwen2.5vl:7b    # ~6 GB  – Bill Extract: reads bill photos and scanned PDFs
+ollama list                 # both should be listed
+```
+Quick test (optional): `ollama run llama3.2 "Say hello"` – type `/bye` to exit.
+
+### Step 3 – Install Tesseract (text reader for photos)
+
+- **Mac:** `brew install tesseract`
+- **Windows:** download the installer from **https://github.com/UB-Mannheim/tesseract/wiki**, install it,
+  and tick *Add to PATH* (or add `C:\Program Files\Tesseract-OCR` to PATH).
+  If it is installed somewhere else, set it in `application.yml`:
+  ```yaml
+  medora:
+    bill:
+      tesseract-path: "C:/Program Files/Tesseract-OCR/tesseract.exe"
+  ```
+- **Check:** `tesseract --version`
+
+### Step 4 – Install Java 21 and Node.js
+
+- **Mac:** `brew install openjdk@21 node`
+- **Windows:** Java 21 from **https://adoptium.net** (Temurin 21, tick *Set JAVA_HOME*) and Node.js LTS from **https://nodejs.org**.
+- **Check:** `java -version` (shows 21) and `node -v` (shows v20 or newer)
+
+### Step 5 – Start Medora AI
+
+Make sure Ollama is running (Step 1), then use the **Easiest way** below or **Run backend and website manually**.
+First start of the website needs `npm install` in `medoraAI/frontend` (the starter does it for you).
+
+### Easiest way
+
+Double-click **`Start Medora AI.command`** in this folder. It starts Ollama, downloads the AI models the first time,
+starts the backend and the website, and opens **http://localhost:5174**. Keep that Terminal window open; press
+**Ctrl + C** (or close the window) to stop the backend and website.
+
+---
+
+## Ollama (the local AI)
+
+### 1. Start Ollama
+
+Pick **one**:
+
+- **Ollama app:** open *Ollama* from Applications – it runs in the menu bar.
+- **Terminal:**
+  ```bash
+  ollama serve
+  ```
+  Leave this window open while you use Medora AI.
+- **As a background service (Homebrew install):**
+  ```bash
+  brew services start ollama
+  ```
+
+Check it is running:
+```bash
+curl http://localhost:11434/api/tags
+```
+You should see a list of models (JSON). "Connection refused" means Ollama is not running.
+
+### 2. Download the models (one time)
+
+```bash
+ollama pull llama3.2        # chat, disease questions, appointments, text PDFs  (~2 GB)
+ollama pull qwen2.5vl:7b    # Bill Extract: reads bill photos / scanned PDFs     (~6 GB)
+```
+See what is installed with `ollama list`. `qwen2.5vl` needs Ollama 0.7 or newer – update the app if the pull fails.
+
+### 3. Stop Ollama
+
+| How you started it | How to stop |
+|--------------------|-------------|
+| Ollama app | click the Ollama icon in the menu bar → **Quit Ollama** |
+| `ollama serve` in Terminal | press **Ctrl + C** in that window |
+| `brew services start ollama` | `brew services stop ollama` |
+| Not sure | `pkill -f "ollama serve"` (or `pkill ollama`) |
+
+Stopping Ollama frees the memory the models use. Medora AI keeps running, but AI answers and Bill Extract will
+show "The AI (Ollama) is not running" until you start it again.
+
+---
+
+## Run backend and website manually
+
+**Backend** (port **8081**):
+```bash
+cd medoraAI
+./mvnw spring-boot:run
+```
+Or in IntelliJ: open `MedoraAiApplication.java` and press the green ▶ Run button.
+Wait for `Started MedoraAiApplication`. Default admin login: `admin@medora.ai` / `admin123`.
+
+**Website** (port **5174**):
+```bash
+cd medoraAI/frontend
+npm install        # first time only
+npm run dev
+```
+Open **http://localhost:5174**.
+
+Ports 8081 / 5174 are used so Medora AI can run next to the pharmacy app (8080 / 5173).
+
+### Settings you can change (`src/main/resources/application.yml` or environment variables)
+
+| Setting | Default | Meaning |
+|---------|---------|---------|
+| `SERVER_PORT` | 8081 | backend port |
+| `spring.ai.ollama.base-url` | http://localhost:11434 | where Ollama runs |
+| `spring.ai.ollama.chat.model` | llama3.2 | text AI model |
+| `medora.bill.vision-model` | qwen2.5vl:7b | model that reads bill photos |
+| `MEDORA_DB_DIR` | ~/medora-ai-data | where the H2 database file is kept |
+| `UPLOADS_DIR` | ~/medora-uploads | uploaded documents |
+
+### Troubleshooting
+
+| Message | Fix |
+|---------|-----|
+| *Cannot reach the Medora AI backend* | start the backend (see above) |
+| *The AI (Ollama) is not running* | start Ollama (section 1) |
+| *The AI model '…' is not downloaded* | `ollama pull <model name>` |
+| *download the vision model once* (on Bill Extract) | `ollama pull qwen2.5vl:7b` |
+| *Text recognition (Tesseract) is not available* | `brew install tesseract` |
+
+---
+
+> Notes below are from the earlier version of the project. Kafka and PostgreSQL have since been removed.
 
 ## Tech Stack
 
