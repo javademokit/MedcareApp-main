@@ -72,7 +72,7 @@ export default function Pos() {
   const canAddMedicine = hasRole('ADMIN', 'MANAGER', 'PHARMACIST');
   const canReceiveStock = hasRole('ADMIN', 'MANAGER', 'STOREKEEPER');
   const [q, setQ] = useState('');
-  const [patientGroup, setPatientGroup] = useState('');
+  const patientGroup = ''; // patient-group filter removed from this screen: search shows all medicines
   const [patientType, setPatientType] = useState(sv.patientType || '');
   const [patientAge, setPatientAge] = useState(sv.patientAge || '');
   const [hits, setHits] = useState([]);
@@ -578,10 +578,6 @@ export default function Pos() {
       </details>
       <div className="pos">
         <div>
-          <select aria-label="Filter medicines by patient group" value={patientGroup} onChange={(e) => setPatientGroup(e.target.value)}>
-            <option value="">All patient groups</option><option value="PEDIATRIC">Pediatric</option><option value="ADULT">Adult</option>
-          </select>
-          {patientGroup && <small style={{ color: 'var(--muted)' }}>Unclassified medicines are hidden. Set a patient group in Medicines to include them.</small>}
           <input ref={searchRef} autoFocus placeholder="Search by brand, salt or barcode" value={q} onChange={(e) => setQ(e.target.value)} />
           {hits.length > 0 && (
             <div className="hits">
