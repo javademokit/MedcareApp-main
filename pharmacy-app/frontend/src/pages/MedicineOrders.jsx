@@ -487,7 +487,7 @@ export default function MedicineOrders() {
               </div>
               {selectedSupplier?.phone && waDigits(selectedSupplier.phone) !== waDigits(waNumber) && (
                 <button type="button" className="link mo-wa-use" onClick={() => setWaNumber(String(selectedSupplier.phone).replace(/\D/g, '').slice(-10))}>
-                  Use supplier's number ({selectedSupplier.phone})
+                  Use supplier's number (xxxxxx{String(selectedSupplier.phone).replace(/\D/g, '').slice(-4)})
                 </button>
               )}
             </Field>

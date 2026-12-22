@@ -171,8 +171,7 @@ export default function Invoice({ sale, onClose }) {
 
         <footer className="inv2-powered">
           <span>Powered by</span>
-          <img src="/zavetra-logo.png" alt="" />
-          <b>{POWERED_BY}</b>
+          <img src="/zavetra-logo.png" alt={POWERED_BY} />
         </footer>
       </div>
       <div className="row no-print" style={{ marginTop: 12 }}>

@@ -112,9 +112,9 @@ final class SupplierSalesExport {
             Row f = sh.createRow(row);
             f.setHeightInPoints(26);
             Cell pc = f.createCell(0); pc.setCellValue("Powered by"); pc.setCellStyle(mStyle);
-            Cell zc = f.createCell(2); zc.setCellValue("Zavetra"); zc.setCellStyle(boldStyle);
             byte[] logo = logo();
-            if (logo != null) {
+            if (logo == null) { Cell zc = f.createCell(1); zc.setCellValue("Zavetra"); zc.setCellStyle(boldStyle); }
+            else {
                 int pic = wb.addPicture(logo, Workbook.PICTURE_TYPE_PNG);
                 Drawing<?> drawing = sh.createDrawingPatriarch();
                 ClientAnchor a = wb.getCreationHelper().createClientAnchor();
@@ -238,20 +238,19 @@ final class SupplierSalesExport {
             cs.beginText(); cs.setFont(f, size); cs.newLineAtOffset(x, yy); cs.showText(clean(s)); cs.endText();
         }
 
-        /** Page number on the right, "Powered by [Zavetra logo] Zavetra" centred at the bottom of every page. */
+        /** Page number on the right, "Powered by [Zavetra logo]" centred at the bottom of every page. */
         void footer() throws IOException {
             cs.setNonStrokingColor(0.42f, 0.48f, 0.44f);
             String pg = "Page " + pageNo;
             text(REG, 7.5f, W - M - REG.getStringWidth(pg) / 1000 * 7.5f, 14, pg);
-            float labelW = REG.getStringWidth("Powered by") / 1000 * 8, nameW = BOLD.getStringWidth("Zavetra") / 1000 * 8;
-            float lh = 12, lw = logo == null ? 0 : lh * logo.getWidth() / logo.getHeight();
-            float total = labelW + 4 + (logo == null ? 0 : lw + 4) + nameW;
-            float x = (W - total) / 2, base = 12;
-            text(REG, 8, x, base + 2, "Powered by");
-            x += labelW + 4;
-            if (logo != null) { cs.drawImage(logo, x, base, lw, lh); x += lw + 4; }
+            // only the logo after "Powered by" (it already shows the Zavetra name); text only if the logo is missing
+            float labelW = REG.getStringWidth("Powered by") / 1000 * 8;
+            float lh = 14, lw = logo == null ? BOLD.getStringWidth("Zavetra") / 1000 * 8 : lh * logo.getWidth() / logo.getHeight();
+            float x = (W - (labelW + 5 + lw)) / 2, base = 10;
+            text(REG, 8, x, base + 4, "Powered by");
+            x += labelW + 5;
             cs.setNonStrokingColor(0f, 0f, 0f);
-            text(BOLD, 8, x, base + 2, "Zavetra");
+            if (logo != null) cs.drawImage(logo, x, base, lw, lh); else text(BOLD, 8, x, base + 4, "Zavetra");
         }
 
         void finish() throws IOException { footer(); cs.close(); }
