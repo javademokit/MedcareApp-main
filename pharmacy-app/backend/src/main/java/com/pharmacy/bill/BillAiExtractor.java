@@ -53,11 +53,16 @@ public class BillAiExtractor {
 	}
 
 	private JsonNode askImage(String prompt, String question, byte[] jpeg) {
+		return askImage(prompt, question, jpeg, 6000);
+	}
+
+	/** The answer length is limited, because the model can repeat itself for minutes on an unclear picture. */
+	private JsonNode askImage(String prompt, String question, byte[] jpeg, int maxTokens) {
 		ObjectNode body = mapper.createObjectNode();
 		body.put("model", visionModel);
 		body.put("stream", false);
 		body.put("format", "json");
-		body.set("options", mapper.valueToTree(Map.of("temperature", 0, "num_ctx", 8192)));
+		body.set("options", mapper.valueToTree(Map.of("temperature", 0, "num_ctx", 8192, "num_predict", maxTokens)));
 		ObjectNode user = mapper.createObjectNode();
 		user.put("role", "user");
 		user.put("content", question);
@@ -158,7 +163,15 @@ public class BillAiExtractor {
 			- A number in square brackets before the customer name is the customer code, not the invoice number.
 			""";
 
-	/** GST rate of every row; new medicines need it for correct tax on sales. */
+	/** Most bills have one GST rate. Asking once is quick; a list of twenty equal numbers makes the model repeat itself. */
+	static final String GST_RATES_PROMPT = """
+			This is the item table of a pharmacy supplier invoice. Which GST rates are printed in the column GST, GST % or SGST/CGST?
+			List each DIFFERENT rate only once. When a row shows two halves (SGST and CGST), give their sum, for example 2.5 and 2.5 is "5".
+			Return ONLY JSON: {"gstRates":["5"]}
+			- Only small percentages such as 0, 5, 12, 18 or 28. Never the tax amount (G. Amt), the discount (Dis %) or a price.
+			""";
+
+	/** GST rate of every row, asked only when the bill has more than one. */
 	static final String GST_PROMPT = """
 			This is the right side of the item table of a pharmacy supplier invoice. For every product row, from top to bottom, copy
 			the printed GST rate (column GST, GST % or SGST/CGST). When the row shows two rates, copy both, for example "2.5 2.5".
@@ -223,8 +236,12 @@ public class BillAiExtractor {
 		return askImage(HEADER_PROMPT, "Copy this invoice's number and date.", jpeg);
 	}
 
+	public JsonNode readGstRates(byte[] jpeg) {
+		return askImage(GST_RATES_PROMPT, "Which different GST rates are printed?", jpeg, 100);
+	}
+
 	public JsonNode readGst(byte[] jpeg) {
-		return askImage(GST_PROMPT, "Copy the GST rate of every product row.", jpeg);
+		return askImage(GST_PROMPT, "Copy the GST rate of every product row.", jpeg, 500);
 	}
 
 	public JsonNode readSeller(byte[] jpeg) {

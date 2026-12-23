@@ -216,6 +216,7 @@ class SupplierPdfImportServiceTest {
         var medicine = org.mockito.ArgumentCaptor.forClass(Medicine.class);
         verify(medicines).save(medicine.capture());
         assertEquals(10, medicine.getValue().getUnitsPerPack());
+        assertEquals("OTC", medicine.getValue().getSchedule());
         assertEquals(new BigDecimal("5"), medicine.getValue().getGstPercent());
         var batch = org.mockito.ArgumentCaptor.forClass(Batch.class);
         verify(mongo).save(batch.capture());

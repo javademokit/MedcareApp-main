@@ -197,7 +197,7 @@ public class SupplierPdfImportService {
                         .manufacturer(null).dosageForm(dosageForm(brandName))
                         .unitsPerPack(unitsPerPack(item.getPack())).hsnCode(item.getHsnCode())
                         .gstPercent(item.getGstPercent() == null ? BigDecimal.ZERO : item.getGstPercent())
-                        .schedule("H").storage("ROOM").reorderLevel(0).active(true).build());
+                        .schedule("OTC").storage("ROOM").reorderLevel(0).active(true).build());
                 catalog.add(medicine);
             }
 

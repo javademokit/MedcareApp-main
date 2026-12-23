@@ -152,7 +152,10 @@ public class LocalBillReader {
             JsonNode quantities = check(() -> ai.readQuantities(table.left()).path("rows"));
             if (!alignRows(items, quantities, rows, warnings)) dropRepeatedRows(items, rows, warnings);
             chooseQuantities(items, quantities, rows, warnings);
-            addPackFreeAndGst(items, quantities, check(() -> ai.readGst(table.lastColumn()).path("gst")), warnings);
+            JsonNode gst = check(() -> ai.readGstRates(table.rows()).path("gstRates"));
+            if (gstRates(gst).isEmpty()) gst = check(() -> ai.readGstRates(table.lastColumn()).path("gstRates"));
+            if (gstRates(gst).size() > 1) gst = check(() -> ai.readGst(table.rows()).path("gst"));
+            addPackFreeAndGst(items, quantities, gst, warnings);
             int page = i;
             JsonNode middle = differs(items, rows)
                     ? check(() -> ai.readMiddle(reader.middleImage(bytes, name, type, max, page)).path("middle")) : MissingNode.getInstance();
@@ -495,11 +498,10 @@ public class LocalBillReader {
 
     /** What only the pharmacy import needs to put the bill into stock: pack size, free quantity and GST rate. */
     static void addPackFreeAndGst(JsonNode items, JsonNode left, JsonNode gst, Set<String> warnings) {
-        Set<String> rates = new LinkedHashSet<>();
-        for (JsonNode rate : gst) if (gstRate(rate.asText("")) != null) rates.add(gstRate(rate.asText("")).toPlainString());
+        Set<String> rates = gstRates(gst);
         for (int i = 0; i < items.size(); i++) {
             if (!(items.get(i) instanceof ObjectNode item)) continue;
-            BigDecimal rate = gst.size() == items.size() ? gstRate(gst.get(i).asText("")) : null;
+            BigDecimal rate = rates.size() > 1 && gst.size() == items.size() ? gstRate(gst.get(i).asText("")) : null;
             if (rate == null && rates.size() == 1) rate = new BigDecimal(rates.iterator().next());
             if (rate != null) item.put("gst", rate.toPlainString());
             if (left.size() != items.size()) continue;
@@ -512,6 +514,12 @@ public class LocalBillReader {
             warnings.add("Row " + (i + 1) + " (" + text(item, "itemName") + "): free quantity was read as " + shown(first) + " and as "
                     + shown(second) + "; " + shown(number(item, "freeQty")) + " is filled in. Check it on the invoice.");
         }
+    }
+
+    private static Set<String> gstRates(JsonNode gst) {
+        Set<String> rates = new LinkedHashSet<>();
+        for (JsonNode rate : gst) if (gstRate(rate.asText("")) != null) rates.add(gstRate(rate.asText("")).toPlainString());
+        return rates;
     }
 
     /** "5", "5%" and "2.5 2.5" (SGST and CGST) as one Indian GST rate, or null. */

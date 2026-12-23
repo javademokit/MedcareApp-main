@@ -746,3 +746,6 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; colo
 @keyframes import-spin { to { transform: rotate(360deg); } }
 .import-payment { border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin: 10px 0; }
 .import-payment-fields { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin-top: 12px; }
+.pdf-import-table .pdf-row-check td { background: #fff8e1; }
+.import-details { margin-top: 6px; }
+.import-details summary { cursor: pointer; }

@@ -44,6 +44,7 @@ class LocalBillReaderTest {
     private String billTotal = "{}";
     private String middle = "{}";
     private String gst = "{}";
+    private String gstRates = "{}";
     private LocalBillReader service;
 
     @BeforeEach
@@ -52,7 +53,7 @@ class LocalBillReaderTest {
         ollama.createContext("/api/chat", exchange -> {
             requests.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             String asked = requests.get(requests.size() - 1);
-            String answer = asked.contains("lineTotal") ? amounts : asked.contains("free quantity column") ? quantities : asked.contains("only the row total column") ? column : asked.contains("\\\"gst\\\":[") ? gst : asked.contains("\\\"middle\\\"") ? middle : asked.contains("billTotal") ? billTotal : asked.contains("customer code") ? headerAgain : asked.contains("top part") ? header : reply;
+            String answer = asked.contains("lineTotal") ? amounts : asked.contains("free quantity column") ? quantities : asked.contains("only the row total column") ? column : asked.contains("gstRates") ? gstRates : asked.contains("\\\"gst\\\":[") ? gst : asked.contains("\\\"middle\\\"") ? middle : asked.contains("billTotal") ? billTotal : asked.contains("customer code") ? headerAgain : asked.contains("top part") ? header : reply;
             byte[] body = JSON.writeValueAsBytes(Map.of("message", Map.of("content", answer)));
             exchange.sendResponseHeaders(status, body.length);
             exchange.getResponseBody().write(body);
@@ -292,13 +293,23 @@ class LocalBillReaderTest {
                 {"batchNo":"DXLF26078","expiry":"10/28","hsn":"30042049","lineTotal":"184.45"}]}""";
         quantities = """
                 {"rows":[{"qty":"20","freeQty":"30","itemName":"PAN 40MG INJ","pack":"VIAL"},{"qty":"2","freeQty":"","itemName":"DOXY","pack":"10"}]}""";
-        gst = "{\"gst\":[\"5\",\"2.5 2.5\"]}";
+        gstRates = "{\"gstRates\":[\"5\",\"12\"]}";
+        gst = "{\"gst\":[\"5\",\"6 6\"]}";
         var lines = service.extract(scan()).lines();
         assertEquals(30, lines.get(0).freeQty());
         assertEquals(1, lines.get(0).unitsPerPack());
         assertEquals(0, lines.get(1).freeQty());
         assertEquals(10, lines.get(1).unitsPerPack());
-        assertEquals(List.of("5", "5"), lines.stream().map(l -> l.gstPercent().toPlainString()).toList());
+        assertEquals(List.of("5", "12"), lines.stream().map(l -> l.gstPercent().toPlainString()).toList());
+    }
+
+    @Test
+    void oneGstRateIsUsedForEveryRow() throws Exception {
+        reply = """
+                {"items":[{"qty":2,"itemName":"A","batchNo":"DXLF26078","hsn":"30042049","sellRate":90.55},
+                {"qty":2,"itemName":"B","batchNo":"ML01426","hsn":"30049087","sellRate":83.16}]}""";
+        gstRates = "{\"gstRates\":[\"5\",\"8.78\"]}";
+        assertEquals(List.of("5", "5"), service.extract(scan()).lines().stream().map(l -> l.gstPercent().toPlainString()).toList());
     }
 
     @Test
@@ -333,7 +344,7 @@ class LocalBillReaderTest {
         SupplierPdfInvoice invoice = service.extract(
                 new MockMultipartFile("file", "renuka.pdf", "application/pdf", scan));
 
-        assertEquals(6, requests.size());
+        assertEquals(7, requests.size());
         assertTrue(requests.get(0).contains("qwen2.5vl:7b"));
         assertTrue(requests.get(0).contains("\"images\""));
         assertEquals("PAN 40", invoice.lines().get(0).itemName());
