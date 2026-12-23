@@ -27,6 +27,23 @@ const missingPdfValue = (value) => value === null || value === undefined || valu
 const hasMissingPdfLineValues = (line) => supplierPdfReviewColumns
   .some((column) => missingPdfValue(line[column.field]));
 
+/** Turning icon and running time while the bill is read, so a long read does not look stuck. */
+function ImportProgress() {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const started = Date.now();
+    const timer = window.setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return (
+    <span className="import-progress">
+      <span className="import-progress-icon" aria-hidden="true" />
+      <span role="status">Reading invoice... A scan or photo can take a few minutes.</span>
+      <b aria-hidden="true">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</b>
+    </span>
+  );
+}
+
 function SupplierDetails({ supplier, className = '' }) {
   if (!supplier) return null;
   const details = [
@@ -76,11 +93,6 @@ export default function Purchases() {
   const [stockImportError, setStockImportError] = useState('');
   const [stockImportResult, setStockImportResult] = useState(null);
   const [stockImportOpen, setStockImportOpen] = useState(false);
-  const [stockFile, setStockFile] = useState(null);
-  const [stockImportPreview, setStockImportPreview] = useState(null);
-  const [stockImportSupplierId, setStockImportSupplierId] = useState('');
-  const [stockImportMode, setStockImportMode] = useState('EXCEL');
-  const [stockQuantityUnit, setStockQuantityUnit] = useState('BASE_UNIT');
   const [pdfFile, setPdfFile] = useState(null);
   const [pdfPreview, setPdfPreview] = useState(null);
   const [pdfSupplierId, setPdfSupplierId] = useState('');
@@ -358,42 +370,6 @@ export default function Purchases() {
     }
   };
 
-  const downloadStockTemplate = async () => {
-    setStockImportError('');
-    try {
-      const { data } = await api.get('/purchases/import-template', { responseType: 'blob' });
-      const url = URL.createObjectURL(data);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'stock-import-template.xlsx';
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch (e) {
-      setStockImportError(errMsg(e));
-    }
-  };
-
-  const previewStockExcel = async (file, supplierId = stockImportSupplierId) => {
-    if (!file || !supplierId) return;
-    setStockImportError('');
-    setStockImportPreview(null);
-    setStockImporting(true);
-    const formData = new FormData();
-    formData.append('file', file);
-    formData.append('supplierId', supplierId);
-    try {
-      const { data } = await api.post('/purchases/import/preview', formData);
-      setStockImportPreview(data);
-      setStockQuantityUnit(data.quantityUnit || 'BASE_UNIT');
-    } catch (e) {
-      setStockImportError(errMsg(e));
-    } finally {
-      setStockImporting(false);
-    }
-  };
-
   const previewSupplierPdf = async (file, supplierId = pdfSupplierId) => {
     if (!file || !supplierId) return;
     setStockImportError('');
@@ -568,10 +544,6 @@ export default function Purchases() {
     }
   };
 
-  const canCommitStockImport = Boolean(stockImportPreview && stockFile
-    && stockImportPreview.supplierId === stockImportSupplierId)
-    && !stockImportPreview.duplicateInvoice
-    && (canAddMedicine || stockImportPreview.unmatchedMedicines.length === 0);
   const pdfInvoice = pdfPreview?.invoice;
 
   const handlePdfImportClick = () => {
@@ -590,41 +562,6 @@ export default function Purchases() {
       onChange={(event) => updatePdfLine(index, field, event.target.value)}
     />
   );
-
-  const commitStockImport = async () => {
-    setStockImportError('');
-    setStockImportResult(null);
-    setStockImporting(true);
-    const formData = new FormData();
-    formData.append('supplierId', stockImportSupplierId);
-    formData.append('quantityUnit', stockQuantityUnit);
-    formData.append('file', stockFile);
-    try {
-      const { data } = await api.post('/purchases/import', formData);
-      setStockImportOpen(false);
-      setStockFile(null);
-      setStockImportResult({
-        ...data,
-        importedNewMedicines: stockImportPreview?.unmatchedMedicines.map((item) => item.name) || [],
-      });
-      setStockImportPreview(null);
-      try {
-        const [purchasesResponse, medicinesResponse] = await Promise.all([
-          api.get('/purchases', { params: filters }),
-          api.get('/medicines', { params: { limit: 500 } }),
-        ]);
-        setList(purchasesResponse.data.purchases || []);
-        setPurchasePage(purchasesResponse.data);
-        setMeds(medicinesResponse.data);
-      } catch (e) {
-        setStockImportError(`Stock was received, but the page could not refresh: ${errMsg(e)}`);
-      }
-    } catch (e) {
-      setStockImportError(errMsg(e));
-    } finally {
-      setStockImporting(false);
-    }
-  };
 
   const submit = async (e) => {
     e.preventDefault(); setErr('');
@@ -687,10 +624,6 @@ export default function Purchases() {
               <button className="btn" onClick={() => {
                 setStockImportError('');
                 setStockImportResult(null);
-                setStockFile(null);
-                setStockImportPreview(null);
-                setStockImportSupplierId('');
-                setStockImportMode('EXCEL');
                 setPdfFile(null);
                 setPdfPreview(null);
                 setPdfSupplierId('');
@@ -706,12 +639,6 @@ export default function Purchases() {
             </>
           )}
           {canEdit && <button className="btn" onClick={() => { setErr(''); setOpen(true); }}>Manual stock entry</button>}
-          {canEdit && <details className="more-actions">
-            <summary className="btn ghost">More</summary>
-            <div className="more-actions-menu">
-              <button className="link" onClick={downloadStockTemplate}>Download stock template</button>
-            </div>
-          </details>}
         </div>
       </div>
       <div className="pur-kpis">
@@ -752,7 +679,7 @@ export default function Purchases() {
           )}
         </div>
       )}
-      <div className="import-help">Record what you buy from suppliers: import an Excel sheet or a scanned bill, or type the stock in yourself. Check every line before it is added to stock.</div>
+      <div className="import-help">Record what you buy from suppliers: import a PDF or photo of the bill, or type the stock in yourself. Check every line before it is added to stock.</div>
       {supplierError && <div className="alert err" role="alert">{supplierError} <button className="link" onClick={() => navigate('/suppliers')}>Open suppliers</button></div>}
       {stockImportError && !stockImportOpen && <div className="alert err" role="alert">{stockImportError}</div>}
       {stockImportResult && (
@@ -762,9 +689,6 @@ export default function Purchases() {
           <div>{stockImportResult.stockReceived === false
             ? 'No stock was added. You can record the supplier payment now.'
             : `${stockImportResult.items?.length || 0} line items · Total ${money(stockImportResult.total)}. Stock is now available to inventory and POS.`}</div>
-          {stockImportResult.importedNewMedicines?.length > 0 && (
-            <div>Created {stockImportResult.importedNewMedicines.length} new medicine records: {stockImportResult.importedNewMedicines.join(', ')}.</div>
-          )}
           <button className="link" onClick={() => navigate(`/suppliers?supplierId=${encodeURIComponent(stockImportResult.supplierId)}`)}>View this supplier's invoices</button>
         </div>
       )}
@@ -862,248 +786,156 @@ export default function Purchases() {
             setStockImportOpen(false);
           }}>
           {stockImportError && <div className="alert err" role="alert">{stockImportError}</div>}
-          <div className="tabs" role="tablist" aria-label="Stock import format">
-            <button type="button" role="tab" aria-selected={stockImportMode === 'EXCEL'}
-              className={stockImportMode === 'EXCEL' ? 'on' : ''} onClick={() => setStockImportMode('EXCEL')}>
-              Stock Import Excel
-            </button>
-            <button type="button" role="tab" aria-selected={stockImportMode === 'PDF'}
-              className={stockImportMode === 'PDF' ? 'on' : ''} onClick={() => setStockImportMode('PDF')}>
-              Stock Import PDF / Image
-            </button>
-          </div>
-          {stockImportMode === 'EXCEL' && (
-            <form onSubmit={(event) => event.preventDefault()} className="stack">
-              <Field label="Select supplier" full>
-                <select required value={stockImportSupplierId} onChange={(event) => {
-                  const supplierId = event.target.value;
-                  setStockImportSupplierId(supplierId);
-                  setStockImportPreview(null);
-                  if (supplierId && stockFile) previewStockExcel(stockFile, supplierId);
-                }}>
-                  <option value="">Select a supplier</option>
-                  {suppliers.map((supplier) => (
-                    <option key={supplier.id} value={supplier.id}>
-                      {supplier.name}{supplier.gstin ? ` · ${supplier.gstin}` : ''}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="Stock Excel workbook" full>
-                <input type="file" accept=".xlsx" required disabled={stockImporting || !stockImportSupplierId} onChange={(event) => {
-                  const file = event.target.files?.[0] || null;
-                  setStockFile(file);
-                  setStockImportPreview(null);
-                  setStockImportError('');
-                  if (file && stockImportSupplierId) previewStockExcel(file, stockImportSupplierId);
-                }} />
-              </Field>
-              <p className="import-help">Select the supplier from your supplier list. Invoice number and date are read from the workbook. No stock is saved until you confirm the preview.</p>
-              {stockImportPreview && (
-                <div className="import-resolution-panel">
-                  {stockImportPreview.duplicateInvoice && (
-                    <div className="alert err">Invoice {stockImportPreview.supplierInvoiceNo} from {stockImportPreview.supplierName} has already been imported. This invoice cannot add stock twice.</div>
-                  )}
-                  <SupplierDetails supplier={suppliers.find((supplier) => supplier.id === stockImportPreview.supplierId)} />
-                  <div className="purchase-detail-summary">
-                    <p>Supplier invoice no. <b>{stockImportPreview.supplierInvoiceNo}</b> · Invoice date <b>{date(stockImportPreview.invoiceDate)}</b></p>
-                  </div>
-                  <div className="alert ok">
-                    Previewed {stockImportPreview.totalRows} stock rows. {stockImportPreview.unmatchedMedicines.length
-                      ? `${stockImportPreview.unmatchedMedicines.length} new medicine records will be created automatically.`
-                      : 'All medicines match the catalogue.'}
-                  </div>
-                  {stockImportPreview.unmatchedMedicines.length > 0 && (
-                    <>
-                      <div className="alert warn">New records default to Available (OTC, without prescription restrictions) so the import can continue. Review and set each medicine's correct schedule on Medicines before dispensing; prescription rules apply after its schedule is updated.</div>
-                      <ul className="import-new-medicine-list">
-                        {stockImportPreview.unmatchedMedicines.map((item) => (
-                          <li key={item.name}>
-                            {item.name}
-                            <small>
-                              {item.suggestedGenericName ? ` · Salt: ${item.suggestedGenericName}` : ''}
-                              {item.suggestedUnitsPerPack ? ` · ${item.suggestedUnitsPerPack} units/pack` : ' · 1 unit/pack'}
-                              {item.suggestedGstPercent != null ? ` · ${Number(item.suggestedGstPercent)}% GST` : ' · 0% GST'}
-                            </small>
-                          </li>
-                        ))}
-                      </ul>
-                    </>
-                  )}
-                  <Field label="Quantity and rate unit">
-                    <select value={stockQuantityUnit} onChange={(e) => setStockQuantityUnit(e.target.value)}>
-                      <option value="BASE_UNIT">Stock base units</option>
-                      <option value="PACK">Packs / strips</option>
-                    </select>
-                  </Field>
-                  <p className="import-help">The workbook suggests {stockImportPreview.quantityUnit === 'PACK' ? 'packs/strips' : 'stock base units'} from its Instructions sheet. Confirm the unit used for Qty and PTR.</p>
-                  {!canAddMedicine && stockImportPreview.unmatchedMedicines.length > 0 && (
-                    <div className="alert warn">Only Admin or Manager can import this workbook because new medicine records need to be created.</div>
-                  )}
+          <form onSubmit={(event) => event.preventDefault()} className="stack">
+            {!pdfPreview && pdfDrafts.length > 0 && (
+              <section className="import-resolution-panel">
+                <div className="row">
+                  <b>Saved supplier invoice drafts</b>
+                  <span className="grow" />
+                  <button type="button" className="btn ghost sm"
+                    disabled={pdfDraftsLoading || stockImporting} onClick={loadPdfDrafts}>
+                    {pdfDraftsLoading ? 'Refreshing...' : 'Refresh'}
+                  </button>
                 </div>
-              )}
-              <div className="row">
-                <span className="grow" />
-                {stockImportPreview && <button type="button" className="btn" onClick={commitStockImport}
-                  disabled={stockImporting || !canCommitStockImport}>
-                  {stockImporting ? 'Importing stock...' : 'Confirm and import stock'}
-                </button>}
-                {stockImporting && !stockImportPreview && <span className="muted">Reading workbook metadata and previewing rows...</span>}
-              </div>
-            </form>
-          )}
-          {stockImportMode === 'PDF' && (
-            <form onSubmit={(event) => event.preventDefault()} className="stack">
-              {!pdfPreview && pdfDrafts.length > 0 && (
-                <section className="import-resolution-panel">
-                  <div className="row">
-                    <b>Saved supplier invoice drafts</b>
-                    <span className="grow" />
-                    <button type="button" className="btn ghost sm"
-                      disabled={pdfDraftsLoading || stockImporting} onClick={loadPdfDrafts}>
-                      {pdfDraftsLoading ? 'Refreshing...' : 'Refresh'}
-                    </button>
+                {pdfDraftsLoading && <p className="muted">Loading saved drafts...</p>}
+                {!pdfDraftsLoading && pdfDrafts.map((draft) => (
+                  <div className="row" key={draft.id}>
+                    <span className="grow">
+                      <b>{draft.supplierName}</b> · Invoice {draft.invoiceNo || 'number not detected'}
+                      <small>{draft.lineCount} lines · Updated {draft.updatedAt?.replace('T', ' ').slice(0, 16) || 'recently'}</small>
+                    </span>
+                    <button type="button" className="btn ghost sm" disabled={stockImporting}
+                      onClick={() => openPdfDraft(draft.id)}>Continue editing</button>
+                    <button type="button" className="btn ghost sm" disabled={stockImporting}
+                      onClick={() => deletePdfDraft(draft)}>Delete</button>
                   </div>
-                  {pdfDraftsLoading && <p className="muted">Loading saved drafts...</p>}
-                  {!pdfDraftsLoading && pdfDrafts.map((draft) => (
-                    <div className="row" key={draft.id}>
-                      <span className="grow">
-                        <b>{draft.supplierName}</b> · Invoice {draft.invoiceNo || 'number not detected'}
-                        <small>{draft.lineCount} lines · Updated {draft.updatedAt?.replace('T', ' ').slice(0, 16) || 'recently'}</small>
-                      </span>
-                      <button type="button" className="btn ghost sm" disabled={stockImporting}
-                        onClick={() => openPdfDraft(draft.id)}>Continue editing</button>
-                      <button type="button" className="btn ghost sm" disabled={stockImporting}
-                        onClick={() => deletePdfDraft(draft)}>Delete</button>
-                    </div>
-                  ))}
-                </section>
-              )}
-              <Field label="Select supplier" full>
-                <select required value={pdfSupplierId} onChange={(event) => {
-                  const supplierId = event.target.value;
-                  setPdfSupplierId(supplierId);
-                  setPdfDraftId(null);
-                  setPdfDraftFileName('');
-                  setPdfDraftDirty(false);
-                  setPdfDraftMessage('');
-                  setPdfPreview(null);
-                  if (supplierId && pdfFile) previewSupplierPdf(pdfFile, supplierId);
-                }} disabled={stockImporting || Boolean(pdfDraftId) || Boolean(pdfPreview)}>
-                  <option value="">Select a supplier</option>
-                  {suppliers.map((supplier) => (
-                    <option key={supplier.id} value={supplier.id}>
-                      {supplier.name}{supplier.gstin ? ` · ${supplier.gstin}` : ''}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="Supplier invoice (PDF or photo)" full>
-                <input type="file" accept=".pdf,.jpg,.jpeg,.png,.bmp,.tif,.tiff,.gif" required={!pdfDraftId}
-                  disabled={stockImporting || !pdfSupplierId || Boolean(pdfDraftId)} onChange={(event) => {
-                  const file = event.target.files?.[0] || null;
-                  setPdfFile(file);
-                  setPdfPreview(null);
-                  setPdfDraftId(null);
-                  setPdfDraftFileName('');
-                  setPdfDraftDirty(false);
-                  setPdfDraftMessage('');
-                  setStockImportError('');
-                  if (file && pdfSupplierId) previewSupplierPdf(file, pdfSupplierId);
-                }} />
-              </Field>
-              {pdfDraftId && (
-                <div className="alert">
-                  Editing saved draft <b>{pdfDraftFileName}</b>. No stock has been added.
-                  {' '}<button type="button" className="link" onClick={downloadPdfDraft}>Download original invoice</button>
+                ))}
+              </section>
+            )}
+            <Field label="Select supplier" full>
+              <select required value={pdfSupplierId} onChange={(event) => {
+                const supplierId = event.target.value;
+                setPdfSupplierId(supplierId);
+                setPdfDraftId(null);
+                setPdfDraftFileName('');
+                setPdfDraftDirty(false);
+                setPdfDraftMessage('');
+                setPdfPreview(null);
+                if (supplierId && pdfFile) previewSupplierPdf(pdfFile, supplierId);
+              }} disabled={stockImporting || Boolean(pdfDraftId) || Boolean(pdfPreview)}>
+                <option value="">Select a supplier</option>
+                {suppliers.map((supplier) => (
+                  <option key={supplier.id} value={supplier.id}>
+                    {supplier.name}{supplier.gstin ? ` · ${supplier.gstin}` : ''}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Supplier invoice (PDF or photo)" full>
+              <input type="file" accept=".pdf,.jpg,.jpeg,.png,.bmp,.tif,.tiff,.gif" required={!pdfDraftId}
+                disabled={stockImporting || !pdfSupplierId || Boolean(pdfDraftId)} onChange={(event) => {
+                const file = event.target.files?.[0] || null;
+                setPdfFile(file);
+                setPdfPreview(null);
+                setPdfDraftId(null);
+                setPdfDraftFileName('');
+                setPdfDraftDirty(false);
+                setPdfDraftMessage('');
+                setStockImportError('');
+                if (file && pdfSupplierId) previewSupplierPdf(file, pdfSupplierId);
+              }} />
+            </Field>
+            {pdfDraftId && (
+              <div className="alert">
+                Editing saved draft <b>{pdfDraftFileName}</b>. No stock has been added.
+                {' '}<button type="button" className="link" onClick={downloadPdfDraft}>Download original invoice</button>
+              </div>
+            )}
+            {pdfDraftMessage && <div className="alert ok" role="status">{pdfDraftMessage}</div>}
+            {pdfDraftId && pdfDraftDirty && (
+              <div className="alert warn" role="status">You have unsaved edits. They are kept when you save the invoice.</div>
+            )}
+            <p className="import-help">Select a supplier and upload the invoice. Extraction reads the eight line-item columns below. The invoice number and date are filled in when they can be read. Saving records the invoice without receiving stock.</p>
+            <div className="row">
+              <span className="grow" />
+              {stockImporting && !pdfPreview && <ImportProgress />}
+            </div>
+            {pdfPreview && pdfInvoice && (
+              <div className="import-resolution-panel">
+                {pdfInvoice.ocrWarnings?.map((warning) => <div className="alert warn" key={warning}>{warning}</div>)}
+                {pdfPreview.duplicateInvoice && (
+                  <div className="alert err">Invoice {pdfInvoice.invoiceNo} from {pdfPreview.supplierName} has already been imported. This invoice cannot add stock twice.</div>
+                )}
+                <div className="form purchase-invoice-fields">
+                  <Field label="Invoice number"><input value={pdfInvoice.invoiceNo || ''}
+                    onChange={(event) => updatePdfInvoice('invoiceNo', event.target.value)} /></Field>
+                  <Field label="Invoice date"><input type="date" value={pdfInvoice.invoiceDate || ''}
+                    onChange={(event) => updatePdfInvoice('invoiceDate', event.target.value)} /></Field>
                 </div>
-              )}
-              {pdfDraftMessage && <div className="alert ok" role="status">{pdfDraftMessage}</div>}
-              {pdfDraftId && pdfDraftDirty && (
-                <div className="alert warn" role="status">You have unsaved edits. They are kept when you save the invoice.</div>
-              )}
-              <p className="import-help">Select a supplier and upload the invoice. Extraction reads the eight line-item columns below. The invoice number and date are filled in when they can be read. Saving records the invoice without receiving stock.</p>
-              <div className="row">
-                <span className="grow" />
-                {stockImporting && !pdfPreview && <span className="muted">Reading invoice... A scan or photo can take a few minutes.</span>}
-              </div>
-              {pdfPreview && pdfInvoice && (
-                <div className="import-resolution-panel">
-                  {pdfInvoice.ocrWarnings?.map((warning) => <div className="alert warn" key={warning}>{warning}</div>)}
-                  {pdfPreview.duplicateInvoice && (
-                    <div className="alert err">Invoice {pdfInvoice.invoiceNo} from {pdfPreview.supplierName} has already been imported. This invoice cannot add stock twice.</div>
-                  )}
-                  <div className="form purchase-invoice-fields">
-                    <Field label="Invoice number"><input value={pdfInvoice.invoiceNo || ''}
-                      onChange={(event) => updatePdfInvoice('invoiceNo', event.target.value)} /></Field>
-                    <Field label="Invoice date"><input type="date" value={pdfInvoice.invoiceDate || ''}
-                      onChange={(event) => updatePdfInvoice('invoiceDate', event.target.value)} /></Field>
+                {pdfInvoice.aiAssisted && (
+                  <>
+                    <div className="alert warn">The configured AI model read this invoice. Compare every AI-assisted field, including orange-highlighted table values, with the original invoice. No AI value is trusted automatically.</div>
+                    <label className="pdf-review-confirm">
+                      <input type="checkbox" checked={Boolean(pdfInvoice.reviewConfirmed)}
+                        onChange={(event) => updatePdfInvoice('reviewConfirmed', event.target.checked)} />
+                      I verified the AI-assisted values against the original invoice.
+                    </label>
+                  </>
+                )}
+                {pdfInvoice.lines.some(hasMissingPdfLineValues) && (
+                  <div className="alert warn">Missing or unreadable values are returned as null and highlighted. Verify or enter each highlighted value from the original invoice before saving.</div>
+                )}
+                <div className="pdf-table-scroll-toolbar">
+                  <p>Review the eight extracted line-item fields. Scroll horizontally if needed.</p>
+                  <div className="pdf-table-scroll-controls">
+                    <button type="button" className="btn ghost sm" onClick={() => scrollPdfTable(-1)}>Scroll left</button>
+                    <button type="button" className="btn ghost sm" onClick={() => scrollPdfTable(1)}>Scroll right</button>
                   </div>
-                  {pdfInvoice.aiAssisted && (
-                    <>
-                      <div className="alert warn">The configured AI model read this invoice. Compare every AI-assisted field, including orange-highlighted table values, with the original invoice. No AI value is trusted automatically.</div>
-                      <label className="pdf-review-confirm">
-                        <input type="checkbox" checked={Boolean(pdfInvoice.reviewConfirmed)}
-                          onChange={(event) => updatePdfInvoice('reviewConfirmed', event.target.checked)} />
-                        I verified the AI-assisted values against the original invoice.
-                      </label>
-                    </>
-                  )}
-                  {pdfInvoice.lines.some(hasMissingPdfLineValues) && (
-                    <div className="alert warn">Missing or unreadable values are returned as null and highlighted. Verify or enter each highlighted value from the original invoice before saving.</div>
-                  )}
-                  <div className="pdf-table-scroll-toolbar">
-                    <p>Review the eight extracted line-item fields. Scroll horizontally if needed.</p>
-                    <div className="pdf-table-scroll-controls">
-                      <button type="button" className="btn ghost sm" onClick={() => scrollPdfTable(-1)}>Scroll left</button>
-                      <button type="button" className="btn ghost sm" onClick={() => scrollPdfTable(1)}>Scroll right</button>
-                    </div>
-                  </div>
-                  <div className="pdf-import-table-scroll" ref={pdfTableScrollRef}>
-                    <table className="tbl pdf-import-table">
-                      <thead><tr>{supplierPdfReviewColumns.map((column) => (
-                        <th key={column.field} className={column.className || ''}>{column.label}</th>
-                      ))}</tr></thead>
-                      <tbody>
-                        {pdfInvoice.lines.map((line, index) => (
-                          <tr key={index}>
-                            {supplierPdfReviewColumns.map((column) => (
-                              <td key={column.field} className={column.className || ''}>
-                                {updatePdfLineField(index, line, column.field, column.type)}
-                              </td>
-                            ))}
-                          </tr>
-                        ))}
-                      </tbody>
-                      <tfoot>
-                        <tr className="pdf-grand-total">
-                          <td colSpan={supplierPdfReviewColumns.length - 1}>
-                            <label htmlFor="pdf-grand-total">Grand Total <small>(type it from the invoice)</small></label>
-                          </td>
-                          <td>
-                            <input id="pdf-grand-total" type="number" min="0" step="any" inputMode="decimal" placeholder="0.00"
-                              value={pdfInvoice.grandTotal ?? ''}
-                              className={Number(pdfInvoice.grandTotal) > 0 ? '' : 'pdf-ocr-missing'}
-                              onChange={(event) => updatePdfInvoice('grandTotal', event.target.value)} />
-                          </td>
+                </div>
+                <div className="pdf-import-table-scroll" ref={pdfTableScrollRef}>
+                  <table className="tbl pdf-import-table">
+                    <thead><tr>{supplierPdfReviewColumns.map((column) => (
+                      <th key={column.field} className={column.className || ''}>{column.label}</th>
+                    ))}</tr></thead>
+                    <tbody>
+                      {pdfInvoice.lines.map((line, index) => (
+                        <tr key={index}>
+                          {supplierPdfReviewColumns.map((column) => (
+                            <td key={column.field} className={column.className || ''}>
+                              {updatePdfLineField(index, line, column.field, column.type)}
+                            </td>
+                          ))}
                         </tr>
-                      </tfoot>
-                    </table>
-                  </div>
-                  <p className="import-help">Only the eight displayed line fields are read. Type the Grand Total yourself from the invoice. Taxes, free quantity and pack details are not read; stock is not received from this import.</p>
-                  <div className="row">
-                    <span className="grow" />
-                    <button type="button" className="btn" aria-live="polite"
-                      disabled={pdfStockImporting || stockImporting || !(Number(pdfInvoice.grandTotal) > 0)
-                        || !pdfInvoice.invoiceNo?.trim() || !pdfInvoice.invoiceDate || !pdfInvoice.lines?.length}
-                      onClick={handlePdfImportClick}>
-                      {pdfStockImporting ? 'Saving invoice...' : 'Save invoice (no stock)'}
-                    </button>
-                  </div>
+                      ))}
+                    </tbody>
+                    <tfoot>
+                      <tr className="pdf-grand-total">
+                        <td colSpan={supplierPdfReviewColumns.length - 1}>
+                          <label htmlFor="pdf-grand-total">Grand Total <small>(check it against the invoice)</small></label>
+                        </td>
+                        <td>
+                          <input id="pdf-grand-total" type="number" min="0" step="any" inputMode="decimal" placeholder="0.00"
+                            value={pdfInvoice.grandTotal ?? ''}
+                            className={Number(pdfInvoice.grandTotal) > 0 ? '' : 'pdf-ocr-missing'}
+                            onChange={(event) => updatePdfInvoice('grandTotal', event.target.value)} />
+                        </td>
+                      </tr>
+                    </tfoot>
+                  </table>
                 </div>
-              )}
-            </form>
-          )}
+                <p className="import-help">The eight displayed line fields and the Grand Total are read from the invoice. Check them, and correct any value that differs. Taxes, free quantity and pack details are not read; stock is not received from this import.</p>
+                <div className="row">
+                  <span className="grow" />
+                  <button type="button" className="btn" aria-live="polite"
+                    disabled={pdfStockImporting || stockImporting || !(Number(pdfInvoice.grandTotal) > 0)
+                      || !pdfInvoice.invoiceNo?.trim() || !pdfInvoice.invoiceDate || !pdfInvoice.lines?.length}
+                    onClick={handlePdfImportClick}>
+                    {pdfStockImporting ? 'Saving invoice...' : 'Save invoice (no stock)'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </form>
         </Modal>
       )}
 

@@ -84,10 +84,21 @@ public final class BillNormaliser {
 			case "expiryDate" -> new String[]{"expiry", "exp"};
 			case "hsn" -> new String[]{"hsnCode", "HSN"};
 			case "sellRate" -> new String[]{"rate", "sRate", "saleRate", "sellingRate", "price"};
-			case "lineAmount" -> new String[]{"amount", "totalAmount", "lineTotal", "netAmount"};
+			case "lineAmount" -> new String[]{"lineAmount", "lineTotal", "totalAmt", "totalAmount", "netValue", "netAmt", "netAmount", "value", "amount", "amt", "total"};
 			default -> new String[0];
 		};
 		for (String n : names) if (it.hasNonNull(n)) return it.get(n);
+		// the same names as a bill prints them: "Net Value", "TOTAL_AMT", "Total Amt."
+		for (String n : names) {
+			var fields = it.fields();
+			while (fields.hasNext()) {
+				var e = fields.next();
+				if (!e.getValue().isNull() && e.getKey().replaceAll("[^A-Za-z]", "").equalsIgnoreCase(n)) return e.getValue();
+			}
+		}
 		return null;
 	}
+
+	/** The row total under whichever name the model returned it. */
+	public static JsonNode lineAmount(JsonNode item) { return alias(item, "lineAmount"); }
 }

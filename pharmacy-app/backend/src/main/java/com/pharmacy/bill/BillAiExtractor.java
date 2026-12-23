@@ -71,7 +71,7 @@ public class BillAiExtractor {
 	private final ObjectMapper mapper = new ObjectMapper();
 	private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
 
-	/** Exactly the prompt tested in Medora AI; used for scans and photos. */
+	/** Exactly the prompt of the medoraAI bill package. Scans and photos use it unchanged; keep both copies the same. */
 	static final String PROMPT = """
 			You read pharmacy / medical bills and supplier invoices (mostly from India). Every bill has a different layout,
 			but you must always return the SAME fields. Return ONLY one JSON object:
@@ -99,26 +99,39 @@ public class BillAiExtractor {
 			- Use null or "" when a value is not on the bill. Never invent or calculate values.
 			""";
 
+	/** Every supplier names the row total differently, and it is not always the last column (Vardhman prints HSN after it). */
+	static final String TOTAL_COLUMN = """
+			The row total is the money amount for that whole row. Find its column by the heading, not by its position. Headings used by
+			suppliers: Total Amt, Total Amount, Total, Net Value, Net Amt, Net Amount, Value, Amount, Amt, Line Total.
+			- If the table has both Taxable Value and Net Value (or Total), use Net Value (or Total).
+			- It may be the last column, or another column such as HSN Code may come after it.
+			- It is never the HSN code (4 to 8 digits without decimals), GST %, G. Amt (tax amount), SCM, Dis %, MRP or the rate.
+			""";
+
 	/** Second look at a scan: only the printed row totals, copied as text so the model reads instead of calculating. */
 	static final String AMOUNT_PROMPT = """
-			You copy text from a photo of a pharmacy supplier invoice. For every product row, from top to bottom, copy four printed cells:
-			the batch number, the expiry, the HSN code, and the LAST cell at the right end of that same row (column Value, Amount, Total Amt or Net Amt).
-			Return ONLY JSON: {"rows":[{"batchNo":"","expiry":"","hsn":"","lastCell":""}]}
+			You copy text from a photo of a pharmacy supplier invoice. For every product row, from top to bottom, copy these printed cells:
+			the batch number, the expiry, the HSN code, the MRP, the rate and the row total.
+			""" + TOTAL_COLUMN + """
+			Return ONLY JSON: {"rows":[{"batchNo":"","expiry":"","hsn":"","mrp":"","rate":"","lineTotal":""}]}
 			- Copy the characters exactly as printed, as strings, for example "270.60".
 			- Never calculate, multiply or correct anything. The printed value can differ from what you expect.
+			- batchNo: without the pack size (10, 100ML, VIAL) printed in the column before it.
+			- mrp: column MRP (New MRP when there is also an Old MRP). rate: column S.Rate, Rate, Trade Price or PTR. They are two different columns.
 			- expiry: only what is printed in the expiry column of that row, usually like 6/28. An empty cell is "". Never use a date from another line.
 			- Follow the row carefully when the paper is tilted.
 			- Do not include sub total, tax, grand total or lists of older bills.
 			- If a cell cannot be read, use "".
 			""";
 
-	/** Independent check of the totals: only the right-hand column, so nothing else on the row can be mixed in. */
+	/** Independent check of the totals: only the right-hand side, so the rest of the row cannot be mixed in. */
 	static final String COLUMN_PROMPT = """
-			This is the right edge of the item table of a pharmacy supplier invoice. Copy its right-most column (heading Value, Amount,
-			Total Amt or Net Amt) from top to bottom, one entry for every printed line, exactly as printed.
+			This is the right side of the item table of a pharmacy supplier invoice. Copy only the row total column, from top to bottom,
+			one entry for every product row, exactly as printed.
+			""" + TOTAL_COLUMN + """
 			Return ONLY JSON: {"column":["",""]}
 			- Strings only, for example "270.60". Never calculate, correct, skip or repeat a value.
-			- Leave out the heading and any text above it.
+			- Leave out the heading, any text above it, and the summary below the table (goods value, discount, GST, grand total).
 			""";
 
 	/** Independent check of the quantities, which decide the stock. */
@@ -139,9 +152,33 @@ public class BillAiExtractor {
 			- Copy exactly as printed. If it is not there, use "".
 			""";
 
+	/** Asked only when the first answer is a bare number, which may be the customer code printed as "[15979] SRI SAI PHARMA". */
+	static final String HEADER_AGAIN_PROMPT = HEADER_PROMPT + """
+			- A number in square brackets before the customer name is the customer code, not the invoice number.
+			""";
+
+	/** Third look, asked only when two readings differ: the middle of the table, enlarged most. */
+	static final String TIE_PROMPT = """
+			This is the middle part of the item table of a pharmacy supplier invoice. For every product row, from top to bottom, copy
+			the printed cells of the columns Batch, Exp and MRP (New MRP when there is also an Old MRP).
+			Return ONLY JSON: {"middle":[{"batchNo":"","expiry":"","mrp":""}]}
+			- Copy every character exactly as printed, as strings. Look closely at 3 / 8, 5 / 6 and 0 / 8.
+			- An empty cell is "". Never repeat a value from another row. If a cell cannot be read, use "".
+			""";
+
+	/** Asked only when the bill total does not fit the rows: the summary part of the page alone. */
+	static final String BILL_TOTAL_PROMPT = """
+			This is the lower part of a pharmacy supplier invoice. Copy the final amount to pay for this one bill, printed beside
+			Invoice Amt, Grand Total, Net Payable, Net Amount or Bill Total, usually the last line of the summary on the right side.
+			Return ONLY JSON: {"billTotal":""}
+			- Never use the customer's old dues, such as "Outs : Total 41 Bill Amt 132737.90", "Total Bills : 7 Total Amount" or pending invoices.
+			- Copy exactly as printed, never calculate. If it cannot be read, use "".
+			""";
+
 	/** Digital PDFs: the same prompt plus the three extra fields the pharmacy import table needs. */
 	static final String TEXT_PROMPT = PROMPT + """
-			Also return "lineAmount" in every item: the last amount printed on that item's own row (Amount, Total, Value, Net Amt).
+			Also return "lineAmount" in every item: the row total printed on that item's own row.
+			""" + TOTAL_COLUMN + """
 			Also return "invoiceNo" and "invoiceDate" next to "invoiceTotal", exactly as printed. Use this invoice's own number and date,
 			not the due date, an order number, or an entry from a list of older or outstanding bills.
 			""";
@@ -151,11 +188,11 @@ public class BillAiExtractor {
 	}
 
 	public JsonNode readRowAmounts(byte[] jpeg) {
-		return askImage(AMOUNT_PROMPT, "Copy the batch number, expiry, HSN code and last cell of every product row.", jpeg);
+		return askImage(AMOUNT_PROMPT, "Copy the batch number, expiry, HSN code, MRP, rate and row total of every product row.", jpeg);
 	}
 
 	public JsonNode readLastColumn(byte[] jpeg) {
-		return askImage(COLUMN_PROMPT, "Copy the right-most column, top to bottom.", jpeg);
+		return askImage(COLUMN_PROMPT, "Copy the row total column, top to bottom.", jpeg);
 	}
 
 	public JsonNode readQuantities(byte[] jpeg) {
@@ -164,6 +201,18 @@ public class BillAiExtractor {
 
 	public JsonNode readHeader(byte[] jpeg) {
 		return askImage(HEADER_PROMPT, "Copy this invoice's number and date.", jpeg);
+	}
+
+	public JsonNode readMiddle(byte[] jpeg) {
+		return askImage(TIE_PROMPT, "Copy the batch, expiry and MRP of every product row.", jpeg);
+	}
+
+	public JsonNode readBillTotal(byte[] jpeg) {
+		return askImage(BILL_TOTAL_PROMPT, "Copy the final amount of this bill.", jpeg);
+	}
+
+	public JsonNode readHeaderAgain(byte[] jpeg) {
+		return askImage(HEADER_AGAIN_PROMPT, "Copy this invoice's number and date.", jpeg);
 	}
 
 	private JsonNode extractText(String billText) {

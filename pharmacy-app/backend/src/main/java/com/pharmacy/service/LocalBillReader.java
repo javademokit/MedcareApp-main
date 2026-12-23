@@ -1,6 +1,7 @@
 package com.pharmacy.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.MissingNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.pharmacy.bill.BillAiExtractor;
 import com.pharmacy.bill.BillExtractionException;
@@ -22,6 +23,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
@@ -50,6 +52,8 @@ public class LocalBillReader {
     private static final Pattern PLAIN_NUMBER = Pattern.compile("^-?\\d+(\\.\\d+)?$");
     private static final Pattern FIRST_NUMBER = Pattern.compile("-?\\d+(\\.\\d+)?");
     private static final Pattern MONTH_NAME = Pattern.compile("^([A-Z]{3})[A-Z]*[\\s/\\-.]*(\\d{4}|\\d{2})$");
+    /** 5/28, 05-2028, JUN-28: the way an expiry is printed; not 12-12-2026. */
+    private static final Pattern MONTH_ONLY = Pattern.compile("\\s*(\\d{1,2}|[A-Za-z]{3,9})\\s*[/\\-. ]?\\s*(\\d{4}|\\d{2})\\s*");
     private static final List<String> MONTHS = List.of("JAN", "FEB", "MAR", "APR", "MAY", "JUN",
             "JUL", "AUG", "SEP", "OCT", "NOV", "DEC");
 
@@ -114,27 +118,50 @@ public class LocalBillReader {
         return toInvoice(bill, warnings, pages);
     }
 
-    /** Items with the tested prompt, then a separate look for the printed row totals and the invoice number/date. */
+    /**
+     * The reading of the medoraAI bill package is the main result and its values are kept. The extra looks only add what that
+     * package does not read (row totals, invoice number and date) and warn about differences.
+     */
     private JsonNode readScan(byte[] bytes, String name, String type, Set<String> warnings) {
         int max = BillTextReader.MAX_PDF_PAGES;
         List<JsonNode> pages = new ArrayList<>();
-        for (byte[] page : reader.pageImages(bytes, name, type, max)) pages.add(ai.extractFromImage(page));
-        try {
-            List<BillTextReader.TableImages> tables = reader.tableImages(bytes, name, type, max);
-            for (int i = 0; i < pages.size(); i++) {
-                confirmRows(pages.get(i).path("items"), ai.readRowAmounts(tables.get(i).rows()).path("rows"),
-                        ai.readLastColumn(tables.get(i).lastColumn()).path("column"), warnings);
-                confirmQuantities(pages.get(i).path("items"), ai.readQuantities(tables.get(i).left()).path("rows"), warnings);
-            }
-        } catch (BillExtractionException e) {
-            for (JsonNode page : pages)
-                for (JsonNode item : page.path("items")) if (item instanceof ObjectNode row) row.putNull("lineAmount");
-            warnings.add("Row totals could not be read. Enter them from the invoice.");
+        for (byte[] page : reader.straightPages(bytes, name, type, max)) pages.add(ai.extractFromImage(page));
+        List<BillTextReader.TableImages> tables = reader.tableImages(bytes, name, type, max);
+        for (int i = 0; i < pages.size(); i++) {
+            // each check stands alone: when one fails, the values already read are kept
+            BillTextReader.TableImages table = tables.get(i);
+            JsonNode items = pages.get(i).path("items");
+            JsonNode rows = check(() -> ai.readRowAmounts(table.rows()).path("rows"));
+            JsonNode column = check(() -> ai.readLastColumn(table.lastColumn()).path("column"));
+            JsonNode quantities = check(() -> ai.readQuantities(table.left()).path("rows"));
+            if (!alignRows(items, quantities, rows, warnings)) dropRepeatedRows(items, rows, warnings);
+            chooseQuantities(items, quantities, rows, warnings);
+            int page = i;
+            JsonNode middle = differs(items, rows)
+                    ? check(() -> ai.readMiddle(reader.middleImage(bytes, name, type, max, page)).path("middle")) : MissingNode.getInstance();
+            confirmRows(items, rows, column, middle, warnings);
         }
         JsonNode merged = BillNormaliser.mergePages(pages);
+        if (!totalFits(merged)) {
+            byte[] bottom = reader.pageImages(bytes, name, type, max, 0.35, 0.5, 1, 1).get(pages.size() - 1);
+            BigDecimal again = money(text(check(() -> ai.readBillTotal(bottom)), "billTotal"));
+            if (again != null) {
+                JsonNode other = merged.deepCopy();
+                ((ObjectNode) other).put("invoiceTotal", again.toPlainString());
+                if (totalFits(other) || gap(other) < gap(merged)) merged = other;
+            }
+        }
         try {
             // top of the first page only, so lists of older bills are not mistaken for this invoice
-            JsonNode header = ai.readHeader(reader.pageImages(bytes, name, type, 1, 0, 0, 1, 0.40).get(0));
+            byte[] top = reader.pageImages(bytes, name, type, 1, 0, 0, 1, 0.40).get(0);
+            JsonNode header = ai.readHeader(top);
+            String number = text(header, "invoiceNo");
+            if (number != null && number.matches("[\\[(]?\\d{3,6}[\\])]?")) {
+                JsonNode again = check(() -> ai.readHeaderAgain(reader.pageImages(bytes, name, type, 1, 0.5, 0, 1, 0.35).get(0)));
+                if (text(again, "invoiceNo") != null) ((ObjectNode) header).put("invoiceNo", text(again, "invoiceNo"));
+                if (parseDate(text(header, "invoiceDate")) == null && text(again, "invoiceDate") != null)
+                    ((ObjectNode) header).put("invoiceDate", text(again, "invoiceDate"));
+            }
             ((ObjectNode) merged).put("invoiceNo", text(header, "invoiceNo"));
             ((ObjectNode) merged).put("invoiceDate", text(header, "invoiceDate"));
         } catch (BillExtractionException e) {
@@ -143,90 +170,352 @@ public class LocalBillReader {
         return merged;
     }
 
+    private static JsonNode check(Supplier<JsonNode> reading) {
+        try {
+            return reading.get();
+        } catch (BillExtractionException e) {
+            return MissingNode.getInstance();
+        }
+    }
+
     /**
-     * Second reading of each row (batch, expiry, printed total) plus a third of the total column alone.
-     * Nothing is calculated: a total is shown only when both readings of it are the same, otherwise it stays blank.
+     * Compares up to three readings of every printed row total: the full page, the row, and the total column alone.
+     * Two equal readings are accepted. A single reading is shown with a warning if it fits the row, otherwise it stays blank.
+     * Quantity x rate is only used to reject a value from another column; it is never shown as the total.
      */
-    static void confirmRows(JsonNode items, JsonNode rows, JsonNode column, Set<String> warnings) {
+    static void confirmRows(JsonNode items, JsonNode rows, JsonNode column, JsonNode middle, Set<String> warnings) {
         List<ObjectNode> list = new ArrayList<>();
         for (JsonNode n : items) if (n instanceof ObjectNode item) list.add(item);
         int[] match = matchRows(list, rows);
         List<BigDecimal> printed = new ArrayList<>();
         for (JsonNode c : column) printed.add(money(c.asText("")));
         int offset = bestOffset(rows, printed);
-        List<Integer> unsure = new ArrayList<>(), cut = new ArrayList<>();
+        int[] thirdRow = matchRows(list, middle);
+        List<Integer> once = new ArrayList<>(), odd = new ArrayList<>(), cut = new ArrayList<>();
         boolean cents = false;
-        for (JsonNode r : rows) if (r.path("lastCell").asText("").trim().matches(".*\\.\\d{2}")) cents = true;
+        for (JsonNode r : rows) if (r.path("lineTotal").asText("").trim().matches(".*\\.\\d{2}")) cents = true;
         for (int i = 0; i < list.size(); i++) {
             ObjectNode item = list.get(i);
             String label = "Row " + (i + 1) + " (" + text(item, "itemName") + ")";
-            item.putNull("lineAmount");
-            if (match[i] < 0) { unsure.add(i + 1); continue; }
-            JsonNode row = rows.get(match[i]);
-            String cell = text(row, "lastCell");
-            BigDecimal value = money(cell);
-            int at = match[i] + offset;
-            if (value != null && at >= 0 && at < printed.size() && printed.get(at) != null
-                    && value.compareTo(printed.get(at)) == 0) {
-                item.put("lineAmount", cell);
-                if (cell.matches(".*\\.\\d?") || (cents && !cell.contains("."))) cut.add(i + 1);
-            } else unsure.add(i + 1);
+            JsonNode row = match[i] < 0 ? MissingNode.getInstance() : rows.get(match[i]);
 
-            String batch = text(item, "batchNo"), again = text(row, "batchNo");
+            JsonNode firstNode = BillNormaliser.lineAmount(item);
+            String cell = text(row, "lineTotal");
+            BigDecimal first = firstNode == null ? null : notCode(money(firstNode.asText("")), item);
+            BigDecimal second = notCode(money(cell), item);
+            int at = match[i] + offset;
+            BigDecimal third = match[i] >= 0 && at >= 0 && at < printed.size() ? notCode(printed.get(at), item) : null;
+            BigDecimal agreed = same(second, third) || same(second, first) ? second : same(first, third) ? third : null;
+            BigDecimal shown = agreed;
+            if (agreed == null) {
+                for (BigDecimal v : new BigDecimal[]{second, third, first})
+                    if (shown == null && v != null && fitsRow(v, item)) shown = v;
+                if (shown != null) once.add(i + 1);
+                else if (second != null) { shown = second; odd.add(i + 1); } // the quantity may be the wrong one
+            } else if (!fitsRow(agreed, item)) odd.add(i + 1);
+            if (shown == null) item.putNull("lineAmount");
+            else {
+                item.put("lineAmount", shown.toPlainString());
+                if (same(shown, second) && (cell.matches(".*\\.\\d?") || (cents && !cell.contains(".")))) cut.add(i + 1);
+            }
+
+            String batch = withoutPack(text(item, "batchNo")), again = withoutPack(text(row, "batchNo"));
+            if (batch != null) item.put("batchNo", batch);
+            if (match[i] < 0) continue;
+            JsonNode vote = thirdRow[i] < 0 ? MissingNode.getInstance() : middle.get(thirdRow[i]);
             if (batch != null && again != null && !code(batch).equals(code(again))) {
-                boolean repeated = list.stream().filter(o -> code(batch).equals(code(text(o, "batchNo")))).count() > 1;
-                if (repeated) item.put("batchNo", again);
-                warnings.add(label + ": batch was read as " + batch + " and as " + again + ". Check it on the invoice.");
-            }
+                // the enlarged look is right more often, unless its batch belongs to another row
+                boolean taken = list.stream().anyMatch(o -> o != item && code(again).equals(code(withoutPack(text(o, "batchNo")))));
+                boolean firstWins = code(batch).equals(code(withoutPack(text(vote, "batchNo"))));
+                if (code(again).length() >= 4 && !taken && !firstWins) item.put("batchNo", again);
+                warnings.add(label + ": batch was read as " + batch + " and as " + again + "; " + text(item, "batchNo") + " is filled in. Check it on the invoice.");
+            } else if (batch == null && again != null) item.put("batchNo", again);
             String hsn = text(item, "hsn"), hsnAgain = text(row, "hsn");
-            if (hsn != null && hsnAgain != null && !code(hsn).equals(code(hsnAgain))) {
-                item.putNull("hsn");
-                warnings.add(label + ": HSN was read as " + hsn + " and as " + hsnAgain + ", so it is left blank.");
+            if (hsnAgain != null && !code(hsnAgain).equals(code(hsn)) && hsnAgain.matches("\\d{4}|\\d{6}|\\d{8}")) {
+                item.put("hsn", hsnAgain);
+                if (hsn != null)
+                    warnings.add(label + ": HSN was read as " + hsn + " and as " + hsnAgain + "; " + hsnAgain + " is filled in. Check it on the invoice.");
             }
-            LocalDate expiry = expiry(text(item, "expiryDate")), second = expiry(text(row, "expiry"));
-            if (expiry != null && !expiry.equals(second)) {
+            useEnlarged(item, "sellRate", money(text(row, "rate")), shown, label, "S.Rate", warnings);
+            BigDecimal mrpVote = money(text(vote, "mrp"));
+            if (mrpVote == null || !same(mrpVote, number(item, "mrp")))
+                useEnlarged(item, "mrp", money(text(row, "mrp")), null, label, "MRP", warnings);
+            else if (money(text(row, "mrp")) != null && !same(mrpVote, money(text(row, "mrp"))))
+                warnings.add(label + ": MRP was read as " + shown(mrpVote) + " and as " + shown(money(text(row, "mrp"))) + "; " + shown(mrpVote) + " is filled in. Check it on the invoice.");
+            LocalDate expiry = expiry(text(item, "expiryDate")), secondExpiry = expiry(text(row, "expiry"));
+            LocalDate thirdExpiry = expiry(text(vote, "expiry"));
+            boolean emptyCell = vote.has("expiry") && text(vote, "expiry") == null && text(vote, "batchNo") != null;
+            if (expiry != null && emptyCell) {
                 item.putNull("expiryDate");
-                warnings.add(label + ": expiry could not be confirmed, so it is left blank. Enter it if it is printed.");
+                warnings.add(label + ": no expiry was found in this row on a closer look, so it is left blank. Enter it if it is printed.");
+            } else if (expiry != null && !expiry.equals(secondExpiry) && thirdExpiry != null
+                    && (thirdExpiry.equals(expiry) || thirdExpiry.equals(secondExpiry))) {
+                warnings.add(label + ": expiry was read as " + text(item, "expiryDate") + " and as " + text(row, "expiry") + "; "
+                        + text(vote, "expiry") + " is filled in after a third look. Check it on the invoice.");
+                item.put("expiryDate", text(vote, "expiry"));
+            } else if (expiry != null && !expiry.equals(secondExpiry)) {
+                if (!middle.isMissingNode() || secondExpiry == null || !MONTH_ONLY.matcher(text(item, "expiryDate")).matches()) {
+                    // no two readings agree, the cell is empty on the second look, or the first reading is a full date such as a bill date from another line
+                    item.putNull("expiryDate");
+                    warnings.add(label + ": expiry could not be confirmed, so it is left blank. Enter it if it is printed.");
+                } else {
+                    warnings.add(label + ": expiry was read as " + text(item, "expiryDate") + " and as " + text(row, "expiry") + "; the second is filled in. Check it on the invoice.");
+                    item.put("expiryDate", text(row, "expiry"));
+                }
             }
         }
-        if (!unsure.isEmpty())
-            warnings.add("Total Amount left blank because two readings did not match, row(s) " + join(unsure) + ". Enter it from the invoice.");
+        if (!once.isEmpty())
+            warnings.add("Total Amount could not be double-checked, row(s) " + join(once) + ". Compare it with the invoice.");
+        if (!odd.isEmpty())
+            warnings.add("Qty, rate and Total Amount do not fit together, row(s) " + join(odd) + ". Check all three on the invoice.");
         if (!cut.isEmpty())
             warnings.add("Total Amount looks cut off at the edge of the scan, row(s) " + join(cut) + ". Check it on the paper invoice.");
     }
 
-    /** Quantity decides the stock, so it is shown only when a second reading of the row agrees. */
-    static void confirmQuantities(JsonNode items, JsonNode rows, Set<String> warnings) {
-        if (rows.size() != items.size()) {
-            if (!items.isEmpty()) warnings.add("Quantities could not be double-checked on this scan. Compare every Qty with the invoice.");
+    /** True when batch, expiry or MRP were read differently, or every row has one expiry (often copied into empty cells). */
+    private static boolean differs(JsonNode items, JsonNode rows) {
+        List<ObjectNode> list = new ArrayList<>();
+        for (JsonNode n : items) if (n instanceof ObjectNode item) list.add(item);
+        int[] match = matchRows(list, rows);
+        Set<LocalDate> expiries = new HashSet<>();
+        for (int i = 0; i < match.length; i++) {
+            JsonNode item = list.get(i);
+            LocalDate expiry = expiry(text(item, "expiryDate"));
+            expiries.add(expiry);
+            if (match[i] < 0) continue;
+            JsonNode row = rows.get(match[i]);
+            BigDecimal mrp = money(text(row, "mrp"));
+            if (!code(withoutPack(text(item, "batchNo"))).equals(code(withoutPack(text(row, "batchNo"))))
+                    || !java.util.Objects.equals(expiry, expiry(text(row, "expiry")))
+                    || (mrp != null && !same(mrp, number(item, "mrp")))) return true;
+        }
+        return list.size() > 1 && expiries.size() == 1 && !expiries.contains(null);
+    }
+
+    /**
+     * When the left look (names, quantities) and the right look (batch to total) found the same number of rows, that is the table:
+     * extra rows of the first reading are left out, missing ones are added, and a name that slipped to another batch is put back.
+     */
+    static boolean alignRows(JsonNode items, JsonNode left, JsonNode rows, Set<String> warnings) {
+        if (rows.isEmpty() || left.size() != rows.size()) return false;
+        List<ObjectNode> list = new ArrayList<>();
+        for (JsonNode n : items) if (n instanceof ObjectNode item) list.add(item);
+        int[] match = matchRows(list, rows);
+        long matched = java.util.Arrays.stream(match).filter(m -> m >= 0).count();
+        if (list.size() != items.size() || matched * 3 < rows.size() * 2L) return false; // the looks do not describe the same table
+        ObjectNode[] table = new ObjectNode[rows.size()];
+        for (int i = 0; i < match.length; i++) {
+            if (match[i] >= 0) table[match[i]] = list.get(i);
+            else warnings.add(text(list.get(i), "itemName") + " (batch " + text(list.get(i), "batchNo")
+                    + ") was not found on a closer look and is left out. Compare the number of rows with the invoice.");
+        }
+        com.fasterxml.jackson.databind.node.ArrayNode out = (com.fasterxml.jackson.databind.node.ArrayNode) items;
+        out.removeAll();
+        for (int r = 0; r < table.length; r++) {
+            String name = text(left.get(r), "itemName");
+            ObjectNode item = table[r];
+            if (item == null) {
+                if (name == null) continue;
+                item = out.objectNode();
+                item.put("itemName", name);
+                JsonNode row = rows.get(r);
+                item.put("qty", text(left.get(r), "qty"));
+                item.put("freeQty", text(left.get(r), "freeQty"));
+                item.put("batchNo", text(row, "batchNo"));
+                item.put("expiryDate", text(row, "expiry"));
+                item.put("hsn", text(row, "hsn"));
+                item.put("mrp", text(row, "mrp"));
+                item.put("sellRate", text(row, "rate"));
+                warnings.add("Row " + (r + 1) + " (" + name + ") was missed at first and added on a closer look. Check the whole row on the invoice.");
+            } else if (name != null && !alike(text(item, "itemName"), name)) {
+                warnings.add("Row " + (r + 1) + ": item name was read as " + text(item, "itemName") + " and as " + name + "; " + name + " is filled in. Check it on the invoice.");
+                item.put("itemName", name);
+            }
+            out.add(item);
+        }
+        return true;
+    }
+
+    /** Same product name, allowing a few misread letters and a pack size at the end. */
+    static boolean alike(String a, String b) {
+        String x = plainName(a), y = plainName(b);
+        if (x.isEmpty() || y.isEmpty()) return false;
+        int shorter = Math.min(x.length(), y.length());
+        if (x.length() - shorter > 6 || y.length() - shorter > 6) return false;
+        int[] last = new int[shorter + 1];
+        String s = x.length() <= y.length() ? x : y, t = (x.length() <= y.length() ? y : x).substring(0, shorter);
+        for (int j = 0; j <= shorter; j++) last[j] = j;
+        for (int i = 1; i <= shorter; i++) {
+            int[] now = new int[shorter + 1];
+            now[0] = i;
+            for (int j = 1; j <= shorter; j++)
+                now[j] = Math.min(Math.min(now[j - 1], last[j]) + 1, last[j - 1] + (s.charAt(i - 1) == t.charAt(j - 1) ? 0 : 1));
+            last = now;
+        }
+        // digits are the strength (GP 1 / GP 2), so they must be the same
+        return last[shorter] <= shorter * 0.3 && s.replaceAll("\\D", "").equals(t.replaceAll("\\D", ""));
+    }
+
+    private static String plainName(String name) {
+        return name == null ? "" : code(name.replaceAll("\\s*\\|\\s*[\\d.,]*$", ""));
+    }
+
+    /** The first reading sometimes repeats a product; the enlarged look has the row once. */
+    static void dropRepeatedRows(JsonNode items, JsonNode rows, Set<String> warnings) {
+        if (rows.isEmpty() || items.size() <= rows.size()) return;
+        List<ObjectNode> list = new ArrayList<>();
+        for (JsonNode n : items) if (n instanceof ObjectNode item) list.add(item);
+        if (list.size() != items.size()) return;
+        int[] match = matchRows(list, rows);
+        for (int i = list.size() - 1; i >= 0; i--) {
+            if (match[i] >= 0) continue;
+            String batch = code(text(list.get(i), "batchNo")), name = text(list.get(i), "itemName");
+            for (int o = 0; o < list.size(); o++)
+                if (match[o] >= 0 && !batch.isEmpty() && batch.equals(code(text(list.get(o), "batchNo")))
+                        && java.util.Objects.equals(name, text(list.get(o), "itemName"))) {
+                    ((com.fasterxml.jackson.databind.node.ArrayNode) items).remove(i);
+                    warnings.add(name + " (batch " + text(list.get(o), "batchNo") + ") was read twice and is listed once. Check it on the invoice.");
+                    break;
+                }
+        }
+    }
+
+    /** Difference between the bill total and the rows read, as a share of the rows; missing rows are estimated. */
+    private static double gap(JsonNode bill) {
+        BigDecimal total = number(bill, "invoiceTotal");
+        double sum = 0;
+        int found = 0;
+        for (JsonNode item : bill.path("items")) {
+            BigDecimal amount = number(item, "lineAmount");
+            if (amount != null) { sum += amount.doubleValue(); found++; }
+        }
+        if (total == null || total.signum() <= 0) return Double.MAX_VALUE;
+        return sum <= 0 ? 0 : Math.abs(total.doubleValue() / (sum * bill.path("items").size() / found) - 1);
+    }
+
+    /** Row totals include GST on some bills (then they add up to the bill total) and exclude it on others (5 to 28 % less). */
+    private static boolean totalFits(JsonNode bill) {
+        double gap = gap(bill);
+        BigDecimal total = number(bill, "invoiceTotal");
+        return total != null && (gap * total.doubleValue() <= 1 || (gap >= 0.02 && gap <= 0.35));
+    }
+
+    private static boolean same(BigDecimal a, BigDecimal b) { return a != null && b != null && a.compareTo(b) == 0; }
+
+    /** MRP and rate: the enlarged look wins when the two differ, unless only the first reading fits the row total. */
+    private static void useEnlarged(ObjectNode item, String field, BigDecimal again, BigDecimal total, String label, String title, Set<String> warnings) {
+        BigDecimal first = number(item, field), rate = number(item, "sellRate");
+        if (again == null || again.signum() <= 0 || same(first, again)) return;
+        if ("mrp".equals(field) && rate != null && again.compareTo(rate) < 0) return;
+        ObjectNode other = item.deepCopy();
+        other.put(field, again);
+        boolean keep = first != null && total != null && closeness(total, item) < closeness(total, other);
+        if (!keep) item.put(field, again);
+        if (first != null)
+            warnings.add(label + ": " + title + " was read as " + shown(first) + " and as " + shown(again) + "; " + shown(number(item, field)) + " is filled in. Check it on the invoice.");
+    }
+
+    private static double closeness(BigDecimal total, JsonNode item) {
+        BigDecimal qty = number(item, "qty"), rate = number(item, "sellRate");
+        return qty == null || rate == null || qty.signum() <= 0 || rate.signum() <= 0 ? 9
+                : Math.abs(total.doubleValue() / qty.multiply(rate).doubleValue() - 1);
+    }
+
+    /** Drops an HSN code that was read from the column beside the total. */
+    private static BigDecimal notCode(BigDecimal value, JsonNode item) {
+        if (value == null || value.signum() == 0) return value;
+        String digits = value.toPlainString();
+        return digits.matches("\\d{8,}") || digits.equals(code(text(item, "hsn"))) ? null : value;
+    }
+
+    /** True when the value can be this row's total after discount and tax (or when quantity or rate is unknown). */
+    private static boolean fitsRow(BigDecimal value, JsonNode item) {
+        BigDecimal qty = number(item, "qty"), rate = number(item, "sellRate");
+        if (qty == null || rate == null || qty.signum() <= 0 || rate.signum() <= 0) return true;
+        double ratio = value.doubleValue() / qty.multiply(rate).doubleValue();
+        return ratio >= 0.5 && ratio <= 1.35;
+    }
+
+    private static final Pattern PACK_BEFORE_BATCH = Pattern.compile(
+            "^(?:\\d{1,3}(?:\\s*[xX*]\\s*\\d{1,3})?(?:\\s*['`*]?\\s*S)?|\\d+(?:\\.\\d+)?\\s*(?:ML|LTR|GMS?|MG|KG)|VIAL|AMP|BOTTLE|TUBE)\\s+(?=\\S*\\d)(\\S{4,}.*)$",
+            Pattern.CASE_INSENSITIVE);
+
+    /** "10 DXLF26078" and "100ML ML01426": the pack column was read together with the batch. */
+    static String withoutPack(String batch) {
+        if (batch == null) return null;
+        Matcher m = PACK_BEFORE_BATCH.matcher(batch.trim());
+        return m.matches() ? m.group(1) : batch;
+    }
+
+    /**
+     * Quantity decides the stock. The first reading is kept, as in Medora AI, unless the printed row total only fits the second
+     * one (the free quantity beside it is sometimes read as the quantity). Every difference is pointed out.
+     */
+    static void chooseQuantities(JsonNode items, JsonNode quantities, JsonNode rows, Set<String> warnings) {
+        if (items.isEmpty()) return;
+        if (quantities.size() != items.size()) {
+            warnings.add("Quantities could not be double-checked on this scan. Compare every Qty with the invoice.");
             return;
         }
-        for (int i = 0; i < items.size(); i++) {
-            if (!(items.get(i) instanceof ObjectNode item)) continue;
-            String label = "Row " + (i + 1) + " (" + text(item, "itemName") + ")";
-            BigDecimal qty = number(item, "qty"), again = number(rows.get(i), "qty");
-            if (qty == null || again == null || qty.compareTo(again) != 0) {
-                item.putNull("qty");
-                warnings.add(label + ": quantity was read as " + shown(qty) + " and as " + shown(again) + ", so it is left blank.");
+        List<ObjectNode> list = new ArrayList<>();
+        for (JsonNode n : items) if (n instanceof ObjectNode item) list.add(item);
+        if (list.size() != items.size()) return;
+        int[] match = matchRows(list, rows);
+        for (int i = 0; i < list.size(); i++) {
+            ObjectNode item = list.get(i);
+            BigDecimal qty = number(item, "qty"), again = number(quantities.get(i), "qty");
+            if (same(qty, again)) continue;
+            if (again != null && again.signum() > 0) {
+                BigDecimal total = match[i] < 0 ? null : notCode(money(text(rows.get(match[i]), "lineTotal")), item);
+                ObjectNode other = item.deepCopy();
+                other.put("qty", again);
+                if (qty == null || (total != null && !fitsRow(total, item) && fitsRow(total, other))) item.put("qty", again);
             }
+            warnings.add("Row " + (i + 1) + " (" + text(item, "itemName") + "): quantity was read as " + shown(qty) + " and as "
+                    + shown(again) + "; " + shown(number(item, "qty")) + " is filled in. Check it on the invoice.");
         }
     }
 
     private static String shown(BigDecimal value) { return value == null ? "blank" : value.stripTrailingZeros().toPlainString(); }
 
-    /** Which second-reading row belongs to each item: by batch number, else by position when both lists are the same length. */
+    /** Which second-reading row belongs to each item: the best top-to-bottom pairing by batch, HSN and expiry. */
     private static int[] matchRows(List<ObjectNode> items, JsonNode rows) {
-        int[] match = new int[items.size()];
-        Set<Integer> used = new HashSet<>();
-        for (int i = 0; i < match.length; i++) {
-            match[i] = -1;
-            String batch = code(text(items.get(i), "batchNo"));
-            for (int r = 0; !batch.isEmpty() && r < rows.size() && match[i] < 0; r++)
-                if (batch.equals(code(text(rows.get(r), "batchNo"))) && used.add(r)) match[i] = r;
+        int n = items.size(), m = rows.size();
+        int[] match = new int[n];
+        java.util.Arrays.fill(match, -1);
+        int[][] score = new int[n + 1][m + 1], best = new int[n + 1][m + 1];
+        for (int i = n - 1; i >= 0; i--)
+            for (int r = m - 1; r >= 0; r--) {
+                score[i][r] = likeness(items.get(i), rows.get(r)) + (n == m && i == r ? 1 : 0);
+                best[i][r] = Math.max(Math.max(best[i + 1][r], best[i][r + 1]),
+                        score[i][r] > 0 ? score[i][r] + best[i + 1][r + 1] : 0);
+            }
+        for (int i = 0, r = 0; i < n && r < m; ) {
+            if (score[i][r] > 0 && best[i][r] == score[i][r] + best[i + 1][r + 1]) match[i++] = r++;
+            else if (best[i][r] == best[i + 1][r]) i++;
+            else r++;
         }
-        if (rows.size() == match.length)
-            for (int i = 0; i < match.length; i++) if (match[i] < 0 && used.add(i)) match[i] = i;
         return match;
+    }
+
+    private static int likeness(JsonNode item, JsonNode row) {
+        String a = code(withoutPack(text(item, "batchNo"))), b = code(withoutPack(text(row, "batchNo")));
+        if (!a.isEmpty() && a.equals(b)) return 20;
+        int score = 0;
+        if (Math.min(a.length(), b.length()) >= 4 && (a.endsWith(b) || b.endsWith(a) || oneOrTwoLettersOff(a, b))) score += 10;
+        LocalDate expiry = expiry(text(item, "expiryDate"));
+        boolean sameExpiry = expiry != null && expiry.equals(expiry(text(row, "expiry")));
+        String hsn = code(text(item, "hsn"));
+        boolean sameHsn = !hsn.isEmpty() && hsn.equals(code(text(row, "hsn")));
+        if (sameExpiry && sameHsn) score += 4; // many rows share one of them, so one alone proves nothing
+        return score;
+    }
+
+    private static boolean oneOrTwoLettersOff(String a, String b) {
+        if (a.length() != b.length() || a.length() < 5) return false;
+        int off = 0;
+        for (int i = 0; i < a.length(); i++) if (a.charAt(i) != b.charAt(i)) off++;
+        return off <= 2;
     }
 
     /** Where the product rows start in the column reading (it may begin with a stray line). */
@@ -235,7 +524,7 @@ public class LocalBillReader {
         for (int offset = 0; offset <= Math.max(0, column.size() - rows.size()); offset++) {
             int same = 0;
             for (int r = 0; r < rows.size() && r + offset < column.size(); r++) {
-                BigDecimal a = money(rows.get(r).path("lastCell").asText("")), b = column.get(r + offset);
+                BigDecimal a = money(rows.get(r).path("lineTotal").asText("")), b = column.get(r + offset);
                 if (a != null && b != null && a.compareTo(b) == 0) same++;
             }
             if (same > most) { most = same; best = offset; }
@@ -262,6 +551,8 @@ public class LocalBillReader {
             BigDecimal amount = number(n, "lineAmount");
             if (amount != null && !numbers.contains(amount.stripTrailingZeros())) ((ObjectNode) n).putNull("lineAmount");
         }
+        BigDecimal total = number(bill, "invoiceTotal");
+        if (total != null && !numbers.contains(total.stripTrailingZeros())) ((ObjectNode) bill).putNull("invoiceTotal");
         for (String field : new String[]{"invoiceNo", "invoiceDate"}) {
             String value = text(bill, field);
             if (value != null && !printed.contains(value)) ((ObjectNode) bill).putNull(field);
@@ -318,8 +609,13 @@ public class LocalBillReader {
                     number(n, "sellRate"), hsn == null || hsn.isEmpty() ? null : hsn, amount));
         }
         if (lines.isEmpty()) warnings.add("No item rows could be read from this invoice. Try a clearer scan.");
+        // an empty expiry cell is sometimes filled with the expiry of another row
+        if (lines.size() > 1 && lines.get(0).expiryDate() != null
+                && lines.stream().allMatch(l -> lines.get(0).expiryDate().equals(l.expiryDate())))
+            warnings.add("Every row has the same expiry. Check each one on the invoice; clear it where none is printed.");
         if (missingAmount > 0)
             warnings.add(missingAmount + " row(s) have no Total Amount. Enter them from the invoice.");
+        BigDecimal grandTotal = grandTotal(bill, lines, warnings);
         LocalDate invoiceDate = parseDate(text(bill, "invoiceDate"));
         LocalDate today = LocalDate.now(InventoryService.IST);
         if (invoiceDate != null && (invoiceDate.isAfter(today.plusDays(1)) || invoiceDate.isBefore(today.minusYears(1)))) {
@@ -329,7 +625,33 @@ public class LocalBillReader {
         warnings.add("Read by local AI (Ollama) from " + pages + " page(s). Verify every value against the original invoice.");
         return new SupplierPdfInvoice(text(bill, "invoiceNo"),
                 invoiceDate,
-                List.copyOf(lines), List.copyOf(warnings), false, true);
+                List.copyOf(lines), List.copyOf(warnings), false, true, grandTotal);
+    }
+
+    /**
+     * The bill total as read (the same value Medora AI shows). Bills also print the customer's old dues ("Total Bills 7, Total Amount
+     * 20734.00", "Outs ... Bill Amt"), so a total that cannot belong to these rows is reported instead of filled in.
+     */
+    private static BigDecimal grandTotal(JsonNode bill, List<SupplierPdfLine> lines, Set<String> warnings) {
+        BigDecimal total = number(bill, "invoiceTotal");
+        if (total == null || total.signum() <= 0) {
+            warnings.add("Grand Total could not be read. Enter it from the invoice.");
+            return null;
+        }
+        double rows = 0;
+        int found = 0;
+        for (SupplierPdfLine line : lines)
+            if (line.totalAmount() != null) { rows += line.totalAmount().doubleValue(); found++; }
+        double ratio = found == 0 ? 1 : total.doubleValue() / (rows * lines.size() / found);
+        if (ratio < (found == lines.size() ? 0.75 : 0.4) || ratio > (found == lines.size() ? 1.35 : 2.5)) {
+            warnings.add("Grand Total was read as " + total.toPlainString() + ", which does not fit the row totals, so it is left blank. Enter it from the invoice.");
+            return null;
+        }
+        if (found > 0 && found == lines.size() && Math.abs(ratio - 1) < 0.02 && Math.abs(total.doubleValue() - rows) > 1)
+            warnings.add("The row totals add up to " + String.format(Locale.ROOT, "%.2f", rows) + ", but Grand Total was read as " + total.toPlainString()
+                    + ". One of them may be misread or cut off at the edge of the scan. Check them on the paper invoice.");
+        warnings.add("Grand Total was read as " + total.toPlainString() + ". Compare it with the invoice before saving.");
+        return total;
     }
 
     /** 06/28, 30-06-2028 and JUN-28 style expiry; a month without a day means its last day. */

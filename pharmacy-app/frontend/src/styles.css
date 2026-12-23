@@ -748,3 +748,6 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; colo
 .medicine-order-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .btn.mo-wa-btn { display: inline-flex; align-items: center; gap: 8px; background: #25d366; border-color: #25d366; color: #fff; }
 .btn.mo-wa-btn:hover:not(:disabled) { background: #1ebe5a; border-color: #1ebe5a; }
+.import-progress { display: inline-flex; align-items: center; gap: 10px; }
+.import-progress-icon { flex: none; width: 20px; height: 20px; box-sizing: border-box; border: 3px solid var(--line); border-top-color: #1f7a5a; border-radius: 50%; animation: import-spin .9s linear infinite; }
+@keyframes import-spin { to { transform: rotate(360deg); } }

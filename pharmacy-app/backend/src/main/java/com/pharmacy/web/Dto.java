@@ -165,7 +165,7 @@ public final class Dto {
     public record SupplierPdfInvoice(
             String invoiceNo, LocalDate invoiceDate, List<SupplierPdfLine> lines, List<String> ocrWarnings,
             boolean reviewConfirmed, boolean aiAssisted,
-            BigDecimal grandTotal) { // typed by the user from the paper invoice, never read by the AI
+            BigDecimal grandTotal) { // read from the bill for review; the user can correct it
         public SupplierPdfInvoice(String invoiceNo, LocalDate invoiceDate, List<SupplierPdfLine> lines,
                                   List<String> ocrWarnings, boolean reviewConfirmed, boolean aiAssisted) {
             this(invoiceNo, invoiceDate, lines, ocrWarnings, reviewConfirmed, aiAssisted, null);

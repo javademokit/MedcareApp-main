@@ -105,6 +105,17 @@ public class BillTextReader {
 		}
 	}
 
+	/** Whole pages with the printed rows levelled; on a tilted photo the model otherwise slips into the next row. */
+	public List<byte[]> straightPages(byte[] bytes, String fileName, String contentType, int maxPages) {
+		List<byte[]> out = new ArrayList<>();
+		try {
+			for (byte[] page : pageImages(bytes, fileName, contentType, maxPages)) out.add(jpeg(straight(page)));
+		} catch (IOException e) {
+			throw new BillExtractionException(HttpStatus.BAD_REQUEST, "This file could not be opened as a bill image.");
+		}
+		return out;
+	}
+
 	/** One page's item table, straightened: left part (quantities), right part (batch to total), and the last column alone. */
 	public record TableImages(byte[] left, byte[] rows, byte[] lastColumn) {}
 
@@ -115,13 +126,32 @@ public class BillTextReader {
 			List<byte[]> right = pageImages(bytes, fileName, contentType, maxPages, 0.40, 0.10, 1, 0.999);
 			for (int i = 0; i < right.size(); i++) {
 				BufferedImage table = straight(right.get(i));
-				int x = table.getWidth() * 2 / 3;
+				int x = table.getWidth() / 2; // wide enough when HSN follows the total, or the photo has background
 				out.add(new TableImages(jpeg(straight(left.get(i))), jpeg(table), jpeg(table.getSubimage(x, 0, table.getWidth() - x, table.getHeight()))));
 			}
 		} catch (IOException e) {
 			throw new BillExtractionException(HttpStatus.BAD_REQUEST, "This file could not be opened as a bill image.");
 		}
 		return out;
+	}
+
+	/** The batch, expiry and MRP columns of one page, straightened; a narrow part, so the print is larger. */
+	public byte[] middleImage(byte[] bytes, String fileName, String contentType, int maxPages, int page) {
+		try {
+			BufferedImage part = straight(pageImages(bytes, fileName, contentType, maxPages, 0.40, 0.10, 0.80, 0.65).get(page));
+			return jpeg(part.getWidth() >= 1200 ? part : enlarge(part, 1200.0 / part.getWidth()));
+		} catch (IOException e) {
+			throw new BillExtractionException(HttpStatus.BAD_REQUEST, "This file could not be opened as a bill image.");
+		}
+	}
+
+	private static BufferedImage enlarge(BufferedImage src, double by) {
+		BufferedImage dst = new BufferedImage((int) (src.getWidth() * by), (int) (src.getHeight() * by), BufferedImage.TYPE_INT_RGB);
+		java.awt.Graphics2D g = dst.createGraphics();
+		g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+		g.drawImage(src, 0, 0, dst.getWidth(), dst.getHeight(), null);
+		g.dispose();
+		return dst;
 	}
 
 	private static BufferedImage straight(byte[] jpg) throws IOException {
