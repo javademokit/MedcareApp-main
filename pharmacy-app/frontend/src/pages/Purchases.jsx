@@ -570,6 +570,10 @@ export default function Purchases() {
 
   const pdfInvoice = pdfPreview?.invoice;
 
+  const fillGst = () => setPdfPreview((current) => ({
+    ...current,
+    invoice: { ...current.invoice, lines: current.invoice.lines.map((line) => (missingPdfValue(line.gstPercent) ? { ...line, gstPercent: 5 } : line)) },
+  }));
   const suggestedSupplier = suppliers.find((supplier) => supplier.id === pdfPreview?.suggestedSupplierId);
   const switchToSuggestedSupplier = () => {
     setPdfSupplierId(suggestedSupplier.id);
@@ -914,7 +918,7 @@ export default function Purchases() {
             {pdfDraftId && pdfDraftDirty && (
               <div className="alert warn" role="status">You have unsaved edits. They are kept when you save the invoice.</div>
             )}
-            <p className="import-help">Select a supplier and upload the invoice. Choose the supplier, then the bill. Check the lines and press Save: the stock is added for you.</p>
+            <p className="import-help">Choose the supplier, then the bill. Check the lines and press Save: the stock is added for you.</p>
             <div className="row">
               <span className="grow" />
               {stockImporting && !pdfPreview && <ImportProgress />}
@@ -992,6 +996,9 @@ export default function Purchases() {
                 {(stockProblems.length > 0 || billProblems.length > 0) && (
                   <div className="alert err" role="alert">
                     <b>Fill these before saving:</b>
+                    {pdfInvoice.lines.filter((line) => missingPdfValue(line.gstPercent)).length > 1 && (
+                      <div><button type="button" className="btn sm" onClick={fillGst}>Use GST 5% for all empty rows</button></div>
+                    )}
                     <ul className="import-problem-list">
                       {billProblems.map((problem) => <li key={problem}>{problem}</li>)}
                       {stockProblems.map((line) => <li key={line.row}>Row {line.row} ({line.name || 'no name'}): {line.list.join(', ')}</li>)}

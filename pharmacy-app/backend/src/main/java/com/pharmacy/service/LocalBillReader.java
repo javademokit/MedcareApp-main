@@ -155,6 +155,7 @@ public class LocalBillReader {
             JsonNode gst = check(() -> ai.readGstRates(table.rows()).path("gstRates"));
             if (gstRates(gst).isEmpty()) gst = check(() -> ai.readGstRates(table.lastColumn()).path("gstRates"));
             if (gstRates(gst).size() > 1) gst = check(() -> ai.readGst(table.rows()).path("gst"));
+            if (gstRates(gst).isEmpty()) gst = check(() -> ai.readGst(table.lastColumn()).path("gst"));
             addPackFreeAndGst(items, quantities, gst, warnings);
             int page = i;
             JsonNode middle = differs(items, rows)
@@ -522,12 +523,14 @@ public class LocalBillReader {
         return rates;
     }
 
-    /** "5", "5%" and "2.5 2.5" (SGST and CGST) as one Indian GST rate, or null. */
+    /** "5", "5%", "2.5 2.5" (SGST and CGST) and a lone half such as "2.5" as one Indian GST rate, or null. */
     static BigDecimal gstRate(String printed) {
         Matcher m = FIRST_NUMBER.matcher(printed == null ? "" : printed);
         BigDecimal sum = BigDecimal.ZERO;
         boolean any = false;
         while (m.find()) { sum = sum.add(new BigDecimal(m.group())); any = true; }
+        // 2.5, 6, 9 and 14 are never full GST rates, only the SGST or CGST half
+        if (Set.of("2.5", "6", "9", "14").contains(sum.stripTrailingZeros().toPlainString())) sum = sum.add(sum);
         String rate = sum.stripTrailingZeros().toPlainString();
         return any && Set.of("0", "5", "12", "18", "28", "40").contains(rate) ? new BigDecimal(rate) : null;
     }

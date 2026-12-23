@@ -310,6 +310,9 @@ class LocalBillReaderTest {
                 {"qty":2,"itemName":"B","batchNo":"ML01426","hsn":"30049087","sellRate":83.16}]}""";
         gstRates = "{\"gstRates\":[\"5\",\"8.78\"]}";
         assertEquals(List.of("5", "5"), service.extract(scan()).lines().stream().map(l -> l.gstPercent().toPlainString()).toList());
+        gstRates = "{\"gstRates\":[]}";
+        gst = "{\"gst\":[\"5\"]}";
+        assertEquals(List.of("5", "5"), service.extract(scan()).lines().stream().map(l -> l.gstPercent().toPlainString()).toList());
     }
 
     @Test
@@ -318,6 +321,8 @@ class LocalBillReaderTest {
                 {"30", "30"}, {"1", "1"}, {"100ML", "1"}, {"21.8 GM", "1"}, {"1.5GM", "1"}, {"30GMS", "1"}, {"VIAL", "1"}, {"8ML", "1"}};
         for (String[] pack : packs) assertEquals(Integer.valueOf(pack[1]), LocalBillReader.unitsPerPack(pack[0]), pack[0]);
         for (String unclear : new String[]{"100'S", "", null, "ABC"}) assertNull(LocalBillReader.unitsPerPack(unclear));
+        String[][] rates = {{"5", "5"}, {"5%", "5"}, {"2.5 2.5", "5"}, {"2.5", "5"}, {"9", "18"}, {"6 6", "12"}, {"12", "12"}, {"0", "0"}};
+        for (String[] rate : rates) assertEquals(new BigDecimal(rate[1]), LocalBillReader.gstRate(rate[0]), rate[0]);
         assertNull(LocalBillReader.gstRate("8.78"));
         assertNull(LocalBillReader.gstRate(""));
     }
@@ -344,7 +349,7 @@ class LocalBillReaderTest {
         SupplierPdfInvoice invoice = service.extract(
                 new MockMultipartFile("file", "renuka.pdf", "application/pdf", scan));
 
-        assertEquals(7, requests.size());
+        assertEquals(8, requests.size());
         assertTrue(requests.get(0).contains("qwen2.5vl:7b"));
         assertTrue(requests.get(0).contains("\"images\""));
         assertEquals("PAN 40", invoice.lines().get(0).itemName());

@@ -221,19 +221,19 @@ public class BillAiExtractor {
 	}
 
 	public JsonNode readRowAmounts(byte[] jpeg) {
-		return askImage(AMOUNT_PROMPT, "Copy the batch number, expiry, HSN code, MRP, rate and row total of every product row.", jpeg);
+		return askImage(AMOUNT_PROMPT, "Copy the batch number, expiry, HSN code, MRP, rate and row total of every product row.", jpeg, 4000);
 	}
 
 	public JsonNode readLastColumn(byte[] jpeg) {
-		return askImage(COLUMN_PROMPT, "Copy the row total column, top to bottom.", jpeg);
+		return askImage(COLUMN_PROMPT, "Copy the row total column, top to bottom.", jpeg, 900);
 	}
 
 	public JsonNode readQuantities(byte[] jpeg) {
-		return askImage(QTY_PROMPT, "Copy the quantity, free quantity, product name and pack of every product row.", jpeg);
+		return askImage(QTY_PROMPT, "Copy the quantity, free quantity, product name and pack of every product row.", jpeg, 2500);
 	}
 
 	public JsonNode readHeader(byte[] jpeg) {
-		return askImage(HEADER_PROMPT, "Copy this invoice's number and date.", jpeg);
+		return askImage(HEADER_PROMPT, "Copy this invoice's number and date.", jpeg, 200);
 	}
 
 	public JsonNode readGstRates(byte[] jpeg) {
@@ -245,19 +245,19 @@ public class BillAiExtractor {
 	}
 
 	public JsonNode readSeller(byte[] jpeg) {
-		return askImage(SELLER_PROMPT, "Copy the seller's name and GSTIN.", jpeg);
+		return askImage(SELLER_PROMPT, "Copy the seller's name and GSTIN.", jpeg, 200);
 	}
 
 	public JsonNode readMiddle(byte[] jpeg) {
-		return askImage(TIE_PROMPT, "Copy the batch, expiry and MRP of every product row.", jpeg);
+		return askImage(TIE_PROMPT, "Copy the batch, expiry and MRP of every product row.", jpeg, 2000);
 	}
 
 	public JsonNode readBillTotal(byte[] jpeg) {
-		return askImage(BILL_TOTAL_PROMPT, "Copy the final amount of this bill.", jpeg);
+		return askImage(BILL_TOTAL_PROMPT, "Copy the final amount of this bill.", jpeg, 100);
 	}
 
 	public JsonNode readHeaderAgain(byte[] jpeg) {
-		return askImage(HEADER_AGAIN_PROMPT, "Copy this invoice's number and date.", jpeg);
+		return askImage(HEADER_AGAIN_PROMPT, "Copy this invoice's number and date.", jpeg, 200);
 	}
 
 	private JsonNode extractText(String billText) {
