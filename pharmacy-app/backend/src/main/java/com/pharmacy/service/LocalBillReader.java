@@ -118,6 +118,22 @@ public class LocalBillReader {
         return toInvoice(bill, warnings, pages);
     }
 
+    /** The supplier printed on the bill, or null when it cannot be told. Never stops an import. */
+    SupplierCheck.Printed printedSupplier(MultipartFile file) {
+        try {
+            byte[] bytes = file.getBytes();
+            String name = file.getOriginalFilename();
+            boolean pdf = isPdf(name);
+            String text = pdf ? reader.pdfTextLayer(bytes) : null;
+            if (text != null) return new SupplierCheck.Printed(null, null, text);
+            JsonNode seller = ai.readSeller(reader.pageImages(bytes, name, pdf ? "application/pdf" : "image/*", 1, 0, 0, 0.6, 0.35).get(0));
+            String printed = text(seller, "sellerName");
+            return printed == null ? null : new SupplierCheck.Printed(printed, text(seller, "sellerGstin"), null);
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
+    }
+
     /**
      * The reading of the medoraAI bill package is the main result and its values are kept. The extra looks only add what that
      * package does not read (row totals, invoice number and date) and warn about differences.
@@ -136,6 +152,7 @@ public class LocalBillReader {
             JsonNode quantities = check(() -> ai.readQuantities(table.left()).path("rows"));
             if (!alignRows(items, quantities, rows, warnings)) dropRepeatedRows(items, rows, warnings);
             chooseQuantities(items, quantities, rows, warnings);
+            addPackFreeAndGst(items, quantities, check(() -> ai.readGst(table.lastColumn()).path("gst")), warnings);
             int page = i;
             JsonNode middle = differs(items, rows)
                     ? check(() -> ai.readMiddle(reader.middleImage(bytes, name, type, max, page)).path("middle")) : MissingNode.getInstance();
@@ -476,6 +493,51 @@ public class LocalBillReader {
         }
     }
 
+    /** What only the pharmacy import needs to put the bill into stock: pack size, free quantity and GST rate. */
+    static void addPackFreeAndGst(JsonNode items, JsonNode left, JsonNode gst, Set<String> warnings) {
+        Set<String> rates = new LinkedHashSet<>();
+        for (JsonNode rate : gst) if (gstRate(rate.asText("")) != null) rates.add(gstRate(rate.asText("")).toPlainString());
+        for (int i = 0; i < items.size(); i++) {
+            if (!(items.get(i) instanceof ObjectNode item)) continue;
+            BigDecimal rate = gst.size() == items.size() ? gstRate(gst.get(i).asText("")) : null;
+            if (rate == null && rates.size() == 1) rate = new BigDecimal(rates.iterator().next());
+            if (rate != null) item.put("gst", rate.toPlainString());
+            if (left.size() != items.size()) continue;
+            item.put("pack", text(left.get(i), "pack"));
+            BigDecimal free = number(item, "freeQty"), again = number(left.get(i), "freeQty");
+            BigDecimal first = free == null ? BigDecimal.ZERO : free, second = again == null ? BigDecimal.ZERO : again;
+            if (same(first, second)) continue;
+            // the enlarged look is right more often; a pack size read as free quantity is not accepted
+            if (!second.toPlainString().equals(text(left.get(i), "pack"))) item.put("freeQty", second);
+            warnings.add("Row " + (i + 1) + " (" + text(item, "itemName") + "): free quantity was read as " + shown(first) + " and as "
+                    + shown(second) + "; " + shown(number(item, "freeQty")) + " is filled in. Check it on the invoice.");
+        }
+    }
+
+    /** "5", "5%" and "2.5 2.5" (SGST and CGST) as one Indian GST rate, or null. */
+    static BigDecimal gstRate(String printed) {
+        Matcher m = FIRST_NUMBER.matcher(printed == null ? "" : printed);
+        BigDecimal sum = BigDecimal.ZERO;
+        boolean any = false;
+        while (m.find()) { sum = sum.add(new BigDecimal(m.group())); any = true; }
+        String rate = sum.stripTrailingZeros().toPlainString();
+        return any && Set.of("0", "5", "12", "18", "28", "40").contains(rate) ? new BigDecimal(rate) : null;
+    }
+
+    /**
+     * Loose units in one sold pack: 10 and 15'S as printed, 10X20 = strips of 20, liquids, creams and vials = 1.
+     * Null when unknown, or for a big box such as 100'S where the quantity may count single pieces.
+     */
+    static Integer unitsPerPack(String pack) {
+        String p = pack == null ? "" : pack.toUpperCase(Locale.ROOT).replaceAll("[\\s'`*’.]+$", "").trim();
+        if (p.isEmpty()) return null;
+        if (p.matches(".*\\d\\s*(ML|LTR|L|GMS?|G|MG|KG|MCG)\\b.*") || p.matches("(1\\s*)?(VIAL|AMP|AMPOULE|BOTTLE|BOT|TUBE|PCS?|NOS?|KIT|INJ|UNIT|SACHET|JAR)S?")) return 1;
+        Matcher m = Pattern.compile("^(?:\\d{1,3}\\s*[X*]\\s*)?(\\d{1,3})(?:\\s*['`*’]?\\s*(?:S|TABS?|CAPS?|T|C))?$").matcher(p);
+        if (!m.matches()) return null;
+        int units = Integer.parseInt(m.group(1));
+        return units < 1 || units >= 50 ? null : units;
+    }
+
     private static String shown(BigDecimal value) { return value == null ? "blank" : value.stripTrailingZeros().toPlainString(); }
 
     /** Which second-reading row belongs to each item: the best top-to-bottom pairing by batch, HSN and expiry. */
@@ -600,13 +662,17 @@ public class LocalBillReader {
             if (qtyRaw != null && (qty == null || !PLAIN_NUMBER.matcher(qtyRaw.replace(",", "")).matches()))
                 warnings.add(label + ": quantity is printed as \"" + qtyRaw + "\". Check the Qty value.");
             BigDecimal free = number(n, "freeQty");
-            if (free != null && free.signum() > 0)
-                warnings.add(label + " has " + free.stripTrailingZeros().toPlainString()
-                        + " free unit(s) on the invoice; free quantity is not imported yet.");
+            Integer freeQty = free == null || free.signum() < 0 || free.stripTrailingZeros().scale() > 0
+                    || free.compareTo(BigDecimal.valueOf(1_000_000)) >= 0 ? null : free.intValue();
+            Integer units = unitsPerPack(text(n, "pack"));
+            if (units == null)
+                warnings.add(label + ": units per pack " + (text(n, "pack") == null ? "were not read" : "are unclear from \"" + text(n, "pack") + "\"")
+                        + ". Enter how many tablets or pieces one Qty contains (1 for a bottle, tube, vial or single piece).");
             String hsn = text(n, "hsn");
             hsn = hsn == null ? null : hsn.replaceAll("[^0-9]", "");
             lines.add(new SupplierPdfLine(item, qty, text(n, "batchNo"), expiry, number(n, "mrp"),
-                    number(n, "sellRate"), hsn == null || hsn.isEmpty() ? null : hsn, amount));
+                    number(n, "sellRate"), hsn == null || hsn.isEmpty() ? null : hsn, amount,
+                    freeQty, units, gstRate(text(n, "gst"))));
         }
         if (lines.isEmpty()) warnings.add("No item rows could be read from this invoice. Try a clearer scan.");
         // an empty expiry cell is sometimes filled with the expiry of another row

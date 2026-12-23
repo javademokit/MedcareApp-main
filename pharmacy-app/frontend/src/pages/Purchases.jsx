@@ -9,23 +9,50 @@ const NEW_MED = '__new__';
 const blankNewMed = { brandName: '', genericName: '', manufacturer: '', dosageForm: 'Tablet', unitsPerPack: 10, hsnCode: '', gstPercent: 12, schedule: 'OTC' };
 const blankItem = { medicineId: '', newMed: blankNewMed, batchNo: '', mfgDate: '', expiryDate: '', packs: 1, freePacks: 0, rate: '', mrp: '', discountPercent: 0 };
 const blankPdfLine = {
-  itemName: '', qty: '', batchNo: '', expiryDate: '', mrp: '', rate: '', hsnCode: '', totalAmount: '',
+  itemName: '', qty: '', freeQty: '', unitsPerPack: '', batchNo: '', expiryDate: '', mrp: '', rate: '', gstPercent: '', hsnCode: '', totalAmount: '',
 };
 const supplierPdfReviewColumns = [
-  { field: 'itemName', label: 'Item description / Item name', type: 'text', className: 'pdf-item-name-cell' },
-  { field: 'qty', label: 'Qty', type: 'number', className: 'num' },
-  { field: 'batchNo', label: 'Batch', type: 'text' },
-  { field: 'expiryDate', label: 'Expiry', type: 'date' },
-  { field: 'mrp', label: 'MRP', type: 'number', className: 'num' },
-  { field: 'rate', label: 'S.Rate', type: 'number', className: 'num' },
-  { field: 'hsnCode', label: 'HSN code', type: 'text' },
-  { field: 'totalAmount', label: 'Total Amount', type: 'number', className: 'num' },
+  { field: 'itemName', label: 'Item name', type: 'text', className: 'pdf-item-name-cell' },
+  { field: 'qty', label: 'Qty', type: 'number', className: 'num pdf-w-s' },
+  { field: 'freeQty', label: 'Free', type: 'number', className: 'num pdf-w-s', optional: true },
+  { field: 'unitsPerPack', label: 'Units / pack', type: 'number', className: 'num pdf-w-s' },
+  { field: 'batchNo', label: 'Batch', type: 'text', className: 'pdf-w-l' },
+  { field: 'expiryDate', label: 'Expiry', type: 'date', className: 'pdf-w-l' },
+  { field: 'mrp', label: 'MRP', type: 'number', className: 'num pdf-w-m' },
+  { field: 'rate', label: 'S.Rate', type: 'number', className: 'num pdf-w-m' },
+  { field: 'gstPercent', label: 'GST %', type: 'number', className: 'num pdf-w-s' },
+  { field: 'hsnCode', label: 'HSN code', type: 'text', className: 'pdf-w-m' },
+  { field: 'totalAmount', label: 'Total Amount', type: 'number', className: 'num pdf-w-m' },
 ];
+const medicineKey = (name) => String(name || '').normalize('NFD').replace(/\p{M}/gu, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+/** What stops one line from going into stock (the server checks the same again). */
+const lineStockProblems = (line, known) => {
+  const n = (value) => (missingPdfValue(value) ? NaN : Number(value));
+  const problems = [];
+  if (!line.itemName?.trim()) problems.push('item name');
+  if (!((n(line.qty) || 0) + (n(line.freeQty) || 0) >= 1)) problems.push('Qty');
+  if (!(n(line.unitsPerPack) >= 1)) problems.push('Units / pack');
+  else if (known && Number(line.unitsPerPack) !== known.unitsPerPack) problems.push(`Units / pack (catalogue has ${known.unitsPerPack})`);
+  if (!line.batchNo?.trim()) problems.push('Batch');
+  if (!line.expiryDate) problems.push('Expiry');
+  else if (line.expiryDate <= localDateString(new Date())) problems.push('Expiry (already expired)');
+  if (!(n(line.mrp) > 0)) problems.push('MRP');
+  if (!(n(line.rate) >= 0)) problems.push('S.Rate');
+  if (![0, 5, 12, 18, 28, 40].includes(n(line.gstPercent))) problems.push('GST %');
+  return problems;
+};
+/** Qty x rate far away from the printed total: the quantity, rate or total was probably misread. */
+const lineLooksOdd = (line) => {
+  const expected = Number(line.qty) * Number(line.rate);
+  const total = Number(line.totalAmount);
+  return expected > 0 && total > 0 && (total / expected < 0.5 || total / expected > 1.35);
+};
 const localDateString = (value) => `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`;
 const today = localDateString(new Date());
+const newImportPayment = () => ({ paid: true, paymentDate: localDateString(new Date()), mode: 'UPI', referenceNo: '' });
 const missingPdfValue = (value) => value === null || value === undefined || value === '';
 const hasMissingPdfLineValues = (line) => supplierPdfReviewColumns
-  .some((column) => missingPdfValue(line[column.field]));
+  .some((column) => !column.optional && missingPdfValue(line[column.field]));
 
 /** Turning icon and running time while the bill is read, so a long read does not look stuck. */
 function ImportProgress() {
@@ -103,6 +130,8 @@ export default function Purchases() {
   const [pdfDraftFileName, setPdfDraftFileName] = useState('');
   const [pdfDraftDirty, setPdfDraftDirty] = useState(false);
   const [pdfDraftMessage, setPdfDraftMessage] = useState('');
+  const [importPayment, setImportPayment] = useState(newImportPayment);
+  const [importAddStock, setImportAddStock] = useState(true);
   const pdfTableScrollRef = useRef(null);
   const [open, setOpen] = useState(false);
   const [h, setH] = useState({ supplierId: '', supplierInvoiceNo: '', invoiceDate: today, dueDate: '' });
@@ -508,13 +537,28 @@ export default function Purchases() {
       if (pdfDraftId) {
         // an older saved draft: keep its latest edits, then save it as an invoice
         await api.put(`/purchases/import/pdf/drafts/${pdfDraftId}`, pdfPreview.invoice);
-        ({ data } = await api.post(`/purchases/import/pdf/drafts/${pdfDraftId}/import`));
+        ({ data } = await api.post(`/purchases/import/pdf/drafts/${pdfDraftId}/import`, null, { params: { addStock: importAddStock } }));
       } else {
         const formData = new FormData();
         formData.append('supplierId', pdfSupplierId);
         formData.append('invoice', new Blob([JSON.stringify(pdfPreview.invoice)], { type: 'application/json' }));
         formData.append('file', pdfFile);
-        ({ data } = await api.post('/purchases/import/pdf', formData));
+        ({ data } = await api.post('/purchases/import/pdf', formData, { params: { addStock: importAddStock } }));
+      }
+      // the invoice is saved from here on: a payment problem must not make the user import the bill again
+      let paymentError = '';
+      let paidAmount = 0;
+      if (importPayment.paid) {
+        try {
+          const amount = Math.round(Number(data.total) * 100) / 100;
+          await api.post(`/purchases/${data.id}/payments`, {
+            amount, paymentDate: importPayment.paymentDate, mode: importPayment.mode,
+            referenceNo: importPayment.referenceNo.trim(), notes: '',
+          });
+          paidAmount = amount;
+        } catch (error) {
+          paymentError = errMsg(error);
+        }
       }
       setStockImportOpen(false);
       setPdfFile(null);
@@ -523,7 +567,8 @@ export default function Purchases() {
       setPdfDraftFileName('');
       setPdfDraftDirty(false);
       setPdfDraftMessage('');
-      setStockImportResult(data);
+      setStockImportResult({ ...data, paidAmount });
+      if (paymentError) setStockImportError(`Invoice ${data.supplierInvoiceNo} was saved, but its payment was not recorded: ${paymentError} Do not import it again; use Payment in the list below.`);
       loadPdfDrafts();
       try {
         const [purchasesResponse, medicinesResponse] = await Promise.all([
@@ -546,18 +591,46 @@ export default function Purchases() {
 
   const pdfInvoice = pdfPreview?.invoice;
 
+  const suggestedSupplier = suppliers.find((supplier) => supplier.id === pdfPreview?.suggestedSupplierId);
+  const switchToSuggestedSupplier = () => {
+    setPdfSupplierId(suggestedSupplier.id);
+    setPdfPreview((current) => ({
+      ...current, supplierId: suggestedSupplier.id, supplierName: suggestedSupplier.name, supplierWarning: null, suggestedSupplierId: null,
+    }));
+  };
+
   const handlePdfImportClick = () => {
     setStockImportError('');
+    const oddRows = importAddStock ? pdfInvoice.lines.map((line, index) => (lineLooksOdd(line) ? `Row ${index + 1}: ${line.itemName}` : null)).filter(Boolean) : [];
+    if (oddRows.length
+      && !window.confirm(`Qty, S.Rate and Total Amount do not fit together:\n${oddRows.join('\n')}\n\nA wrong Qty puts wrong stock into the catalogue. Have you checked these rows on the paper bill?`)) return;
+    if (pdfPreview?.supplierWarning
+      && !window.confirm(`${pdfPreview.supplierWarning}\n\nSave it under ${pdfPreview.supplierName} anyway?`)) return;
     importReviewedPdf();
+  };
+
+  const medicineByKey = new Map(meds.map((medicine) => [medicineKey(medicine.brandName), medicine]));
+  const knownMedicine = (line) => medicineByKey.get(medicineKey(line.itemName));
+  const stockProblems = importAddStock
+    ? (pdfInvoice?.lines || []).map((line, index) => ({ row: index + 1, name: line.itemName, list: lineStockProblems(line, knownMedicine(line)) }))
+      .filter((line) => line.list.length)
+    : [];
+  const newMedicineCount = new Set((pdfInvoice?.lines || []).filter((line) => line.itemName && !knownMedicine(line))
+    .map((line) => medicineKey(line.itemName))).size;
+  const stockNote = (line) => {
+    const units = ((Number(line.qty) || 0) + (Number(line.freeQty) || 0)) * Number(line.unitsPerPack);
+    return `${knownMedicine(line) ? 'In catalogue' : 'New medicine'}${units > 0 ? ` · adds ${units} units` : ''}`;
   };
 
   const updatePdfLineField = (index, line, field, type = 'text') => (
     <input
+      list={field === 'itemName' ? 'catalogue-medicine-names' : undefined}
       type={type}
       step={type === 'number' ? 'any' : undefined}
       value={line[field] ?? ''}
       aria-label={`Line ${index + 1} ${field}`}
-      className={missingPdfValue(line[field]) ? 'pdf-ocr-missing' : ''}
+      className={(missingPdfValue(line[field]) && field !== 'freeQty')
+        || (['qty', 'rate', 'totalAmount'].includes(field) && lineLooksOdd(line)) ? 'pdf-ocr-missing' : ''}
       title={missingPdfValue(line[field]) ? 'Not read from the invoice. Verify or enter it from the invoice.' : undefined}
       onChange={(event) => updatePdfLine(index, field, event.target.value)}
     />
@@ -631,6 +704,8 @@ export default function Purchases() {
                 setPdfDraftFileName('');
                 setPdfDraftDirty(false);
                 setPdfDraftMessage('');
+                setImportPayment(newImportPayment());
+                setImportAddStock(true);
                 setStockImportOpen(true);
                 loadPdfDrafts();
               }}>
@@ -687,8 +762,10 @@ export default function Purchases() {
           <b>{stockImportResult.stockReceived === false ? 'Invoice saved to the database.' : `Invoice ${stockImportResult.supplierInvoiceNo} received from ${stockImportResult.supplierName}.`}</b>
           {stockImportResult.stockReceiveWarning && <div>{stockImportResult.stockReceiveWarning}</div>}
           <div>{stockImportResult.stockReceived === false
-            ? 'No stock was added. You can record the supplier payment now.'
-            : `${stockImportResult.items?.length || 0} line items · Total ${money(stockImportResult.total)}. Stock is now available to inventory and POS.`}</div>
+            ? (stockImportResult.paidAmount > 0
+              ? `${money(stockImportResult.paidAmount)} recorded as paid. No stock was added.`
+              : 'No stock was added. The bill is unpaid; use Payment in the list below when you pay it.')
+            : `${stockImportResult.items?.length || 0} line items · Total ${money(stockImportResult.total)}. Stock is now in the medicine catalogue and POS.${stockImportResult.paidAmount > 0 ? ` ${money(stockImportResult.paidAmount)} recorded as paid.` : ''}`}</div>
           <button className="link" onClick={() => navigate(`/suppliers?supplierId=${encodeURIComponent(stockImportResult.supplierId)}`)}>View this supplier's invoices</button>
         </div>
       )}
@@ -708,7 +785,7 @@ export default function Purchases() {
                   <td className="row"><button className="link" onClick={() => openPurchase(g.id)}>View</button>
                     {canEdit && g.stockReceived === false && <button className="link" disabled={stockReceivingId === g.id}
                       onClick={() => receivePurchaseStock(g)}>{stockReceivingId === g.id ? 'Receiving stock...' : 'Receive stock'}</button>}
-                    {canEdit && g.status === 'ACTIVE' && Number(g.amountPaid || 0) < Number(g.total || 0) && <button className="link" onClick={() => { setPaymentTarget(g); setPaymentForm({ amount: '', paymentDate: today, mode: 'UPI', referenceNo: '', notes: '' }); }}>Payment</button>}
+                    {canEdit && g.status === 'ACTIVE' && Number(g.amountPaid || 0) < Number(g.total || 0) && <button className="link" onClick={() => { setPaymentTarget(g); setPaymentForm({ amount: (Number(g.total || 0) - Number(g.amountPaid || 0)).toFixed(2), paymentDate: today, mode: 'UPI', referenceNo: '', notes: '' }); }}>Payment</button>}
                     {isAdmin && g.status === 'ACTIVE' && <button className="link" onClick={() => voidPurchase(g)}>Void</button>}
                   </td>
                 </tr>
@@ -855,13 +932,21 @@ export default function Purchases() {
             {pdfDraftId && pdfDraftDirty && (
               <div className="alert warn" role="status">You have unsaved edits. They are kept when you save the invoice.</div>
             )}
-            <p className="import-help">Select a supplier and upload the invoice. Extraction reads the eight line-item columns below. The invoice number and date are filled in when they can be read. Saving records the invoice without receiving stock.</p>
+            <p className="import-help">Select a supplier and upload the invoice. The items, invoice number, date and Grand Total are filled in for you to check. Saving puts the stock into the medicine catalogue.</p>
             <div className="row">
               <span className="grow" />
               {stockImporting && !pdfPreview && <ImportProgress />}
             </div>
             {pdfPreview && pdfInvoice && (
               <div className="import-resolution-panel">
+                {pdfPreview.supplierWarning && (
+                  <div className="alert err" role="alert">
+                    <b>{pdfPreview.supplierWarning}</b>{' '}
+                    {suggestedSupplier
+                      ? <button type="button" className="btn sm" disabled={stockImporting} onClick={switchToSuggestedSupplier}>Switch to {suggestedSupplier.name}</button>
+                      : 'If that is right, add the supplier on Supplier Registration first, then import this bill under it.'}
+                  </div>
+                )}
                 {pdfInvoice.ocrWarnings?.map((warning) => <div className="alert warn" key={warning}>{warning}</div>)}
                 {pdfPreview.duplicateInvoice && (
                   <div className="alert err">Invoice {pdfInvoice.invoiceNo} from {pdfPreview.supplierName} has already been imported. This invoice cannot add stock twice.</div>
@@ -886,7 +971,7 @@ export default function Purchases() {
                   <div className="alert warn">Missing or unreadable values are returned as null and highlighted. Verify or enter each highlighted value from the original invoice before saving.</div>
                 )}
                 <div className="pdf-table-scroll-toolbar">
-                  <p>Review the eight extracted line-item fields. Scroll horizontally if needed.</p>
+                  <p>Check every line against the bill. Units / pack = tablets or pieces in one Qty (1 for a bottle, tube or vial).</p>
                   <div className="pdf-table-scroll-controls">
                     <button type="button" className="btn ghost sm" onClick={() => scrollPdfTable(-1)}>Scroll left</button>
                     <button type="button" className="btn ghost sm" onClick={() => scrollPdfTable(1)}>Scroll right</button>
@@ -903,6 +988,7 @@ export default function Purchases() {
                           {supplierPdfReviewColumns.map((column) => (
                             <td key={column.field} className={column.className || ''}>
                               {updatePdfLineField(index, line, column.field, column.type)}
+                              {column.field === 'itemName' && importAddStock && <small className="pdf-stock-note">{stockNote(line)}</small>}
                             </td>
                           ))}
                         </tr>
@@ -923,14 +1009,51 @@ export default function Purchases() {
                     </tfoot>
                   </table>
                 </div>
-                <p className="import-help">The eight displayed line fields and the Grand Total are read from the invoice. Check them, and correct any value that differs. Taxes, free quantity and pack details are not read; stock is not received from this import.</p>
+                <datalist id="catalogue-medicine-names">{meds.map((medicine) => <option key={medicine.id} value={medicine.brandName} />)}</datalist>
+                <section className="import-payment">
+                  <label className="pdf-review-confirm">
+                    <input type="checkbox" checked={importAddStock} disabled={stockImporting}
+                      onChange={(event) => setImportAddStock(event.target.checked)} />
+                    Add this stock to the medicine catalogue now
+                  </label>
+                  {!importAddStock && <p className="import-help">Only the bill is saved. Use Receive stock in the list below later.</p>}
+                  {importAddStock && newMedicineCount > 0 && (
+                    <p className="import-help">{newMedicineCount} new {newMedicineCount === 1 ? 'medicine is' : 'medicines are'} added to the catalogue as prescription medicines (Schedule H). Change the schedule on Medicines for items sold without a prescription. If a name is only misspelt, correct it here first.</p>
+                  )}
+                  {stockProblems.length > 0 && (
+                    <div className="alert err" role="alert">
+                      <b>Complete these before saving:</b>
+                      <ul className="import-problem-list">{stockProblems.map((line) => <li key={line.row}>Row {line.row} ({line.name || 'no name'}): {line.list.join(', ')}</li>)}</ul>
+                    </div>
+                  )}
+                </section>
+                <section className="import-payment">
+                  <label className="pdf-review-confirm">
+                    <input type="checkbox" checked={importPayment.paid} disabled={stockImporting}
+                      onChange={(event) => setImportPayment({ ...importPayment, paid: event.target.checked })} />
+                    {Number(pdfInvoice.grandTotal) > 0
+                      ? `Already paid: record ${money(pdfInvoice.grandTotal)} (full Grand Total)`
+                      : 'Already paid: record the full Grand Total'}
+                  </label>
+                  {importPayment.paid ? (
+                    <div className="form import-payment-fields">
+                      <Field label="Payment date"><input type="date" max={localDateString(new Date())} value={importPayment.paymentDate}
+                        onChange={(event) => setImportPayment({ ...importPayment, paymentDate: event.target.value })} /></Field>
+                      <Field label="Method"><select value={importPayment.mode} onChange={(event) => setImportPayment({ ...importPayment, mode: event.target.value })}><option value="CASH">Cash</option><option value="UPI">UPI</option><option value="BANK_TRANSFER">Bank transfer</option><option value="CHEQUE">Cheque</option><option value="OTHER">Other</option></select></Field>
+                      <Field label="Reference no."><input maxLength={100} placeholder="Auto-generated if left blank" value={importPayment.referenceNo}
+                        onChange={(event) => setImportPayment({ ...importPayment, referenceNo: event.target.value })} /></Field>
+                    </div>
+                  ) : <p className="import-help">The bill will be saved as unpaid. Record the payment later from the list.</p>}
+                </section>
                 <div className="row">
                   <span className="grow" />
                   <button type="button" className="btn" aria-live="polite"
                     disabled={pdfStockImporting || stockImporting || !(Number(pdfInvoice.grandTotal) > 0)
-                      || !pdfInvoice.invoiceNo?.trim() || !pdfInvoice.invoiceDate || !pdfInvoice.lines?.length}
+                      || !pdfInvoice.invoiceNo?.trim() || !pdfInvoice.invoiceDate || !pdfInvoice.lines?.length
+                      || (importPayment.paid && !importPayment.paymentDate) || stockProblems.length > 0}
                     onClick={handlePdfImportClick}>
-                    {pdfStockImporting ? 'Saving invoice...' : 'Save invoice (no stock)'}
+                    {pdfStockImporting ? 'Saving invoice...'
+                      : `Save bill${importAddStock ? ', add stock' : ''}${importPayment.paid ? ' and mark paid' : ' as unpaid'}`}
                   </button>
                 </div>
               </div>

@@ -150,7 +150,13 @@ public final class Dto {
     }
     public record SupplierPdfLine(
             String itemName, Integer qty, String batchNo, LocalDate expiryDate, BigDecimal mrp,
-            BigDecimal rate, String hsnCode, BigDecimal totalAmount) {}
+            BigDecimal rate, String hsnCode, BigDecimal totalAmount,
+            Integer freeQty, Integer unitsPerPack, BigDecimal gstPercent) { // needed to put the bill into stock
+        public SupplierPdfLine(String itemName, Integer qty, String batchNo, LocalDate expiryDate, BigDecimal mrp,
+                               BigDecimal rate, String hsnCode, BigDecimal totalAmount) {
+            this(itemName, qty, batchNo, expiryDate, mrp, rate, hsnCode, totalAmount, null, null, null);
+        }
+    }
     public record SupplierPdfFooter(
             BigDecimal goodsValue, BigDecimal discountValue, BigDecimal gstValue, BigDecimal rounding,
             BigDecimal invoiceAmount, Integer totalQty, Integer totalFreeQty,
@@ -172,7 +178,12 @@ public final class Dto {
         }
     }
     public record SupplierPdfPreview(
-            String supplierId, String supplierName, SupplierPdfInvoice invoice, boolean duplicateInvoice) {}
+            String supplierId, String supplierName, SupplierPdfInvoice invoice, boolean duplicateInvoice,
+            String supplierWarning, String suggestedSupplierId) {
+        public SupplierPdfPreview(String supplierId, String supplierName, SupplierPdfInvoice invoice, boolean duplicateInvoice) {
+            this(supplierId, supplierName, invoice, duplicateInvoice, null, null);
+        }
+    }
     public record SupplierPdfImportRequest(@NotBlank String supplierId,
                                           @NotNull @Valid SupplierPdfInvoice invoice) {}
     public record SupplierPdfDraftSummary(String id, String supplierId, String supplierName,

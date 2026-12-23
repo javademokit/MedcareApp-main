@@ -76,7 +76,7 @@ class SupplierPdfImportDraftServiceTest {
         assertNull(storedLine.pack());
         assertNull(storedLine.gstPercent());
         verify(imports, never()).importReviewedStored(
-                any(SupplierPdfImportRequest.class), any(byte[].class), any(String.class));
+                any(SupplierPdfImportRequest.class), any(byte[].class), any(String.class), org.mockito.ArgumentMatchers.anyBoolean());
     }
 
     @Test
@@ -87,13 +87,13 @@ class SupplierPdfImportDraftServiceTest {
         when(mongo.findOne(any(), org.mockito.ArgumentMatchers.eq(SupplierPdfImportDraft.class)))
                 .thenReturn(stored);
         when(imports.importReviewedStored(any(SupplierPdfImportRequest.class),
-                any(byte[].class), any(String.class))).thenReturn(imported);
+                any(byte[].class), any(String.class), org.mockito.ArgumentMatchers.anyBoolean())).thenReturn(imported);
 
-        assertEquals(imported, drafts.importDraft("draft-1", "manager"));
+        assertEquals(imported, drafts.importDraft("draft-1", "manager", true));
 
         ArgumentCaptor<SupplierPdfImportRequest> request = ArgumentCaptor.forClass(SupplierPdfImportRequest.class);
         verify(imports).importReviewedStored(request.capture(), any(byte[].class),
-                org.mockito.ArgumentMatchers.eq("invoice.pdf"));
+                org.mockito.ArgumentMatchers.eq("invoice.pdf"), org.mockito.ArgumentMatchers.eq(true));
         assertEquals(List.of(invoice.lines().get(0)), request.getValue().invoice().lines());
         assertEquals(new BigDecimal("3764.00"), request.getValue().invoice().grandTotal());
         assertFalse(request.getValue().invoice().reviewConfirmed());

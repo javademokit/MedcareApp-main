@@ -36,7 +36,7 @@ public final class BillNormaliser {
 		return false;
 	}
 
-	static final String[] ITEM_FIELDS = {"qty", "freeQty", "itemName", "batchNo", "expiryDate", "hsn", "mrp", "sellRate", "lineAmount"};
+	static final String[] ITEM_FIELDS = {"qty", "freeQty", "itemName", "batchNo", "expiryDate", "hsn", "mrp", "sellRate", "lineAmount", "pack", "gst"};
 	private static final java.util.regex.Pattern HSN = java.util.regex.Pattern.compile("^\\d{4,8}$");
 
 	/**
@@ -84,6 +84,8 @@ public final class BillNormaliser {
 			case "expiryDate" -> new String[]{"expiry", "exp"};
 			case "hsn" -> new String[]{"hsnCode", "HSN"};
 			case "sellRate" -> new String[]{"rate", "sRate", "saleRate", "sellingRate", "price"};
+			case "pack" -> new String[]{"packing", "packSize"};
+			case "gst" -> new String[]{"gstPercent", "tax", "gstRate"};
 			case "lineAmount" -> new String[]{"lineAmount", "lineTotal", "totalAmt", "totalAmount", "netValue", "netAmt", "netAmount", "value", "amount", "amt", "total"};
 			default -> new String[0];
 		};

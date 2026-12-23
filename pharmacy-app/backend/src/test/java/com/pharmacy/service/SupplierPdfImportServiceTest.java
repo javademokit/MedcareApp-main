@@ -124,6 +124,7 @@ class SupplierPdfImportServiceTest {
     @Test
     void duplicateInvoiceIsRejectedBeforeSaving() {
         when(grns.existsBySupplierIdAndSupplierInvoiceNoIgnoreCase(SUPPLIER_ID, "INV-1")).thenReturn(true);
+        when(grns.findAll()).thenReturn(List.of(Grn.builder().supplierId(SUPPLIER_ID).supplierInvoiceNo("INV-1").status("ACTIVE").build()));
 
         ApiException error = assertThrows(ApiException.class, () -> service.importReviewed(
                 new SupplierPdfImportRequest(SUPPLIER_ID, invoice(line())), pdf()));
@@ -151,6 +152,20 @@ class SupplierPdfImportServiceTest {
     }
 
     @Test
+    void previewWarnsWhenTheBillIsFromAnotherSupplier() {
+        when(billReader.extract(any())).thenReturn(invoice(line()));
+        when(billReader.printedSupplier(any())).thenReturn(new SupplierCheck.Printed("AVENUES PHARMA DISTRIBUTORS", null, null));
+        when(suppliers.findAll()).thenReturn(List.of(com.pharmacy.model.Supplier.builder().id("avenues")
+                .name("Avenues Pharma").active(true).build()));
+
+        var preview = service.preview(SUPPLIER_ID,
+                new MockMultipartFile("file", "invoice.pdf", "application/pdf", new byte[] {1}));
+
+        assertEquals("avenues", preview.suggestedSupplierId());
+        org.junit.jupiter.api.Assertions.assertTrue(preview.supplierWarning().contains("Avenues Pharma"));
+    }
+
+    @Test
     void invoicePhotoIsKeptAsAPdfDocument() throws Exception {
         for (String type : List.of("jpg", "png")) {
             var out = new java.io.ByteArrayOutputStream();
@@ -167,6 +182,93 @@ class SupplierPdfImportServiceTest {
                 new MockMultipartFile("file", "bill.jpg", "image/jpeg", "not a photo".getBytes(StandardCharsets.UTF_8))));
         assertThrows(ApiException.class, () -> SupplierPdfImportService.originalPdfContent(
                 new MockMultipartFile("file", "bill.exe", "image/jpeg", new byte[] {1})));
+    }
+
+    private static SupplierPdfLine stockLine(String name, int qty, Integer free, Integer units, String batch) {
+        return new SupplierPdfLine(name, qty, batch, LocalDate.now().plusYears(2), new BigDecimal("118.85"),
+                new BigDecimal("90.55"), "30042049", new BigDecimal("184.45"), free, units, new BigDecimal("5"));
+    }
+
+    private Grn saveWithStock(SupplierPdfLine... lines) {
+        lenient().when(medicines.save(any(Medicine.class))).thenAnswer(call -> {
+            Medicine saved = call.getArgument(0);
+            saved.setId("new-" + saved.getBrandName());
+            return saved;
+        });
+        lenient().when(mongo.save(any(Batch.class))).thenAnswer(call -> call.getArgument(0));
+        java.util.concurrent.atomic.AtomicReference<Grn> stored = new java.util.concurrent.atomic.AtomicReference<>();
+        lenient().when(grns.save(any(Grn.class))).thenAnswer(call -> {
+            Grn saved = call.getArgument(0);
+            saved.setId("purchase-1");
+            stored.set(saved);
+            return saved;
+        });
+        lenient().when(grns.findById("purchase-1")).thenAnswer(call -> Optional.ofNullable(stored.get()));
+        SupplierPdfInvoice bill = new SupplierPdfInvoice("INV-1", LocalDate.of(2026, 12, 13), List.of(lines), List.of(), false, false);
+        return service.importReviewed(new SupplierPdfImportRequest(SUPPLIER_ID, bill), pdf(), true);
+    }
+
+    @Test
+    void savingWithStockAddsLooseUnitsAtAPerUnitCost() {
+        Grn saved = saveWithStock(stockLine("DOXY 1 L-DR FORTE CAPS", 2, 1, 10, "dxlf26078"));
+
+        org.junit.jupiter.api.Assertions.assertTrue(saved.getStockReceived());
+        var medicine = org.mockito.ArgumentCaptor.forClass(Medicine.class);
+        verify(medicines).save(medicine.capture());
+        assertEquals(10, medicine.getValue().getUnitsPerPack());
+        assertEquals(new BigDecimal("5"), medicine.getValue().getGstPercent());
+        var batch = org.mockito.ArgumentCaptor.forClass(Batch.class);
+        verify(mongo).save(batch.capture());
+        assertEquals(30, batch.getValue().getQtyAvailable(), "(2 + 1 free) packs of 10");
+        assertEquals("DXLF26078", batch.getValue().getBatchNo());
+        assertEquals(new BigDecimal("118.85"), batch.getValue().getMrp(), "MRP stays per pack");
+        assertEquals(new BigDecimal("9.0550"), batch.getValue().getEffectiveUnitCost(), "cost is per tablet");
+        assertEquals(new BigDecimal("5"), batch.getValue().getGstPercent());
+    }
+
+    @Test
+    void knownMedicineIsUsedAndNotCreatedAgain() {
+        when(medicines.findAll()).thenReturn(List.of(Medicine.builder().id("m-1").brandName("Doxy 1 L-DR Forte Caps")
+                .unitsPerPack(10).gstPercent(new BigDecimal("5")).active(true).build()));
+        saveWithStock(stockLine("DOXY 1 L-DR FORTE CAPS", 2, null, 10, "B-1"));
+        verify(medicines, never()).save(any(Medicine.class));
+        var batch = org.mockito.ArgumentCaptor.forClass(Batch.class);
+        verify(mongo).save(batch.capture());
+        assertEquals("m-1", batch.getValue().getMedicineId());
+        assertEquals(20, batch.getValue().getQtyAvailable());
+    }
+
+    @Test
+    void nothingIsSavedWhenAnyLineIsNotReadyForStock() {
+        lenient().when(medicines.findAll()).thenReturn(List.of(Medicine.builder().id("m-1").brandName("PAN 40").unitsPerPack(15)
+                .gstPercent(new BigDecimal("5")).active(true).build()));
+        SupplierPdfLine noExpiry = new SupplierPdfLine("BALM", 24, "C1", null, new BigDecimal("46"), new BigDecimal("39.42"),
+                "30049011", new BigDecimal("946.08"), 0, 1, new BigDecimal("5"));
+        ApiException error = assertThrows(ApiException.class, () -> saveWithStock(
+                stockLine("DOXY", 2, 0, 10, "B-1"), noExpiry, stockLine("PAN 40", 1, 0, 10, "B-2"), stockLine("SYRINGE", 100, 0, null, "B-3")));
+        for (String part : List.of("Row 2 (BALM): check expiry", "Row 3 (PAN 40): units per pack is 10, but the medicine catalogue has 15",
+                "Row 4 (SYRINGE): check units per pack"))
+            org.junit.jupiter.api.Assertions.assertTrue(error.getMessage().contains(part), error.getMessage());
+        verify(grns, never()).save(any(Grn.class));
+        verify(medicines, never()).save(any(Medicine.class));
+        verify(mongo, never()).save(any(Batch.class));
+    }
+
+    @Test
+    void aVoidedBillCanBeImportedAgain() {
+        when(grns.existsBySupplierIdAndSupplierInvoiceNoIgnoreCase(SUPPLIER_ID, "INV-1")).thenReturn(true);
+        when(grns.findAll()).thenReturn(List.of(Grn.builder().supplierId(SUPPLIER_ID).supplierInvoiceNo("INV-1").status("VOIDED").build()));
+        org.junit.jupiter.api.Assertions.assertTrue(saveWithStock(stockLine("DOXY", 2, 0, 10, "B-1")).getStockReceived());
+    }
+
+    @Test
+    void theCatalogueDecidesThePackSizeInThePreview() {
+        when(billReader.extract(any())).thenReturn(invoice(stockLine("PAN 40", 2, 0, 10, "B-1")));
+        when(medicines.findAll()).thenReturn(List.of(Medicine.builder().id("m-1").brandName("Pan 40").unitsPerPack(15)
+                .gstPercent(new BigDecimal("5")).active(true).build()));
+        var preview = service.preview(SUPPLIER_ID, new MockMultipartFile("file", "invoice.pdf", "application/pdf", new byte[] {1}));
+        assertEquals(15, preview.invoice().lines().get(0).unitsPerPack());
+        org.junit.jupiter.api.Assertions.assertTrue(preview.invoice().ocrWarnings().get(0).contains("catalogue has 15"));
     }
 
     @Test

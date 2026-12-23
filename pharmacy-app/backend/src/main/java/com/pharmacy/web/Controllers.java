@@ -263,16 +263,18 @@ public final class Controllers {
         @PostMapping("/import/pdf/drafts/{id}/import")
         @ResponseStatus(HttpStatus.CREATED)
         @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")
-        public Grn importSupplierPdfDraft(@PathVariable String id, Authentication authentication) {
-            return pdfDrafts.importDraft(id, authentication.getName());
+        public Grn importSupplierPdfDraft(@PathVariable String id, @RequestParam(defaultValue = "false") boolean addStock,
+                                          Authentication authentication) {
+            return pdfDrafts.importDraft(id, authentication.getName(), addStock);
         }
         @PostMapping(value = "/import/pdf", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
         @ResponseStatus(HttpStatus.CREATED)
         @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")
         public Grn importSupplierPdf(@RequestParam String supplierId,
                                      @RequestPart("invoice") @Valid SupplierPdfInvoice invoice,
-                                     @RequestPart("file") MultipartFile file) {
-            return pdfImports.importReviewed(new SupplierPdfImportRequest(supplierId, invoice), file);
+                                     @RequestPart("file") MultipartFile file,
+                                     @RequestParam(defaultValue = "false") boolean addStock) {
+            return pdfImports.importReviewed(new SupplierPdfImportRequest(supplierId, invoice), file, addStock);
         }
         @GetMapping @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER','AUDITOR')")
         public PurchasePage list(@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,

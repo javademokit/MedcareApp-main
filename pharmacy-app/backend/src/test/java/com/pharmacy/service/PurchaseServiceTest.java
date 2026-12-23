@@ -55,6 +55,21 @@ class PurchaseServiceTest {
     }
 
     @Test
+    void voidsAnImportedBillWhoseStockWasNeverReceived() {
+        Grn bill = Grn.builder().id("g-1").branchId("branch-1").supplierInvoiceNo("F-26-855686").status("ACTIVE")
+                .stockReceived(false).invoiceDate(LocalDate.now())
+                .items(List.of(Grn.Item.builder().medicineName("PAN 40MG INJ").batchNo("26740051").qty(20).build())).build();
+        when(grns.findById("g-1")).thenReturn(Optional.of(bill));
+        when(grns.save(any(Grn.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        PurchaseService service = new PurchaseService(suppliers, medicines, batches, grns, payments, mongo, audit);
+        assertEquals("VOIDED", service.voidPurchase("g-1", "Wrong supplier").getStatus());
+
+        org.mockito.Mockito.verifyNoInteractions(batches);
+        org.mockito.Mockito.verify(mongo, org.mockito.Mockito.never()).insert(any(com.pharmacy.model.StockMovement.class));
+    }
+
+    @Test
     void createsPurchaseFromBaseUnitQuantitiesWithDiscountAndSplitGst() {
         Supplier supplier = Supplier.builder().id("supplier-1").name("Example Supplier")
                 .gstin("29ABCDE1234F1Z5").active(true).build();

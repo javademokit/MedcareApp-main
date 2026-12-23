@@ -137,10 +137,11 @@ public class BillAiExtractor {
 	/** Independent check of the quantities, which decide the stock. */
 	static final String QTY_PROMPT = """
 			This is the left part of the item table of a pharmacy supplier invoice. For every product row, from top to bottom, copy the
-			printed cells of the quantity column (Qty), the free quantity column (Free, FQty) and the product name.
-			Return ONLY JSON: {"rows":[{"qty":"","freeQty":"","itemName":""}]}
+			printed cells of the quantity column (Qty), the free quantity column (Free, FQty), the product name and the Pack column.
+			Return ONLY JSON: {"rows":[{"qty":"","freeQty":"","itemName":"","pack":""}]}
 			- Strings exactly as printed. An empty cell is "". Never calculate or guess.
 			- Qty and Free are two separate columns; do not mix them up. The pack size (10, 15, 10'S) is not a quantity.
+			- pack: exactly as printed in the Pack column, such as 10, 15'S, 10X20, 100ML or VIAL.
 			""";
 
 	/** Second look at the top of a scan: the invoice's own number and date. */
@@ -155,6 +156,24 @@ public class BillAiExtractor {
 	/** Asked only when the first answer is a bare number, which may be the customer code printed as "[15979] SRI SAI PHARMA". */
 	static final String HEADER_AGAIN_PROMPT = HEADER_PROMPT + """
 			- A number in square brackets before the customer name is the customer code, not the invoice number.
+			""";
+
+	/** GST rate of every row; new medicines need it for correct tax on sales. */
+	static final String GST_PROMPT = """
+			This is the right side of the item table of a pharmacy supplier invoice. For every product row, from top to bottom, copy
+			the printed GST rate (column GST, GST % or SGST/CGST). When the row shows two rates, copy both, for example "2.5 2.5".
+			Return ONLY JSON: {"gst":["",""]}
+			- It is a small percentage such as 5, 12 or 18. Never the tax amount (G. Amt) or the discount (Dis %).
+			- One entry for every row, as strings. Never calculate.
+			""";
+
+	/** Who issued the bill, to compare with the selected supplier. */
+	static final String SELLER_PROMPT = """
+			This is the top part of a pharmacy supplier invoice. Copy the name of the SELLER: the company that issued the invoice,
+			usually the largest name at the top left, and the GSTIN printed in the seller's own block.
+			Return ONLY JSON: {"sellerName":"","sellerGstin":""}
+			- Never the customer (buyer), such as SRI SAI PHARMA, whose name is beside the customer address.
+			- Copy exactly as printed. If it cannot be read, use "".
 			""";
 
 	/** Third look, asked only when two readings differ: the middle of the table, enlarged most. */
@@ -179,6 +198,7 @@ public class BillAiExtractor {
 	static final String TEXT_PROMPT = PROMPT + """
 			Also return "lineAmount" in every item: the row total printed on that item's own row.
 			""" + TOTAL_COLUMN + """
+			Also return "pack" (the pack size exactly as printed, such as 10, 15'S, 100ML) and "gst" (the GST percent of the row) in every item.
 			Also return "invoiceNo" and "invoiceDate" next to "invoiceTotal", exactly as printed. Use this invoice's own number and date,
 			not the due date, an order number, or an entry from a list of older or outstanding bills.
 			""";
@@ -196,11 +216,19 @@ public class BillAiExtractor {
 	}
 
 	public JsonNode readQuantities(byte[] jpeg) {
-		return askImage(QTY_PROMPT, "Copy the quantity, free quantity and product name of every product row.", jpeg);
+		return askImage(QTY_PROMPT, "Copy the quantity, free quantity, product name and pack of every product row.", jpeg);
 	}
 
 	public JsonNode readHeader(byte[] jpeg) {
 		return askImage(HEADER_PROMPT, "Copy this invoice's number and date.", jpeg);
+	}
+
+	public JsonNode readGst(byte[] jpeg) {
+		return askImage(GST_PROMPT, "Copy the GST rate of every product row.", jpeg);
+	}
+
+	public JsonNode readSeller(byte[] jpeg) {
+		return askImage(SELLER_PROMPT, "Copy the seller's name and GSTIN.", jpeg);
 	}
 
 	public JsonNode readMiddle(byte[] jpeg) {

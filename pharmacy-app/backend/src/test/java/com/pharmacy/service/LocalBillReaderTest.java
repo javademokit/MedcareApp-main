@@ -43,6 +43,7 @@ class LocalBillReaderTest {
     private String headerAgain = "{}";
     private String billTotal = "{}";
     private String middle = "{}";
+    private String gst = "{}";
     private LocalBillReader service;
 
     @BeforeEach
@@ -51,7 +52,7 @@ class LocalBillReaderTest {
         ollama.createContext("/api/chat", exchange -> {
             requests.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             String asked = requests.get(requests.size() - 1);
-            String answer = asked.contains("lineTotal") ? amounts : asked.contains("free quantity column") ? quantities : asked.contains("only the row total column") ? column : asked.contains("\\\"middle\\\"") ? middle : asked.contains("billTotal") ? billTotal : asked.contains("customer code") ? headerAgain : asked.contains("top part") ? header : reply;
+            String answer = asked.contains("lineTotal") ? amounts : asked.contains("free quantity column") ? quantities : asked.contains("only the row total column") ? column : asked.contains("\\\"gst\\\":[") ? gst : asked.contains("\\\"middle\\\"") ? middle : asked.contains("billTotal") ? billTotal : asked.contains("customer code") ? headerAgain : asked.contains("top part") ? header : reply;
             byte[] body = JSON.writeValueAsBytes(Map.of("message", Map.of("content", answer)));
             exchange.sendResponseHeaders(status, body.length);
             exchange.getResponseBody().write(body);
@@ -95,7 +96,7 @@ class LocalBillReaderTest {
         assertTrue(invoice.aiAssisted());
         assertFalse(invoice.reviewConfirmed());
         String warnings = String.join("\n", invoice.ocrWarnings());
-        assertTrue(warnings.contains("free unit"));
+        assertEquals(2, first.freeQty());
         assertTrue(warnings.contains("5+1"));
         assertTrue(warnings.contains("no Total Amount"));
     }
@@ -282,6 +283,35 @@ class LocalBillReaderTest {
     }
 
     @Test
+    void packFreeQuantityAndGstAreRead() throws Exception {
+        reply = """
+                {"items":[{"qty":20,"itemName":"PAN 40MG INJ","batchNo":"26740051","expiryDate":"08/28","hsn":"30049039","mrp":54.24,"sellRate":41.33},
+                {"qty":2,"itemName":"DOXY","batchNo":"DXLF26078","expiryDate":"10/28","hsn":"30042049","mrp":118.85,"sellRate":90.55,"freeQty":10}]}""";
+        amounts = """
+                {"rows":[{"batchNo":"26740051","expiry":"08/28","hsn":"30049039","lineTotal":"841.90"},
+                {"batchNo":"DXLF26078","expiry":"10/28","hsn":"30042049","lineTotal":"184.45"}]}""";
+        quantities = """
+                {"rows":[{"qty":"20","freeQty":"30","itemName":"PAN 40MG INJ","pack":"VIAL"},{"qty":"2","freeQty":"","itemName":"DOXY","pack":"10"}]}""";
+        gst = "{\"gst\":[\"5\",\"2.5 2.5\"]}";
+        var lines = service.extract(scan()).lines();
+        assertEquals(30, lines.get(0).freeQty());
+        assertEquals(1, lines.get(0).unitsPerPack());
+        assertEquals(0, lines.get(1).freeQty());
+        assertEquals(10, lines.get(1).unitsPerPack());
+        assertEquals(List.of("5", "5"), lines.stream().map(l -> l.gstPercent().toPlainString()).toList());
+    }
+
+    @Test
+    void packSizesFromRealBills() {
+        String[][] packs = {{"10", "10"}, {"15*S", "15"}, {"15'S", "15"}, {"15`S", "15"}, {"10S", "10"}, {"10X20", "20"}, {"20X10", "10"},
+                {"30", "30"}, {"1", "1"}, {"100ML", "1"}, {"21.8 GM", "1"}, {"1.5GM", "1"}, {"30GMS", "1"}, {"VIAL", "1"}, {"8ML", "1"}};
+        for (String[] pack : packs) assertEquals(Integer.valueOf(pack[1]), LocalBillReader.unitsPerPack(pack[0]), pack[0]);
+        for (String unclear : new String[]{"100'S", "", null, "ABC"}) assertNull(LocalBillReader.unitsPerPack(unclear));
+        assertNull(LocalBillReader.gstRate("8.78"));
+        assertNull(LocalBillReader.gstRate(""));
+    }
+
+    @Test
     void onlyThePackIsRemovedFromABatch() {
         assertEquals("EC26287", LocalBillReader.withoutPack("15*S EC26287"));
         assertEquals("CW3L", LocalBillReader.withoutPack("25GM CW3L"));
@@ -303,7 +333,7 @@ class LocalBillReaderTest {
         SupplierPdfInvoice invoice = service.extract(
                 new MockMultipartFile("file", "renuka.pdf", "application/pdf", scan));
 
-        assertEquals(5, requests.size());
+        assertEquals(6, requests.size());
         assertTrue(requests.get(0).contains("qwen2.5vl:7b"));
         assertTrue(requests.get(0).contains("\"images\""));
         assertEquals("PAN 40", invoice.lines().get(0).itemName());
