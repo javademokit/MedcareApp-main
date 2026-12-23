@@ -46,6 +46,7 @@ public class PurchaseCorrectionService {
     private final MongoTemplate mongo;
     private final AuditService audit;
     @Autowired(required = false) private AuditLockService locks;
+    @org.springframework.beans.factory.annotation.Value("${pharmacy.state-code:29}") private String pharmacyStateCode = "29";
 
     private record Change(Grn.Item item, PurchaseCorrectionLine line, Batch batch, String batchNo, LocalDate expiry, int unitsPerPack, int unitChange) {}
 
@@ -66,8 +67,8 @@ public class PurchaseCorrectionService {
                 && grn.getSupplierInvoiceNo() != null && grn.getSupplierInvoiceNo().trim().equalsIgnoreCase(invoiceNo)))
             throw ApiException.conflict("Bill " + invoiceNo + " from " + supplier.getName() + " is already saved.");
 
-        // bills with a worked-out GST split (manual entry) keep their amounts; only imported bills without one can change them
-        boolean amounts = "PDF_IMPORT".equals(bill.getSource()) && bill.getCgstAmount() == null && bill.getIgstAmount() == null;
+        // older manual and Excel bills have their own discount and GST calculation (discountAmount is set), so they keep their amounts
+        boolean amounts = bill.getDiscountAmount() == null && java.util.Set.of("PDF_IMPORT", "MANUAL").contains(String.valueOf(bill.getSource()));
         if (!amounts && !Objects.equals(state(bill.getSupplierGstin()), state(supplier.getGstin())))
             throw ApiException.bad("The new supplier is in another state, so the GST split would be wrong. Void this bill and enter it again.");
         List<Grn.Item> items = bill.getItems() == null ? List.of() : bill.getItems();
@@ -105,6 +106,7 @@ public class PurchaseCorrectionService {
         if (amounts) {
             bill.setTotal(total);
             bill.setSubtotal(items.stream().map(Grn.Item::getLineTotal).filter(Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add));
+            if (bill.getCgstAmount() != null || bill.getIgstAmount() != null) InvoiceGst.apply(bill, pharmacyStateCode);
         }
         bill.setPaymentStatus(paid.signum() == 0 ? "UNPAID" : paid.compareTo(total) >= 0 ? "PAID" : "PARTIAL");
         grns.save(bill);

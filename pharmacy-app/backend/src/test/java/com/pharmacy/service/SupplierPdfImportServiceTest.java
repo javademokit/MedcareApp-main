@@ -189,6 +189,66 @@ class SupplierPdfImportServiceTest {
                 new BigDecimal("90.55"), "30042049", new BigDecimal("184.45"), free, units, new BigDecimal("5"));
     }
 
+    private Grn saveTyped(String total, SupplierPdfLine... lines) {
+        lenient().when(medicines.save(any(Medicine.class))).thenAnswer(call -> {
+            Medicine saved = call.getArgument(0);
+            saved.setId("new-" + saved.getBrandName());
+            return saved;
+        });
+        lenient().when(mongo.save(any(Batch.class))).thenAnswer(call -> call.getArgument(0));
+        java.util.concurrent.atomic.AtomicReference<Grn> stored = new java.util.concurrent.atomic.AtomicReference<>();
+        lenient().when(grns.save(any(Grn.class))).thenAnswer(call -> {
+            Grn saved = call.getArgument(0);
+            saved.setId("purchase-1");
+            stored.set(saved);
+            return saved;
+        });
+        lenient().when(grns.findById("purchase-1")).thenAnswer(call -> Optional.ofNullable(stored.get()));
+        return service.saveManual(new SupplierPdfImportRequest(SUPPLIER_ID, new SupplierPdfInvoice("m-77", LocalDate.now().minusDays(1),
+                List.of(lines), List.of(), true, false, new BigDecimal(total))));
+    }
+
+    private static SupplierPdfLine typedLine(String amount) {
+        return new SupplierPdfLine("RL 500ML", 2, "B-9", null, new BigDecimal("118.85"),
+                new BigDecimal("50"), "3004", new BigDecimal(amount), 1, 1, new BigDecimal("5"), "500ML");
+    }
+
+    @Test
+    void aTypedBillAddsStockWithoutAFileAndKeepsItsGst() {
+        Grn saved = saveTyped("105", typedLine("105"));
+        assertEquals("MANUAL", saved.getSource());
+        assertEquals("M-77", saved.getSupplierInvoiceNo());
+        assertEquals(null, saved.getInvoiceDocumentId());
+        org.junit.jupiter.api.Assertions.assertTrue(saved.getStockReceived());
+        verify(mongo, never()).save(any(com.pharmacy.model.SupplierInvoiceDocument.class));
+        assertEquals("500ML", saved.getItems().get(0).getPack());
+        assertEquals(0, new BigDecimal("5").compareTo(saved.getItems().get(0).getLineTaxAmount()));
+        assertEquals(0, new BigDecimal("100").compareTo(saved.getItems().get(0).getLineTaxableAmount()));
+        assertEquals(0, new BigDecimal("5").compareTo(saved.getCgstAmount().add(saved.getSgstAmount()).add(saved.getIgstAmount())));
+        assertEquals(0, new BigDecimal("105").compareTo(saved.getTotal()));
+        var batch = org.mockito.ArgumentCaptor.forClass(Batch.class);
+        verify(mongo).save(batch.capture());
+        assertEquals(3, batch.getValue().getQtyAvailable());
+    }
+
+    @Test
+    void rowTotalsPrintedWithoutGstAreRecognisedFromTheGrandTotal() {
+        Grn saved = saveTyped("105", typedLine("100"));
+        assertEquals(0, new BigDecimal("5").compareTo(saved.getItems().get(0).getLineTaxAmount()));
+        assertEquals(0, new BigDecimal("100").compareTo(saved.getItems().get(0).getLineTaxableAmount()));
+    }
+
+    @Test
+    void aTypedBillWithMissingValuesOrAUsedNumberIsNotSaved() {
+        assertThrows(ApiException.class, () -> saveTyped("0", typedLine("105")));
+        assertThrows(ApiException.class, () -> saveTyped("105"));
+        assertThrows(ApiException.class, () -> saveTyped("105", stockLine("PAN 40", 2, 0, 10, "")));
+        when(grns.findAll()).thenReturn(List.of(Grn.builder().id("g").supplierId(SUPPLIER_ID).supplierInvoiceNo("M-77").status("ACTIVE").build()));
+        lenient().when(grns.existsBySupplierIdAndSupplierInvoiceNoIgnoreCase(any(), any())).thenReturn(true);
+        assertThrows(ApiException.class, () -> saveTyped("105", typedLine("105")));
+        verify(grns, never()).save(any(Grn.class));
+    }
+
     private Grn saveWithStock(SupplierPdfLine... lines) {
         lenient().when(medicines.save(any(Medicine.class))).thenAnswer(call -> {
             Medicine saved = call.getArgument(0);
@@ -237,6 +297,20 @@ class SupplierPdfImportServiceTest {
         verify(mongo).save(batch.capture());
         assertEquals("m-1", batch.getValue().getMedicineId());
         assertEquals(20, batch.getValue().getQtyAvailable());
+    }
+
+    @Test
+    void theBillKeepsThePrintedPackAndTheStockUsesItsUnits() {
+        LocalDate expiry = LocalDate.now().plusYears(2);
+        BigDecimal five = new BigDecimal("5");
+        Grn saved = saveWithStock(
+                new SupplierPdfLine("BETADINE SOL 10%", 2, "ML01426", expiry, new BigDecimal("103.95"), new BigDecimal("83.16"), "30049087", new BigDecimal("171.13"), 0, 1, five, "100ML"),
+                new SupplierPdfLine("CALPOL 650+ TABS", 20, "EC26287", expiry, new BigDecimal("32.24"), new BigDecimal("24.57"), "30049039", new BigDecimal("500.50"), 5, 15, five, "15*S"),
+                new SupplierPdfLine("DISPOVAN SYRINGE", 100, "S1", expiry, new BigDecimal("9.45"), new BigDecimal("2.58"), "90183100", new BigDecimal("258"), 0, 1, five, "100'S"));
+        assertEquals(List.of("100ML", "15*S", "100'S"), saved.getItems().stream().map(Grn.Item::getPack).toList());
+        assertEquals(List.of(2, 300, 100), saved.getItems().stream().map(Grn.Item::getQty).toList());
+        assertEquals(75, saved.getItems().get(1).getFreeQty());
+        assertEquals(null, saved.getStockReceiveWarning());
     }
 
     @Test

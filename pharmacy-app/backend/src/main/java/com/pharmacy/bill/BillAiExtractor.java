@@ -286,7 +286,7 @@ public class BillAiExtractor {
 			throw new BillExtractionException(HttpStatus.GATEWAY_TIMEOUT, "The AI took too long to read this bill. Try again, or upload a clearer/smaller file.");
 		} catch (IOException e) {
 			throw new BillExtractionException(HttpStatus.SERVICE_UNAVAILABLE,
-					"The AI (Ollama) is not running. Start the Ollama app or run: ollama serve");
+					"The bill reader (Ollama) is not running. Run Restart Zavetra, wait one minute and try again.");
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
 			throw new BillExtractionException(HttpStatus.SERVICE_UNAVAILABLE, "Bill reading was interrupted.");
@@ -294,7 +294,7 @@ public class BillAiExtractor {
 		if (res.statusCode() == 404 || (res.statusCode() / 100 != 2 && res.body() != null && res.body().contains("not found"))) {
 			if (vision) throw new VisionModelMissing(usedModel);
 			throw new BillExtractionException(HttpStatus.SERVICE_UNAVAILABLE,
-					"The AI model '" + usedModel + "' is not downloaded. Run: ollama pull " + usedModel);
+					"The bill reader is not complete. Connect to the internet and run Install Zavetra Software again. (Missing: ollama pull " + usedModel + ")");
 		}
 		if (res.statusCode() / 100 != 2) {
 			log.warn("Ollama returned {}: {}", res.statusCode(), res.body());

@@ -151,10 +151,17 @@ public final class Dto {
     public record SupplierPdfLine(
             String itemName, Integer qty, String batchNo, LocalDate expiryDate, BigDecimal mrp,
             BigDecimal rate, String hsnCode, BigDecimal totalAmount,
-            Integer freeQty, Integer unitsPerPack, BigDecimal gstPercent) { // needed to put the bill into stock
+            Integer freeQty, Integer unitsPerPack, BigDecimal gstPercent, // needed to put the bill into stock
+            @Size(max = 40) String pack) { // exactly as printed: 10, 15'S, 100ML, VIAL
+        public SupplierPdfLine(String itemName, Integer qty, String batchNo, LocalDate expiryDate, BigDecimal mrp,
+                               BigDecimal rate, String hsnCode, BigDecimal totalAmount,
+                               Integer freeQty, Integer unitsPerPack, BigDecimal gstPercent) {
+            this(itemName, qty, batchNo, expiryDate, mrp, rate, hsnCode, totalAmount, freeQty, unitsPerPack, gstPercent,
+                    unitsPerPack == null ? null : String.valueOf(unitsPerPack));
+        }
         public SupplierPdfLine(String itemName, Integer qty, String batchNo, LocalDate expiryDate, BigDecimal mrp,
                                BigDecimal rate, String hsnCode, BigDecimal totalAmount) {
-            this(itemName, qty, batchNo, expiryDate, mrp, rate, hsnCode, totalAmount, null, null, null);
+            this(itemName, qty, batchNo, expiryDate, mrp, rate, hsnCode, totalAmount, null, null, null, null);
         }
     }
     public record SupplierPdfFooter(

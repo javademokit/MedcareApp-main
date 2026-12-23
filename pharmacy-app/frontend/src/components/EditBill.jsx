@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import api, { errMsg } from '../api';
 import { money } from '../fmt';
+import { InvoiceColumnHeads, invoiceColumns } from './invoiceColumns';
 import { Field } from './ui';
 
 export const canEditBill = (purchase) => (purchase.status || 'ACTIVE') === 'ACTIVE' && purchase.stockReceived !== false;
@@ -10,14 +11,15 @@ export const needsExpiry = (purchase) => canEditBill(purchase) && (purchase.item
 
 /** Corrects a saved bill. The server moves its payments and stock along with it. */
 export default function EditBill({ purchase, suppliers, onCancel, onSaved }) {
-  // manually entered bills carry a GST split, so their quantities and amounts stay as they are
-  const amounts = purchase.source === 'PDF_IMPORT' && purchase.cgstAmount == null && purchase.igstAmount == null;
+  // older manual bills were calculated with a discount, so their quantities and amounts stay as they are
+  const amounts = ['PDF_IMPORT', 'MANUAL'].includes(purchase.source) && purchase.discountAmount == null;
   const [head, setHead] = useState({
     supplierId: purchase.supplierId, invoiceNo: purchase.supplierInvoiceNo, invoiceDate: purchase.invoiceDate, total: purchase.total,
   });
   const [lines, setLines] = useState(() => (purchase.items || []).map((item) => ({
     name: item.medicineName || item.supplierItemName, batchNo: item.batchNo || '', expiryDate: item.expiryDate || '', noExpiry: !item.expiryDate, mrp: item.mrp ?? '',
     rate: item.rate ?? '', qty: item.packs || item.qty || 0, freeQty: item.freePacks || item.freeQty || 0, totalAmount: item.lineTotal ?? '',
+    pack: item.pack || '', hsnCode: item.hsnCode || '', gstPercent: item.gstPercent ?? '',
   })));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -33,7 +35,7 @@ export default function EditBill({ purchase, suppliers, onCancel, onSaved }) {
       await api.put(`/purchases/${purchase.id}`, {
         ...head,
         total: number(head.total),
-        lines: lines.map(({ name, noExpiry, ...line }) => ({
+        lines: lines.map(({ name, noExpiry, pack, hsnCode, gstPercent, ...line }) => ({
           ...line, expiryDate: line.expiryDate || null, mrp: number(line.mrp), rate: number(line.rate),
           qty: number(line.qty), freeQty: number(line.freeQty), totalAmount: number(line.totalAmount),
         })),
@@ -46,12 +48,14 @@ export default function EditBill({ purchase, suppliers, onCancel, onSaved }) {
     onSaved();
   };
 
-  const cell = (line, index, field, props) => (
-    <td><input aria-label={`${props.label}, row ${index + 1}`} required value={line[field]} {...props} label={undefined}
-      onChange={(e) => setLine(index, field, e.target.value)} /></td>
-  );
-  const amount = { type: 'number', min: '0', step: '0.01', disabled: !amounts };
-  const count = { type: 'number', min: '0', step: '1', disabled: !amounts };
+  const amount = { min: '0', step: '0.01', disabled: !amounts };
+  const count = { min: '0', step: '1', disabled: !amounts };
+  // shown for checking only; the name is changed on the Medicines page
+  const fixed = { required: false, disabled: true };
+  const inputs = {
+    qty: count, freeQty: count, pack: fixed, hsnCode: fixed, gstPercent: fixed,
+    mrp: { min: '0.01', step: '0.01' }, rate: { ...amount, step: 'any' }, totalAmount: amount,
+  };
 
   return (
     <form onSubmit={save} className="edit-bill">
@@ -65,25 +69,25 @@ export default function EditBill({ purchase, suppliers, onCancel, onSaved }) {
         <Field label="Invoice date"><input type="date" required value={head.invoiceDate} onChange={(e) => setHead({ ...head, invoiceDate: e.target.value })} /></Field>
         <Field label="Grand Total"><input type="number" min="0.01" step="0.01" required disabled={!amounts} value={head.total} onChange={(e) => setHead({ ...head, total: e.target.value })} /></Field>
       </div>
-      <div className="scroll">
-        <table className="tbl"><thead><tr><th>Medicine</th><th>Qty</th><th>Free</th><th>Batch</th><th>Expiry</th><th>MRP</th><th>S.Rate</th><th>Total Amount</th></tr></thead>
+      <div className="pdf-import-table-scroll">
+        <table className="tbl pdf-import-table">
+          <InvoiceColumnHeads />
           <tbody>{lines.map((line, index) => (
-            <tr key={index}>
-              <td>{line.name}</td>
-              {cell(line, index, 'qty', { label: 'Qty', className: 'edit-s', ...count })}
-              {cell(line, index, 'freeQty', { label: 'Free', className: 'edit-s', ...count })}
-              {cell(line, index, 'batchNo', { label: 'Batch', className: 'edit-l' })}
-              {cell(line, index, 'expiryDate', { label: 'Expiry', type: 'date', required: !line.noExpiry, className: `edit-l${line.expiryDate ? '' : ' pdf-ocr-missing'}` })}
-              {cell(line, index, 'mrp', { label: 'MRP', className: 'edit-m', type: 'number', min: '0.01', step: '0.01' })}
-              {cell(line, index, 'rate', { label: 'S.Rate', className: 'edit-m', ...amount, step: 'any' })}
-              {cell(line, index, 'totalAmount', { label: 'Total Amount', className: 'edit-m', ...amount })}
-            </tr>
+            <tr key={index}>{invoiceColumns.map(({ field, label, type, className }) => (
+              <td key={field} data-label={label} className={className || ''}>
+                {field === 'itemName' ? <b className="edit-name">{line.name}</b> : (
+                  <input aria-label={`${label}, row ${index + 1}`} type={type} required={field !== 'expiryDate' || !line.noExpiry}
+                    className={field === 'expiryDate' && !line.expiryDate ? 'pdf-ocr-missing' : ''} value={line[field]} {...inputs[field]}
+                    onChange={(e) => setLine(index, field, e.target.value)} />
+                )}
+              </td>
+            ))}</tr>
           ))}</tbody>
         </table>
       </div>
       <p className="import-help">
         {amounts ? `All rows add up to ${money(sum)}. Stock changes when you change Qty or Free.`
-          : 'To change the quantity or amount of this bill, void it and enter it again.'} To change a medicine name, use the Medicines page.
+          : 'The quantity and amounts of this older bill cannot be changed here.'} Grey boxes cannot be changed here. To change a medicine name, use the Medicines page.
       </p>
       {lines.some((line) => !line.expiryDate) && <div className="alert warn">Add the expiry from the medicine pack in the marked rows. Medicines without an expiry cannot be sold.</div>}
       {error && <div className="alert err" role="alert">{error}</div>}

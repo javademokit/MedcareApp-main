@@ -62,6 +62,8 @@ public class SupplierPdfImportService {
     private final SupplierItemMapRepository itemMaps;
     private final GrnRepository grns;
     private final MongoTemplate mongo;
+    @org.springframework.beans.factory.annotation.Value("${pharmacy.state-code:29}") private String pharmacyStateCode = "29";
+    @org.springframework.beans.factory.annotation.Autowired(required = false) private AuditLockService locks;
 
     @PostConstruct
     void ensureIndexes() {
@@ -157,6 +159,34 @@ public class SupplierPdfImportService {
         return receiveStock(saveInvoiceWithoutStock(supplier, invoice, catalog, pdfContent, pdfFileName).getId());
     }
 
+    /** A bill typed in by hand: the same details, checks and stock as an imported one, without a file. */
+    @Transactional
+    public Grn saveManual(SupplierPdfImportRequest request) {
+        if (request == null || blank(request.supplierId())) throw ApiException.bad("Select a supplier.");
+        SupplierPdfInvoice invoice = request.invoice();
+        if (invoice == null) throw ApiException.bad("Enter the bill details.");
+        Supplier supplier = supplier(request.supplierId());
+        if (blank(invoice.invoiceNo())) throw ApiException.bad("Invoice number is missing.");
+        if (invoice.invoiceNo().trim().length() > 50) throw ApiException.bad("Invoice number must be 50 characters or fewer.");
+        if (invoice.invoiceDate() == null) throw ApiException.bad("Invoice date is missing.");
+        if (invoice.invoiceDate().isAfter(LocalDate.now(InventoryService.IST))) throw ApiException.bad("Invoice date cannot be in the future.");
+        if (invoice.grandTotal() == null || invoice.grandTotal().signum() <= 0) throw ApiException.bad("Grand Total must be more than 0.");
+        if (locks != null) locks.assertUnlocked(invoice.invoiceDate());
+        if (isDuplicate(supplier, supplier.getGstin(), invoice.invoiceNo().trim().toUpperCase(Locale.ROOT)))
+            throw ApiException.conflict("This supplier invoice number has already been entered.");
+        List<Medicine> catalog = medicines.findAll();
+        // everything is checked before the first write, because a local MongoDB has no transactions
+        List<String> problems = new ArrayList<>(stockProblems(invoice, catalog));
+        if (problems.isEmpty())
+            for (int i = 0; i < invoice.lines().size(); i++) {
+                SupplierPdfLine line = invoice.lines().get(i);
+                if (line.totalAmount() == null || line.totalAmount().signum() < 0)
+                    problems.add("Row " + (i + 1) + " (" + line.itemName().trim() + "): check Total Amount.");
+            }
+        if (!problems.isEmpty()) throw ApiException.bad("The bill was not saved. " + String.join(" ", problems));
+        return receiveStock(saveInvoiceWithoutStock(supplier, invoice, catalog, null, null).getId());
+    }
+
     @Transactional
     public Grn receiveStock(String purchaseId) {
         String branchId = BranchContext.requireBranchId();
@@ -183,7 +213,7 @@ public class SupplierPdfImportService {
                     || item.getMrp() == null
                     || (item.getQty() < 1 && item.getPacks() < 1
                     && item.getFreeQty() < 1 && item.getFreePacks() < 1)
-                    || blank(item.getPack())) {
+                    || (item.getUnitsPerPack() == null && blank(item.getPack()))) {
                 skippedLines.add(index + 1);
                 continue;
             }
@@ -195,7 +225,7 @@ public class SupplierPdfImportService {
             if (medicine == null) {
                 medicine = medicines.save(Medicine.builder().brandName(brandName).genericName(null)
                         .manufacturer(null).dosageForm(dosageForm(brandName))
-                        .unitsPerPack(unitsPerPack(item.getPack())).hsnCode(item.getHsnCode())
+                        .unitsPerPack(item.getUnitsPerPack() == null ? unitsPerPack(item.getPack()) : item.getUnitsPerPack()).hsnCode(item.getHsnCode())
                         .gstPercent(item.getGstPercent() == null ? BigDecimal.ZERO : item.getGstPercent())
                         .schedule("OTC").storage("ROOM").reorderLevel(0).active(true).build());
                 catalog.add(medicine);
@@ -242,7 +272,7 @@ public class SupplierPdfImportService {
                     .lineTaxAmount(item.getLineTaxAmount()).lineTotal(item.getLineTotal()).oldMrp(item.getOldMrp())
                     .saleRate(item.getRate()).schemePercent(item.getSchemePercent()).rackCode(item.getRackCode())
                     .mfrCode(item.getMfrCode()).supplierItemName(brandName).hsnCode(item.getHsnCode())
-                    .pack(item.getPack()).build();
+                    .pack(item.getPack()).unitsPerPack(packUnits).build();
             receivedItems.set(index, received);
             receivedLineCount++;
             saveMapping(purchase.getSupplierId(), brandName, medicine.getId());
@@ -273,12 +303,12 @@ public class SupplierPdfImportService {
             Medicine known = known(line.itemName(), catalog);
             if (known == null) { lines.add(line); continue; }
             if (line.unitsPerPack() != null && line.unitsPerPack() != known.getUnitsPerPack())
-                warnings.add(0, "Row " + row + " (" + line.itemName() + "): the bill shows a pack of " + line.unitsPerPack()
+                warnings.add(0, "Row " + row + " (" + line.itemName() + "): the bill shows pack " + line.pack()
                         + ", but the medicine catalogue has " + known.getUnitsPerPack() + " units per pack. The catalogue value is filled in. "
                         + "If the bill is right, correct the medicine first.");
             lines.add(new SupplierPdfLine(line.itemName(), line.qty(), line.batchNo(), line.expiryDate(), line.mrp(), line.rate(),
                     line.hsnCode() == null ? known.getHsnCode() : line.hsnCode(), line.totalAmount(), line.freeQty(),
-                    known.getUnitsPerPack(), line.gstPercent() == null ? known.getGstPercent() : line.gstPercent()));
+                    known.getUnitsPerPack(), line.gstPercent() == null ? known.getGstPercent() : line.gstPercent(), line.pack()));
         }
         return new SupplierPdfInvoice(invoice.invoiceNo(), invoice.invoiceDate(), List.copyOf(lines), List.copyOf(warnings),
                 invoice.reviewConfirmed(), invoice.aiAssisted(), invoice.grandTotal());
@@ -373,7 +403,7 @@ public class SupplierPdfImportService {
                     .purchaseRate(line.rate()).lineTotal(line.totalAmount()).saleRate(line.rate())
                     .supplierItemName(line.itemName()).hsnCode(line.hsnCode())
                     .freeQty(line.freeQty() == null ? 0 : line.freeQty()).gstPercent(line.gstPercent())
-                    .pack(line.unitsPerPack() == null ? null : String.valueOf(line.unitsPerPack())).build();
+                    .pack(blank(line.pack()) ? null : line.pack().trim()).unitsPerPack(line.unitsPerPack()).build();
         }).toList();
         BigDecimal lineAmounts = sumAmounts(lines);
         BigDecimal grandTotal = invoice.grandTotal();
@@ -382,16 +412,20 @@ public class SupplierPdfImportService {
         LocalDate today = LocalDate.now(InventoryService.IST);
         String branchId = BranchContext.requireBranchId();
         VoidedBills.releaseNumber(grns, branchId, supplier.getId(), invoiceNo);
-        Grn pending = grns.save(Grn.builder().branchId(branchId).supplierId(supplier.getId())
+        boolean manual = pdfContent == null;
+        Grn bill = Grn.builder().branchId(branchId).supplierId(supplier.getId())
                 .supplierName(supplier.getName()).supplierGstin(supplier.getGstin())
                 .supplierDrugLicenceNo(supplier.getDrugLicenceNo()).supplierEmail(supplier.getEmail())
                 .supplierPhone(supplier.getPhone()).supplierInvoiceNo(invoiceNo)
                 .invoiceDate(invoice.invoiceDate()).receivedDate(today).items(items)
                 .subtotal(lineAmounts).total(grandTotal == null ? lineAmounts : grandTotal)
-                .amountPaid(BigDecimal.ZERO).paymentStatus("UNPAID").source("PDF_IMPORT")
+                .amountPaid(BigDecimal.ZERO).paymentStatus("UNPAID").source(manual ? "MANUAL" : "PDF_IMPORT")
                 .status("ACTIVE").stockReceived(false).createdAt(LocalDateTime.now(InventoryService.IST))
                 .stockReceiveWarning("Stock was not received. Review the extracted line fields before using the explicit stock-receive workflow.")
-                .createdBy(AuditService.currentUser()).build());
+                .createdBy(AuditService.currentUser()).build();
+        if (manual) InvoiceGst.apply(bill, pharmacyStateCode);
+        Grn pending = grns.save(bill);
+        if (manual) return pending;
         SupplierInvoiceDocument document = mongo.save(SupplierInvoiceDocument.builder().grnId(pending.getId())
                 .branchId(branchId).fileName(pdfFileName).content(pdfContent)
                 .createdAt(LocalDateTime.now(InventoryService.IST)).build());

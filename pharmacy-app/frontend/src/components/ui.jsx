@@ -14,14 +14,14 @@ export const ScheduleBadge = ({ value }) => (
   <span className={`badge ${value}`}>{value === 'OTC' ? 'Available (OTC)' : `Sch. ${value}`}</span>
 );
 
-export function Modal({ title, onClose, wide, scrollable, centered, children }) {
+export function Modal({ title, onClose, wide, scrollable, centered, hideClose, children }) {
   return (
     <div className={`overlay${centered ? ' centered' : ''}`} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={`modal ${wide ? 'wide' : ''} ${scrollable ? 'scrollable' : ''} ${centered ? 'compact' : ''}`}
         role="dialog" aria-modal="true" aria-label={title}>
         <div className="head">
           <h2 style={{ margin: 0 }}>{title}</h2>
-          <button className="btn ghost sm" onClick={onClose}>Close</button>
+          {!hideClose && <button className="btn ghost sm" onClick={onClose}>Close</button>}
         </div>
         {children}
       </div>

@@ -115,7 +115,7 @@ class SupplierPdfImportDraftServiceTest {
                         null, null, null, 2, null, "Medicine", null, null, "B-1",
                         LocalDate.of(2028, 9, 30), new BigDecimal("54.40"), "30049079",
                         new BigDecimal("15.20"), null, null, null, null,
-                        new BigDecimal("30.40"), null, null, null)),
+                        new BigDecimal("30.40"), null, null, null, null)),
                 new SupplierPdfImportDraft.Footer(null, null, null, null, new BigDecimal("3764.00"),
                         null, null, null, null, null, null),
                 List.of(), false, false, null, null, null, null));

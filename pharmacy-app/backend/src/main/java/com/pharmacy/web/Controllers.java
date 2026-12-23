@@ -279,6 +279,10 @@ public final class Controllers {
                                      @RequestParam(defaultValue = "false") boolean addStock) {
             return pdfImports.importReviewed(new SupplierPdfImportRequest(supplierId, invoice), file, addStock);
         }
+        @PostMapping("/manual")
+        @ResponseStatus(HttpStatus.CREATED)
+        @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER')")
+        public Grn manualInvoice(@Valid @RequestBody SupplierPdfImportRequest request) { return pdfImports.saveManual(request); }
         @GetMapping @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER','AUDITOR')")
         public PurchasePage list(@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                                  @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,

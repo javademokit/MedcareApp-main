@@ -300,6 +300,7 @@ class LocalBillReaderTest {
         assertEquals(1, lines.get(0).unitsPerPack());
         assertEquals(0, lines.get(1).freeQty());
         assertEquals(10, lines.get(1).unitsPerPack());
+        assertEquals(List.of("VIAL", "10"), lines.stream().map(l -> l.pack()).toList());
         assertEquals(List.of("5", "12"), lines.stream().map(l -> l.gstPercent().toPlainString()).toList());
     }
 

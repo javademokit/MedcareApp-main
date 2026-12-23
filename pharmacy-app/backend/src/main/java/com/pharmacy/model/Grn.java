@@ -82,6 +82,9 @@ public class Grn {
         private String mfrCode;
         private String supplierItemName;
         private String hsnCode;
+        /** As printed on the bill: 10, 15'S, 100ML, VIAL. */
         private String pack;
+        /** Loose units in one pack, for the stock. Empty on older bills, where pack holds this number. */
+        private Integer unitsPerPack;
     }
 }

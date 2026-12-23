@@ -102,9 +102,9 @@ public class SupplierPdfImportDraftService {
         if (invoice == null) return null;
         List<Line> lines = invoice.lines() == null ? null : invoice.lines().stream()
                 .map(line -> new Line(null, null, null, line.qty(), line.freeQty(), line.itemName(), null,
-                        line.unitsPerPack() == null ? null : String.valueOf(line.unitsPerPack()),
+                        line.pack(),
                         line.batchNo(), line.expiryDate(), line.mrp(), line.hsnCode(), line.rate(),
-                        null, null, line.gstPercent(), null, line.totalAmount(), null, null, null))
+                        null, null, line.gstPercent(), null, line.totalAmount(), null, null, null, line.unitsPerPack()))
                 .toList();
         SupplierPdfImportDraft.Footer footer = invoice.grandTotal() == null ? null
                 : new SupplierPdfImportDraft.Footer(null, null, null, null, invoice.grandTotal(),
@@ -119,7 +119,8 @@ public class SupplierPdfImportDraftService {
         List<SupplierPdfLine> lines = invoice.lines() == null ? null : invoice.lines().stream()
                 .map(line -> new SupplierPdfLine(line.supplierItemName(), line.qty(), line.batchNo(),
                         line.expiryDate(), line.mrp(), line.saleRate(), line.hsnCode(), line.lineTotal(), line.freeQty(),
-                        LocalBillReader.unitsPerPack(line.pack()), line.gstPercent()))
+                        line.unitsPerPack() == null ? LocalBillReader.unitsPerPack(line.pack()) : line.unitsPerPack(),
+                        line.gstPercent(), line.pack()))
                 .toList();
         return new SupplierPdfInvoice(invoice.invoiceNo(), invoice.invoiceDate(), lines,
                 invoice.ocrWarnings(), invoice.reviewConfirmed(), invoice.aiAssisted(),

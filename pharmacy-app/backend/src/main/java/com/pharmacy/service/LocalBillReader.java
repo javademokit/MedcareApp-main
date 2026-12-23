@@ -92,7 +92,7 @@ public class LocalBillReader {
             try {
                 vision = readScan(bytes, name, type, warnings);
             } catch (BillAiExtractor.VisionModelMissing e) {
-                warnings.add("For much better accuracy on scanned invoices, download the vision model once: ollama pull "
+                warnings.add("The bill reader is not complete, so this photo was read with less accuracy. Connect to the internet and run Install Zavetra Software again. Missing: "
                         + ai.visionModel());
             }
             if (vision != null) {
@@ -506,7 +506,7 @@ public class LocalBillReader {
             if (rate == null && rates.size() == 1) rate = new BigDecimal(rates.iterator().next());
             if (rate != null) item.put("gst", rate.toPlainString());
             if (left.size() != items.size()) continue;
-            item.put("pack", text(left.get(i), "pack"));
+            if (text(left.get(i), "pack") != null) item.put("pack", text(left.get(i), "pack"));
             BigDecimal free = number(item, "freeQty"), again = number(left.get(i), "freeQty");
             BigDecimal first = free == null ? BigDecimal.ZERO : free, second = again == null ? BigDecimal.ZERO : again;
             if (same(first, second)) continue;
@@ -547,6 +547,12 @@ public class LocalBillReader {
         if (!m.matches()) return null;
         int units = Integer.parseInt(m.group(1));
         return units < 1 || units >= 50 ? null : units;
+    }
+
+    private static String printedPack(String pack) {
+        if (pack == null || pack.isBlank()) return null;
+        String p = pack.trim().replaceAll("\\s+", " ");
+        return p.length() > 40 ? p.substring(0, 40) : p;
     }
 
     private static String shown(BigDecimal value) { return value == null ? "blank" : value.stripTrailingZeros().toPlainString(); }
@@ -677,13 +683,13 @@ public class LocalBillReader {
                     || free.compareTo(BigDecimal.valueOf(1_000_000)) >= 0 ? null : free.intValue();
             Integer units = unitsPerPack(text(n, "pack"));
             if (units == null)
-                warnings.add(label + ": units per pack " + (text(n, "pack") == null ? "were not read" : "are unclear from \"" + text(n, "pack") + "\"")
-                        + ". Enter how many tablets or pieces one Qty contains (1 for a bottle, tube, vial or single piece).");
+                warnings.add(label + ": the pack " + (text(n, "pack") == null ? "was not read" : "\"" + text(n, "pack") + "\" does not show how many pieces one Qty has")
+                        + ". Enter the pieces in 1 pack (1 for a bottle, tube, vial or single piece).");
             String hsn = text(n, "hsn");
             hsn = hsn == null ? null : hsn.replaceAll("[^0-9]", "");
             lines.add(new SupplierPdfLine(item, qty, text(n, "batchNo"), expiry, number(n, "mrp"),
                     number(n, "sellRate"), hsn == null || hsn.isEmpty() ? null : hsn, amount,
-                    freeQty, units, gstRate(text(n, "gst"))));
+                    freeQty, units, gstRate(text(n, "gst")), printedPack(text(n, "pack"))));
         }
         if (lines.isEmpty()) warnings.add("No item rows could be read from this invoice. Try a clearer scan.");
         // an empty expiry cell is sometimes filled with the expiry of another row

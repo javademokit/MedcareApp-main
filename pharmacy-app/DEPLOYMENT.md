@@ -1,5 +1,24 @@
 # Customer deployment on Windows
 
+> **Easiest way:** use `Zavetra Install.zip`. Its installer does everything for one laptop: MongoDB, the backend, the
+> screen, Ollama with both AI models, nightly backup. See `Guides/1 Installation Guide.docx`. The steps below are for a
+> manual server install.
+>
+> The installer sets up these Windows services (NSSM runs all except MongoDB). They start with Windows, before sign-in,
+> and restart after a crash:
+>
+> | Service | What | Address |
+> |---|---|---|
+> | `MongoDB` | database | 127.0.0.1:27017 |
+> | `ZavetraOllama` | Ollama, reads supplier bills | 127.0.0.1:11534 |
+> | `PharmacyBackend` | Spring Boot API | port 8080 |
+> | `PharmacyUI` | the screen | port 4173 |
+>
+> Zavetra uses its own Ollama on port 11534 (models in `X:\Zavetra-Tools\OllamaModels`), so an Ollama app that is already
+> on the laptop (port 11434) is not touched. The address and longer time limits are in
+> `X:\Pharmacy\backend\config\application.properties` (`pharmacy.ai.local-bill.*`). Needs 25 GB free disk; 16 GB memory
+> is recommended for photos of bills.
+
 This guide covers a single Windows server/PC: MongoDB and the Spring Boot API run on that
 machine, and IIS serves the React app to pharmacy staff over HTTPS. Ask the customer's IT
 administrator to approve the machine, network access, TLS certificate, MongoDB security and
@@ -142,6 +161,24 @@ to the Java 17 `java.exe`, arguments to
 `C:\PharmaOne\backend`. Run it as a restricted service account, enable start at boot and
 restart on failure, and configure log rotation. Keep port 8080 loopback-only; staff access
 should go through IIS over HTTPS.
+
+### Ollama as a Windows service (manual install)
+
+The normal Ollama app starts only after a user signs in. To run it always, unzip `ollama-windows-amd64.zip`
+(from the Ollama releases page) and create a service in an administrator PowerShell:
+
+```powershell
+nssm install ZavetraOllama C:\Zavetra-Tools\Ollama\ollama.exe serve
+nssm set ZavetraOllama AppEnvironmentExtra OLLAMA_HOST=127.0.0.1:11534 OLLAMA_MODELS=C:\Zavetra-Tools\OllamaModels
+nssm set ZavetraOllama Start SERVICE_AUTO_START
+nssm set ZavetraOllama AppExit Default Restart
+Start-Service ZavetraOllama
+$env:OLLAMA_HOST = "127.0.0.1:11534"
+C:\Zavetra-Tools\Ollama\ollama.exe pull llama3.2
+C:\Zavetra-Tools\Ollama\ollama.exe pull qwen2.5vl:7b
+```
+
+Then set `OLLAMA_BASE_URL=http://127.0.0.1:11534` for the backend service.
 
 ## Configure IIS for the frontend and API
 

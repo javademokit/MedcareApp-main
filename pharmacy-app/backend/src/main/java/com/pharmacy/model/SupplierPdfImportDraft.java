@@ -50,7 +50,8 @@ public class SupplierPdfImportDraft {
             String supplierItemName, BigDecimal oldMrp, String pack, String batchNo, LocalDate expiryDate,
             BigDecimal mrp, String hsnCode, BigDecimal saleRate, BigDecimal schemePercent,
             BigDecimal discountPercent, BigDecimal gstPercent, BigDecimal gstAmount, BigDecimal lineTotal,
-            String medicineId, Map<String, Double> fieldConfidence, List<String> lowConfidenceFields) {}
+            String medicineId, Map<String, Double> fieldConfidence, List<String> lowConfidenceFields,
+            Integer unitsPerPack) {}
 
     public record Footer(
             BigDecimal goodsValue, BigDecimal discountValue, BigDecimal gstValue, BigDecimal rounding,
