@@ -3,7 +3,7 @@ import { useLocation } from 'react-router-dom';
 import api, { errMsg } from '../api';
 import { useAuth } from '../auth';
 import { money } from '../fmt';
-import { Empty, ExpiryChip } from '../components/ui';
+import { Empty, ExpiryChip, MissingExpiry } from '../components/ui';
 
 export default function Inventory() {
   const { hasRole } = useAuth();
@@ -54,7 +54,7 @@ export default function Inventory() {
             <tbody>
               {rows.map((b) => (
                 <tr key={b.id}>
-                  <td>{b.medicineName}</td><td>{b.batchNo}</td><td><ExpiryChip value={b.expiryDate} /></td>
+                  <td>{b.medicineName}</td><td>{b.batchNo}</td><td>{b.expiryDate ? <ExpiryChip value={b.expiryDate} /> : <MissingExpiry />}</td>
                   <td className="num">{money(b.mrp)}</td><td className="num">{b.qtyAvailable}</td><td><span className={`badge ${b.status}`}>{b.status}</span></td>
                   <td className="row">
                     {canAct && <button className="link" onClick={() => adjust(b)}>Adjust</button>}

@@ -6,6 +6,7 @@ import { RESTRICTED, STATUTORY_REGISTER_SCHEDULES } from '../config';
 import { dateTime, money } from '../fmt';
 import Invoice from '../components/Invoice';
 import { ExpiryChip, ScheduleBadge } from '../components/ui';
+import AddExpiry from '../components/AddExpiry';
 
 const normalizeMobileForLookup = (phone) => {
   let digits = phone.replace(/\D/g, '');
@@ -299,8 +300,13 @@ export default function Pos() {
   const hasCurrentWork = cart.length > 0 || cust.name.trim() || cust.phone.trim() || cust.address.trim()
     || patientType || patientAge || doc.name.trim() || doc.regNo.trim() || inter || pay !== 'CASH';
 
+  // stock whose expiry was not on the supplier bill: ask for it before the first sale
+  const [expiryTarget, setExpiryTarget] = useState(null);
   const add = (m) => {
-    if (m.stock <= 0) return;
+    if (m.stock <= 0) {
+      if (m.noExpiry?.length) setExpiryTarget(m);
+      return;
+    }
     setCart((c) => {
       const i = c.findIndex((x) => x.medicineId === m.medicineId);
       if (i >= 0) {
@@ -576,6 +582,10 @@ export default function Pos() {
           </div>
         ))}
       </details>
+      {expiryTarget && (
+        <AddExpiry medicine={expiryTarget} onClose={() => { setExpiryTarget(null); searchRef.current?.focus(); }}
+          onSaved={(medicine) => { setExpiryTarget(null); add(medicine); }} />
+      )}
       <div className="pos">
         <div>
           <input ref={searchRef} autoFocus placeholder="Search by brand, salt or barcode" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -583,10 +593,11 @@ export default function Pos() {
             <div className="hits">
               {!q.trim() && <div className="hits-label">Available medicines</div>}
               {hits.map((m) => (
-                <button key={m.medicineId} className="hit" disabled={m.stock <= 0} onClick={() => add(m)}>
+                <button key={m.medicineId} className="hit" disabled={m.stock <= 0 && !m.noExpiry?.length} onClick={() => add(m)}>
                   <span><b>{m.brandName}</b> <ScheduleBadge value={m.schedule} /> <small>{m.patientGroup || 'Not set'}</small><br /><small style={{ color: 'var(--muted)' }}>{m.genericName}</small></span>
-                  <span>{m.stock > 0 ? searchStockDescription(m) : 'Out of stock'}</span>
-                  <ExpiryChip value={m.nearestExpiry} />
+                  <span>{m.stock > 0 ? searchStockDescription(m)
+                    : m.noExpiry?.length ? `${m.noExpiry.reduce((sum, batch) => sum + batch.qty, 0)} ${supportsLooseUnitSale(m.dosageForm) ? `${looseUnitLabel(m.dosageForm)}s` : 'units'} in stock` : 'Out of stock'}</span>
+                  {m.stock <= 0 && m.noExpiry?.length ? <span className="badge OPEN">No expiry date</span> : <ExpiryChip value={m.nearestExpiry} />}
                 </button>
               ))}
             </div>
@@ -601,7 +612,7 @@ export default function Pos() {
               </div>
             </div>
           )}
-          {hits.length > 0 && hits.every((medicine) => medicine.stock <= 0) && (
+          {hits.length > 0 && hits.every((medicine) => medicine.stock <= 0 && !medicine.noExpiry?.length) && (
             <div className="pos-stock-note" role="status">
               These medicines have no sellable stock in the active branch.
               {canReceiveStock && <> <Link to="/purchases">Receive stock</Link> to make them available.</>}

@@ -8,6 +8,8 @@ import com.pharmacy.common.ApiException;
 import com.pharmacy.model.Batch;
 import com.pharmacy.model.Medicine;
 import com.pharmacy.model.StockMovement;
+import com.pharmacy.model.Grn;
+import com.pharmacy.repo.Repos.GrnRepository;
 import com.pharmacy.repo.Repos.MedicineRepository;
 import com.pharmacy.web.Dto.*;
 import java.time.LocalDate;
@@ -34,6 +36,7 @@ public class InventoryService {
     private final MongoTemplate mongo;
     private final MedicineRepository medicines;
     private final AuditService audit;
+    private final GrnRepository grns;
     @org.springframework.beans.factory.annotation.Autowired(required = false) private AuditLockService locks;
     private void assertPeriodOpen(java.time.LocalDate date) { if (locks != null) locks.assertUnlocked(date); }
 
@@ -134,6 +137,29 @@ public class InventoryService {
                 .qty(r.qtyDelta()).refType("ADJUSTMENT").reason(r.reason()).at(LocalDateTime.now())
                 .by(AuditService.currentUser()).build());
         audit.log("ADJUST_STOCK", "Batch", b.getId(), r.qtyDelta() + " units: " + r.reason());
+    }
+
+    /** Fills in an expiry that was not on the supplier bill, in the stock and in that bill. A known expiry is not changed here. */
+    @Transactional
+    public void addMissingExpiry(String batchId, LocalDate expiry) {
+        String branchId = BranchContext.requireBranchId();
+        if (expiry.getYear() < 2000 || expiry.isAfter(LocalDate.now(IST).plusYears(15)))
+            throw ApiException.bad("Check the year of the expiry date.");
+        Batch batch = mongo.findAndModify(query(where("id").is(batchId).and("branchId").is(branchId).and("expiryDate").is(null)),
+                new Update().set("expiryDate", expiry), Batch.class);
+        if (batch == null) throw ApiException.conflict("The expiry of this batch is already entered. Search for the medicine again.");
+        for (Grn grn : grns.findAllByBranchId(branchId)) {
+            if (grn.getItems() == null || "VOIDED".equals(grn.getStatus())) continue;
+            boolean changed = false;
+            for (Grn.Item item : grn.getItems()) {
+                if (item.getExpiryDate() != null || !batch.getMedicineId().equals(item.getMedicineId())
+                        || !batch.getBatchNo().equals(item.getBatchNo())) continue;
+                item.setExpiryDate(expiry);
+                changed = true;
+            }
+            if (changed) grns.save(grn);
+        }
+        audit.log("BATCH_EXPIRY", "Batch", batchId, batch.getBatchNo() + ": expiry " + expiry + " added");
     }
 
     public void setStatus(String batchId, String status) {

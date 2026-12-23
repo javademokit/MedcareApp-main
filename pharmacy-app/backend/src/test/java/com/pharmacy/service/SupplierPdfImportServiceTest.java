@@ -240,14 +240,28 @@ class SupplierPdfImportServiceTest {
     }
 
     @Test
+    void anExpiryThatIsNotOnTheBillStaysEmptyAndTheStockIsStillAdded() {
+        SupplierPdfLine balm = new SupplierPdfLine("BALM", 24, "C1", null, new BigDecimal("46"), new BigDecimal("39.42"),
+                "30049011", new BigDecimal("946.08"), 0, 1, new BigDecimal("5"));
+        Grn saved = saveWithStock(balm);
+        org.junit.jupiter.api.Assertions.assertTrue(saved.getStockReceived());
+        assertEquals(null, saved.getStockReceiveWarning());
+        assertEquals(null, saved.getItems().get(0).getExpiryDate());
+        var batch = org.mockito.ArgumentCaptor.forClass(Batch.class);
+        verify(mongo).save(batch.capture());
+        assertEquals(24, batch.getValue().getQtyAvailable());
+        assertEquals(null, batch.getValue().getExpiryDate());
+    }
+
+    @Test
     void nothingIsSavedWhenAnyLineIsNotReadyForStock() {
         lenient().when(medicines.findAll()).thenReturn(List.of(Medicine.builder().id("m-1").brandName("PAN 40").unitsPerPack(15)
                 .gstPercent(new BigDecimal("5")).active(true).build()));
-        SupplierPdfLine noExpiry = new SupplierPdfLine("BALM", 24, "C1", null, new BigDecimal("46"), new BigDecimal("39.42"),
+        SupplierPdfLine expired = new SupplierPdfLine("BALM", 24, "C1", LocalDate.now().minusDays(1), new BigDecimal("46"), new BigDecimal("39.42"),
                 "30049011", new BigDecimal("946.08"), 0, 1, new BigDecimal("5"));
         ApiException error = assertThrows(ApiException.class, () -> saveWithStock(
-                stockLine("DOXY", 2, 0, 10, "B-1"), noExpiry, stockLine("PAN 40", 1, 0, 10, "B-2"), stockLine("SYRINGE", 100, 0, null, "B-3")));
-        for (String part : List.of("Row 2 (BALM): check expiry", "Row 3 (PAN 40): units per pack is 10, but the medicine catalogue has 15",
+                stockLine("DOXY", 2, 0, 10, "B-1"), expired, stockLine("PAN 40", 1, 0, 10, "B-2"), stockLine("SYRINGE", 100, 0, null, "B-3")));
+        for (String part : List.of("Row 2 (BALM): the batch is already expired", "Row 3 (PAN 40): units per pack is 10, but the medicine catalogue has 15",
                 "Row 4 (SYRINGE): check units per pack"))
             org.junit.jupiter.api.Assertions.assertTrue(error.getMessage().contains(part), error.getMessage());
         verify(grns, never()).save(any(Grn.class));
@@ -257,9 +271,25 @@ class SupplierPdfImportServiceTest {
 
     @Test
     void aVoidedBillCanBeImportedAgain() {
+        // found on the real database: its unique index also counts voided bills
+        Grn first = Grn.builder().id("old-1").branchId("branch-1").supplierId(SUPPLIER_ID).supplierInvoiceNo("INV-1-VOID").status("VOIDED").build();
+        Grn second = Grn.builder().id("old-2").branchId("branch-1").supplierId(SUPPLIER_ID).supplierInvoiceNo("INV-1").status("VOIDED").build();
         when(grns.existsBySupplierIdAndSupplierInvoiceNoIgnoreCase(SUPPLIER_ID, "INV-1")).thenReturn(true);
-        when(grns.findAll()).thenReturn(List.of(Grn.builder().supplierId(SUPPLIER_ID).supplierInvoiceNo("INV-1").status("VOIDED").build()));
-        org.junit.jupiter.api.Assertions.assertTrue(saveWithStock(stockLine("DOXY", 2, 0, 10, "B-1")).getStockReceived());
+        when(grns.findAll()).thenReturn(List.of(first, second));
+        lenient().when(grns.findById("purchase-1")).thenReturn(Optional.empty());
+        saveBill();
+        assertEquals("INV-1-VOID", first.getSupplierInvoiceNo());
+        assertEquals("INV-1-VOID2", second.getSupplierInvoiceNo());
+        verify(grns).save(second);
+    }
+
+    private void saveBill() {
+        when(grns.save(any(Grn.class))).thenAnswer(call -> {
+            Grn saved = call.getArgument(0);
+            if (saved.getId() == null) saved.setId("purchase-1");
+            return saved;
+        });
+        service.importReviewed(new SupplierPdfImportRequest(SUPPLIER_ID, invoice(line())), pdf());
     }
 
     @Test

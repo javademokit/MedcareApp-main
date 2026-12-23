@@ -8,6 +8,8 @@ export function ExpiryChip({ value }) {
   return <span className={`exp ${cls}`} title={d < 0 ? 'Expired' : `${d} days left`}>{label}</span>;
 }
 
+export const MissingExpiry = () => <span className="badge OPEN" title="Cannot be sold until the expiry is added in the supplier bill.">Not on bill</span>;
+
 export const ScheduleBadge = ({ value }) => (
   <span className={`badge ${value}`}>{value === 'OTC' ? 'Available (OTC)' : `Sch. ${value}`}</span>
 );

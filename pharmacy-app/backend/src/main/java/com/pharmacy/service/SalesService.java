@@ -122,11 +122,12 @@ public class SalesService {
         for (Medicine m : medicineService.search(q, candidateLimit, patientGroup)) {
             List<Batch> bs = sellableBatches(m.getId());
             int stock = bs.stream().mapToInt(b -> sellableUnitsForBatch(m, b)).sum();
-            if (quickPicks && stock == 0) continue;
+            List<NoExpiryBatch> noExpiry = noExpiryBatches(m.getId());
+            if (quickPicks && stock == 0 && noExpiry.isEmpty()) continue;
             Batch first = bs.stream().filter(b -> sellableUnitsForBatch(m, b) > 0).findFirst().orElse(null);
             rows.add(new LookupRow(m.getId(), m.getBrandName(), m.getGenericName(), m.getDosageForm(), m.getSchedule(), m.getGstPercent(),
                     m.getUnitsPerPack(), stock, first == null ? null : first.getMrp(),
-                    first == null ? null : first.getExpiryDate(), m.getPatientGroup()));
+                    first == null ? null : first.getExpiryDate(), m.getPatientGroup(), noExpiry));
             if (quickPicks && rows.size() == 6) break;
         }
         return rows;
@@ -142,7 +143,15 @@ public class SalesService {
         return new LookupRow(medicine.getId(), medicine.getBrandName(), medicine.getGenericName(),
                 medicine.getDosageForm(), medicine.getSchedule(), medicine.getGstPercent(),
                 medicine.getUnitsPerPack(), stock, first == null ? null : first.getMrp(),
-                first == null ? null : first.getExpiryDate(), medicine.getPatientGroup());
+                first == null ? null : first.getExpiryDate(), medicine.getPatientGroup(),
+                noExpiryBatches(medicineId));
+    }
+
+    private List<NoExpiryBatch> noExpiryBatches(String medicineId) {
+        return mongo.find(query(where("branchId").is(BranchContext.requireBranchId())
+                        .and("medicineId").is(medicineId).and("status").is("ACTIVE")
+                        .and("expiryDate").is(null).and("qtyAvailable").gt(0)), Batch.class).stream()
+                .map(batch -> new NoExpiryBatch(batch.getId(), batch.getBatchNo(), batch.getQtyAvailable())).toList();
     }
 
     private List<Batch> sellableBatches(String medicineId) {

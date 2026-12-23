@@ -139,7 +139,7 @@ public class PurchaseService {
 
             Batch existing = batches.findByBranchIdAndMedicineIdAndBatchNo(
                     branchId, medicine.getId(), batchNo).orElse(null);
-            if (existing != null && !existing.getExpiryDate().equals(item.expiryDate()))
+            if (existing != null && existing.getExpiryDate() != null && !existing.getExpiryDate().equals(item.expiryDate()))
                 throw ApiException.bad("Batch " + batchNo + " already exists with a different expiry date");
 
             BigDecimal lineGross = item.rate().multiply(BigDecimal.valueOf(unitQuantities ? qty : packs))
@@ -209,6 +209,7 @@ public class PurchaseService {
         }
         String user = AuditService.currentUser();
         LocalDateTime now = LocalDateTime.now(InventoryService.IST);
+        VoidedBills.releaseNumber(grns, branchId, supplier.getId(), invoiceNo);
         Grn grn = grns.save(Grn.builder().branchId(branchId)
                 .supplierId(supplier.getId()).supplierName(supplier.getName())
                 .supplierGstin(supplierGstin).supplierDrugLicenceNo(supplier.getDrugLicenceNo())

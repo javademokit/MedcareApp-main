@@ -125,6 +125,8 @@ public final class Controllers {
         @GetMapping("/low-stock") public List<LowStockRow> low() { return svc.lowStock(); }
         @PostMapping("/adjustments") @PreAuthorize("hasAnyRole('ADMIN','MANAGER','PHARMACIST','STOREKEEPER')")
         public void adjust(@Valid @RequestBody AdjustRequest r) { svc.adjust(r); }
+        @PatchMapping("/batches/{id}/expiry") @PreAuthorize("hasAnyRole('ADMIN','MANAGER','PHARMACIST','CASHIER','STOREKEEPER')")
+        public void expiry(@PathVariable String id, @Valid @RequestBody BatchExpiryRequest r) { svc.addMissingExpiry(id, r.expiryDate()); }
         @PatchMapping("/batches/{id}/status") @PreAuthorize("hasAnyRole('ADMIN','MANAGER','PHARMACIST')")
         public void status(@PathVariable String id, @Valid @RequestBody StatusRequest r) { svc.setStatus(id, r.status()); }
     }
@@ -166,6 +168,7 @@ public final class Controllers {
     public static class PurchaseController {
         private final PurchaseService svc; private final PurchaseImportService imports;
         private final SupplierPdfImportService pdfImports;
+        private final PurchaseCorrectionService corrections;
         private final SupplierPdfImportDraftService pdfDrafts;
         private final SupplierInvoiceDocumentService invoiceDocuments;
         private final ObjectMapper objectMapper;
@@ -313,6 +316,10 @@ public final class Controllers {
         @DeleteMapping("/{id}/payments/{paymentId}") @PreAuthorize("hasRole('ADMIN')")
         public void deletePayment(@PathVariable String id, @PathVariable String paymentId) {
             svc.deletePayment(id, paymentId);
+        }
+        @PutMapping("/{id}") @PreAuthorize("hasAnyRole('ADMIN','MANAGER')")
+        public Grn correctPurchase(@PathVariable String id, @Valid @RequestBody PurchaseCorrection request) {
+            return corrections.correct(id, request);
         }
         @PostMapping("/{id}/void") @PreAuthorize("hasRole('ADMIN')")
         public Grn voidPurchase(@PathVariable String id, @Valid @RequestBody PurchaseVoidRequest request) {

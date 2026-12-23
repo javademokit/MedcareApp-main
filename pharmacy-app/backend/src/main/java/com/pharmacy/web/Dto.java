@@ -202,6 +202,10 @@ public final class Dto {
                                          @NotNull LocalDate paymentDate,
                                          @NotBlank @Pattern(regexp = "CASH|UPI|BANK_TRANSFER|CHEQUE|OTHER") String mode,
                                          @Size(max = 100) String referenceNo, @Size(max = 500) String notes) {}
+    public record PurchaseCorrectionLine(String batchNo, LocalDate expiryDate, BigDecimal mrp, BigDecimal rate,
+                                         Integer qty, Integer freeQty, BigDecimal totalAmount) {}
+    public record PurchaseCorrection(@NotBlank String supplierId, @NotBlank @Size(max = 50) String invoiceNo,
+                                     @NotNull LocalDate invoiceDate, BigDecimal total, List<PurchaseCorrectionLine> lines) {}
     public record PurchaseVoidRequest(@NotBlank @Size(min = 3, max = 500) String reason) {}
     public record PurchaseDailyReport(LocalDate date, long invoices, long items, BigDecimal taxable,
                                       BigDecimal gst, BigDecimal net) {}
@@ -329,7 +333,10 @@ public final class Dto {
     // ---- responses ----
     public record LookupRow(String medicineId, String brandName, String genericName, String dosageForm, String schedule,
                             BigDecimal gstPercent, int unitsPerPack, int stock, BigDecimal mrp,
-                            LocalDate nearestExpiry, PatientGroup patientGroup) {}
+                            LocalDate nearestExpiry, PatientGroup patientGroup, List<NoExpiryBatch> noExpiry) {}
+    /** Stock whose expiry was not on the supplier bill: listed, but not sold until the expiry is entered. */
+    public record NoExpiryBatch(String batchId, String batchNo, int qty) {}
+    public record BatchExpiryRequest(@NotNull LocalDate expiryDate) {}
     public record BatchView(String id, String medicineId, String medicineName, String batchNo, LocalDate mfgDate,
                             LocalDate expiryDate, BigDecimal mrp, BigDecimal purchaseRate, int qtyAvailable,
                             int unitsPerPack, String status) {}

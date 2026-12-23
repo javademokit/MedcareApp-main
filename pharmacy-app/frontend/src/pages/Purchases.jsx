@@ -3,7 +3,8 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import api, { errMsg } from '../api';
 import { useAuth } from '../auth';
 import { date, money } from '../fmt';
-import { Empty, Field, Modal } from '../components/ui';
+import { Empty, Field, MissingExpiry, Modal } from '../components/ui';
+import EditBill, { canEditBill, needsExpiry } from '../components/EditBill';
 
 const NEW_MED = '__new__';
 const blankNewMed = { brandName: '', genericName: '', manufacturer: '', dosageForm: 'Tablet', unitsPerPack: 10, hsnCode: '', gstPercent: 12, schedule: 'OTC' };
@@ -34,8 +35,8 @@ const lineStockProblems = (line, known) => {
   if (!(n(line.unitsPerPack) >= 1)) problems.push('Units / pack');
   else if (known && Number(line.unitsPerPack) !== known.unitsPerPack) problems.push(`Units / pack (catalogue has ${known.unitsPerPack})`);
   if (!line.batchNo?.trim()) problems.push('Batch');
-  if (!line.expiryDate) problems.push('Expiry');
-  else if (line.expiryDate <= localDateString(new Date())) problems.push('Expiry (already expired)');
+  // an empty expiry is allowed: some bills do not print it, and it can be added later in the saved bill
+  if (line.expiryDate && line.expiryDate <= localDateString(new Date())) problems.push('Expiry (already expired)');
   if (!(n(line.mrp) > 0)) problems.push('MRP');
   if (!(n(line.rate) >= 0)) problems.push('S.Rate');
   if (![0, 5, 12, 18, 28, 40].includes(n(line.gstPercent))) problems.push('GST %');
@@ -99,6 +100,7 @@ export default function Purchases() {
   const [invoicePdfError, setInvoicePdfError] = useState('');
   const [filters, setFilters] = useState({ from: '', to: '', supplierId: '', status: '', source: '', q: '', page: 0, pageSize: 25 });
   const [detail, setDetail] = useState(null);
+  const [editingBill, setEditingBill] = useState(false);
   const [paymentTarget, setPaymentTarget] = useState(null);
   const [paymentForm, setPaymentForm] = useState({ amount: '', paymentDate: today, mode: 'UPI', referenceNo: '', notes: '' });
   const [purchaseReports, setPurchaseReports] = useState(null);
@@ -305,6 +307,7 @@ export default function Purchases() {
   const openPurchase = async (id) => {
     try {
       const { data } = await api.get(`/purchases/${id}`);
+      setEditingBill(false);
       setDetail(data);
     } catch (error) {
       setPurchaseError(errMsg(error));
@@ -596,6 +599,8 @@ export default function Purchases() {
   const knownMedicine = (line) => medicineByKey.get(medicineKey(line.itemName));
   const stockProblems = (pdfInvoice?.lines || []).map((line, index) => ({ row: index + 1, name: line.itemName, list: lineStockProblems(line, knownMedicine(line)) }))
     .filter((line) => line.list.length);
+  const noExpiryLines = (pdfInvoice?.lines || []).map((line, index) => ({ row: index + 1, name: line.itemName, empty: !line.expiryDate }))
+    .filter((line) => line.empty);
   const billProblems = pdfInvoice ? [
     !pdfInvoice.invoiceNo?.trim() && 'Invoice number', !pdfInvoice.invoiceDate && 'Invoice date',
     !(Number(pdfInvoice.grandTotal) > 0) && 'Grand Total', importPayment.paid && !importPayment.paymentDate && 'Payment date',
@@ -769,7 +774,7 @@ export default function Purchases() {
                   <td>{[g.representativeCode, g.representativeName].filter(Boolean).join(' - ') || '—'}</td><td>{g.salesmanMobile || '—'}</td><td>{g.edOrderNo || '—'}</td>
                   <td className="num">{g.items?.length || 0}</td><td className="num">{money(g.total)}</td><td className="num">{money(g.amountPaid || 0)}</td>
                   <td className={`num pur-balance${Number(g.total || 0) - Number(g.amountPaid || 0) > 0.005 ? ' due' : ' clear'}`}>{money(Number(g.total || 0) - Number(g.amountPaid || 0))}</td><td><span className={`badge ${g.status === 'VOIDED' ? 'RECALLED' : g.paymentStatus || 'UNPAID'}`}>{g.status === 'VOIDED' ? 'VOIDED' : g.paymentStatus || 'UNPAID'}</span></td>
-                  <td>{g.source === 'EXCEL_IMPORT' ? 'Excel' : g.source === 'PDF_IMPORT' ? 'PDF' : 'Manual'}{g.stockReceived === false && <span className="badge OPEN" title="Saved before stock was added automatically. Void this bill and import it again to add its stock.">No stock added</span>}{g.status === 'VOIDED' && <span className="badge RECALLED">Voided</span>}</td><td>{g.createdBy}</td>
+                  <td>{g.source === 'EXCEL_IMPORT' ? 'Excel' : g.source === 'PDF_IMPORT' ? 'PDF' : 'Manual'}{g.stockReceived === false && g.status !== 'VOIDED' && <span className="badge OPEN" title="Saved before stock was added automatically. Void this bill and import it again to add its stock.">No stock added</span>}{needsExpiry(g) && <span className="badge OPEN" title="Open the bill and press Edit bill to add the expiry.">Add expiry</span>}{g.status === 'VOIDED' && <span className="badge RECALLED">Voided</span>}</td><td>{g.createdBy}</td>
                   <td className="row"><button className="link" onClick={() => openPurchase(g.id)}>View</button>
                     {canEdit && g.status === 'ACTIVE' && Number(g.amountPaid || 0) < Number(g.total || 0) && <button className="link" onClick={() => { setPaymentTarget(g); setPaymentForm({ amount: (Number(g.total || 0) - Number(g.amountPaid || 0)).toFixed(2), paymentDate: today, mode: 'UPI', referenceNo: '', notes: '' }); }}>Payment</button>}
                     {isAdmin && g.status === 'ACTIVE' && <button className="link" onClick={() => voidPurchase(g)}>Void</button>}
@@ -790,9 +795,18 @@ export default function Purchases() {
 
       {detail?.purchase && (
         <Modal title={`Purchase ${detail.purchase.supplierInvoiceNo}`} wide scrollable onClose={() => setDetail(null)}>
+          {editingBill && (
+            <EditBill purchase={detail.purchase} suppliers={suppliers} onCancel={() => setEditingBill(false)}
+              onSaved={async () => { await openPurchase(detail.purchase.id); await loadPurchases(); }} />
+          )}
+          {!editingBill && <>
+          {hasRole('ADMIN', 'MANAGER') && canEditBill(detail.purchase) && (
+            <button type="button" className="btn" onClick={() => setEditingBill(true)}>Edit bill</button>
+          )}
           <div className="purchase-detail-summary">
-            {detail.purchase.stockReceived === false && <div className="alert warn">This bill was saved without stock. To add its stock, void it and import the bill again.</div>}
-            {detail.purchase.stockReceiveWarning && <div className="alert warn">{detail.purchase.stockReceiveWarning}</div>}
+            {needsExpiry(detail.purchase) && <div className="alert warn">Some medicines have no expiry, because it was not on the bill. Check the medicine pack, press Edit bill and add it. It can also be added in Generate Medical Bills, when the medicine is first sold.</div>}
+            {detail.purchase.stockReceived === false && detail.purchase.status !== 'VOIDED' && <div className="alert warn">This bill was saved without stock. To add its stock, void it and import the bill again.</div>}
+            {detail.purchase.stockReceiveWarning && detail.purchase.status !== 'VOIDED' && detail.purchase.stockReceived !== false && <div className="alert warn">{detail.purchase.stockReceiveWarning}</div>}
             <p><b>{detail.purchase.supplierName}</b> · Invoice date {date(detail.purchase.invoiceDate)} · Received {date(detail.purchase.receivedDate)}</p>
             <p>Supplier GSTIN {detail.purchase.supplierGstin || '—'} · Supplier phone {detail.purchase.supplierPhone || '—'} · Licence {detail.purchase.supplierDrugLicenceNo || '—'}</p>
             <p>Customer code {detail.purchase.customerCode || '—'} · Due date {date(detail.purchase.dueDate)}</p>
@@ -807,8 +821,8 @@ export default function Purchases() {
              {invoicePdfError && <div className="alert err" role="alert">{invoicePdfError}</div>}
           </div>
           <div className="scroll">
-            <table className="tbl"><thead><tr><th>Medicine</th><th>Pack</th><th>Batch</th><th>Expiry</th><th className="num">Invoice Qty + free</th><th className="num">Stock units</th><th className="num">S.Rate</th><th className="num">Effective cost / pack</th><th className="num">Old MRP</th><th className="num">New MRP</th><th className="num">GST</th><th className="num">Line total</th></tr></thead>
-              <tbody>{detail.purchase.items?.map((item, index) => <tr key={`${item.batchNo}-${index}`}><td>{item.medicineName || item.supplierItemName || '—'}</td><td>{item.pack || '—'}</td><td>{item.batchNo || '—'}</td><td>{date(item.expiryDate)}</td><td className="num">{item.packs || item.qty || 0} + {item.freePacks || item.freeQty || 0} free</td><td className="num">{Number(item.qty || 0) + Number(item.freeQty || 0)}</td><td className="num">{item.saleRate != null || item.rate != null ? money(item.saleRate ?? item.rate) : '—'}</td><td className="num">{item.effectiveUnitCost != null ? money(item.effectiveUnitCost) : '—'}</td><td className="num">{item.oldMrp != null ? money(item.oldMrp) : '—'}</td><td className="num">{item.mrp != null ? money(item.mrp) : '—'}</td><td className="num">{item.gstPercent != null ? `${item.gstPercent}%` : '—'}</td><td className="num">{item.lineTotal != null ? money(item.lineTotal) : '—'}</td></tr>)}</tbody>
+            <table className="tbl"><thead><tr><th>Medicine</th><th>Pack</th><th>Batch</th><th>Expiry</th><th className="num">Invoice Qty + free</th><th className="num">Stock units</th><th className="num">S.Rate</th><th className="num">Cost per unit</th><th className="num">Old MRP</th><th className="num">New MRP</th><th className="num">GST</th><th className="num">Line total</th></tr></thead>
+              <tbody>{detail.purchase.items?.map((item, index) => <tr key={`${item.batchNo}-${index}`}><td>{item.medicineName || item.supplierItemName || '—'}</td><td>{item.pack || '—'}</td><td>{item.batchNo || '—'}</td><td>{item.expiryDate ? date(item.expiryDate) : <MissingExpiry />}</td><td className="num">{item.packs || item.qty || 0} + {item.freePacks || item.freeQty || 0} free</td><td className="num">{Number(item.qty || 0) + Number(item.freeQty || 0)}</td><td className="num">{item.saleRate != null || item.rate != null ? money(item.saleRate ?? item.rate) : '—'}</td><td className="num">{item.effectiveUnitCost != null ? money(item.effectiveUnitCost) : '—'}</td><td className="num">{item.oldMrp != null ? money(item.oldMrp) : '—'}</td><td className="num">{item.mrp != null ? money(item.mrp) : '—'}</td><td className="num">{item.gstPercent != null ? `${item.gstPercent}%` : '—'}</td><td className="num">{item.lineTotal != null ? money(item.lineTotal) : '—'}</td></tr>)}</tbody>
             </table>
           </div>
           <h3>Payments</h3>
@@ -823,6 +837,7 @@ export default function Purchases() {
               }
             }}>Remove</button></td>}</tr>)}</tbody>
           </table></div>
+          </>}
         </Modal>
       )}
 
@@ -971,6 +986,7 @@ export default function Purchases() {
                           {supplierPdfReviewColumns.map((column) => (
                             <td key={column.field} className={column.className || ''}>
                               {updatePdfLineField(index, line, column.field, column.type)}
+                              {column.field === 'expiryDate' && !line.expiryDate && <small className="pdf-stock-note">Not on bill</small>}
                               {column.field === 'itemName' && <small className="pdf-stock-note">{stockNote(line)}</small>}
                             </td>
                           ))}
@@ -1003,6 +1019,12 @@ export default function Purchases() {
                       {billProblems.map((problem) => <li key={problem}>{problem}</li>)}
                       {stockProblems.map((line) => <li key={line.row}>Row {line.row} ({line.name || 'no name'}): {line.list.join(', ')}</li>)}
                     </ul>
+                  </div>
+                )}
+                {noExpiryLines.length > 0 && (
+                  <div className="alert warn">
+                    <b>No expiry: {noExpiryLines.map((line) => `row ${line.row} (${line.name || 'no name'})`).join(', ')}.</b> If the bill shows it, enter it now.
+                    If not, you can save the bill. Then check the medicine pack and add the expiry with View → Edit bill, or in Generate Medical Bills when the medicine is first sold.
                   </div>
                 )}
                 {newMedicineCount > 0 && (

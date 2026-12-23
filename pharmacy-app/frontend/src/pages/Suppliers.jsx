@@ -3,7 +3,8 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import api, { errMsg } from '../api';
 import { useAuth } from '../auth';
 import { date, dateTime, money } from '../fmt';
-import { Empty, Field, Modal } from '../components/ui';
+import { Empty, Field, MissingExpiry, Modal } from '../components/ui';
+import EditBill, { canEditBill, needsExpiry } from '../components/EditBill';
 
 const emptySupplier = { name: '', gstin: '', drugLicenceNo: '', panCardNo: '', email: '', phone: '', address: '' };
 
@@ -33,6 +34,7 @@ export default function Suppliers() {
   const [invoiceError, setInvoiceError] = useState('');
   const [detailTarget, setDetailTarget] = useState(null);
   const [purchaseDetail, setPurchaseDetail] = useState(null);
+  const [editingBill, setEditingBill] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState('');
 
@@ -160,6 +162,7 @@ export default function Suppliers() {
 
   const openPurchaseDetail = async (purchase) => {
     setDetailTarget(purchase);
+    setEditingBill(false);
     setPurchaseDetail(null);
     setDetailError('');
     setDetailLoading(true);
@@ -279,7 +282,7 @@ export default function Suppliers() {
                         <td>{purchase.supplierInvoiceNo}</td>
                         <td>{date(purchase.invoiceDate)}</td>
                         <td>{purchase.items?.length || 0}</td>
-                        <td>{purchase.source === 'EXCEL_IMPORT' ? 'Excel import' : 'Manual'}</td>
+                        <td>{purchase.source === 'PDF_IMPORT' ? 'Imported bill' : purchase.source === 'EXCEL_IMPORT' ? 'Excel import' : 'Manual'}</td>
                         <td>{purchase.status || 'ACTIVE'}</td>
                         <td>{purchase.paymentStatus || 'UNPAID'}</td>
                         <td className="num">{money(purchase.amountPaid)}</td>
@@ -361,12 +364,26 @@ export default function Suppliers() {
           {purchaseDetail?.purchase && (() => {
             const purchase = purchaseDetail.purchase;
             const balance = Math.max(0, Number(purchase.total || 0) - Number(purchase.amountPaid || 0));
+            if (editingBill) {
+              return (
+                <EditBill purchase={purchase} suppliers={suppliers} onCancel={() => setEditingBill(false)}
+                  onSaved={async () => {
+                    await openPurchaseDetail(purchase);
+                    if (invoiceSupplier) await loadSupplierInvoices(invoiceSupplier, invoicePage);
+                    await loadTotals();
+                  }} />
+              );
+            }
             return (
               <>
+                {canDeactivate && canEditBill(purchase) && (
+                  <button type="button" className="btn" onClick={() => setEditingBill(true)}>Edit bill</button>
+                )}
                 <div className="purchase-detail-summary">
+                  {needsExpiry(purchase) && <div className="alert warn">Some medicines have no expiry, because it was not on the bill. Check the medicine pack, press Edit bill and add it. It can also be added in Generate Medical Bills, when the medicine is first sold.</div>}
                   <p><b>Supplier:</b> {purchase.supplierName} · GSTIN {purchase.supplierGstin || 'Not set'} · Licence {purchase.supplierDrugLicenceNo || 'Not set'} · Email {purchase.supplierEmail || 'Not set'}</p>
                   <p><b>Invoice date:</b> {date(purchase.invoiceDate)} · <b>Received:</b> {date(purchase.receivedDate)} · <b>Due:</b> {date(purchase.dueDate) || 'Not set'}</p>
-                  <p><b>Status:</b> {purchase.status || 'ACTIVE'} · <b>Payment:</b> {purchase.paymentStatus || 'UNPAID'} · <b>Source:</b> {purchase.source === 'EXCEL_IMPORT' ? 'Excel import' : 'Manual'}</p>
+                  <p><b>Status:</b> {purchase.status || 'ACTIVE'} · <b>Payment:</b> {purchase.paymentStatus || 'UNPAID'} · <b>Source:</b> {purchase.source === 'PDF_IMPORT' ? 'Imported bill' : purchase.source === 'EXCEL_IMPORT' ? 'Excel import' : 'Manual'}</p>
                   <p><b>Entered by:</b> {purchase.createdBy || 'Not recorded'} · <b>Created:</b> {dateTime(purchase.createdAt) || 'Not recorded'}</p>
                   {purchase.voidReason && <p><b>Voided by:</b> {purchase.voidedBy || 'Not recorded'} · <b>Voided:</b> {dateTime(purchase.voidedAt) || 'Not recorded'} · <b>Reason:</b> {purchase.voidReason}</p>}
                 </div>
@@ -380,7 +397,7 @@ export default function Suppliers() {
                     </tr></thead>
                     <tbody>{purchase.items?.map((item) => (
                       <tr key={`${item.medicineId}-${item.batchNo}`}>
-                        <td>{item.medicineName}</td><td>{item.batchNo}</td><td>{date(item.mfgDate) || '—'}</td><td>{date(item.expiryDate)}</td>
+                        <td>{item.medicineName}</td><td>{item.batchNo}</td><td>{date(item.mfgDate) || '—'}</td><td>{item.expiryDate ? date(item.expiryDate) : <MissingExpiry />}</td>
                         <td>{item.packs}</td><td>{item.freePacks}</td><td>{item.qty}</td><td>{item.freeQty}</td>
                         <td className="num">{money(item.purchaseRate)}</td><td className="num">{money(item.rate)}</td><td className="num">{money(item.mrp)}</td>
                         <td className="num">{Number(item.gstPercent || 0)}%</td><td className="num">{Number(item.discountPercent || 0)}%</td>

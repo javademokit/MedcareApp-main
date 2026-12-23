@@ -178,8 +178,8 @@ public class SupplierPdfImportService {
             Grn.Item item = sourceItems.get(index);
             String brandName = trim(item.getSupplierItemName());
             if (brandName == null) brandName = trim(item.getMedicineName());
-            if (brandName == null || blank(item.getBatchNo()) || item.getExpiryDate() == null
-                    || item.getExpiryDate().isBefore(today.plusDays(1)) || item.getRate() == null
+            if (brandName == null || blank(item.getBatchNo())
+                    || (item.getExpiryDate() != null && !item.getExpiryDate().isAfter(today)) || item.getRate() == null
                     || item.getMrp() == null
                     || (item.getQty() < 1 && item.getPacks() < 1
                     && item.getFreeQty() < 1 && item.getFreePacks() < 1)
@@ -210,17 +210,20 @@ public class SupplierPdfImportService {
             BigDecimal effectiveCost = item.getRate().divide(BigDecimal.valueOf(packUnits), 4, RoundingMode.HALF_UP);
             BigDecimal gstPercent = item.getGstPercent() == null ? medicine.getGstPercent() : item.getGstPercent();
             Batch batch = mongo.findOne(batchQuery(branchId, medicine.getId(), batchNo), Batch.class);
-            if (batch != null && !item.getExpiryDate().equals(batch.getExpiryDate()))
+            // an expiry that is not printed on the bill stays empty until it is added in the saved bill; such stock cannot be sold
+            java.time.LocalDate expiry = item.getExpiryDate() == null && batch != null ? batch.getExpiryDate() : item.getExpiryDate();
+            if (batch != null && batch.getExpiryDate() != null && !batch.getExpiryDate().equals(expiry))
                 throw ApiException.bad("Batch " + batchNo + " already exists with a different expiry date.");
             if (batch == null) {
                 batch = Batch.builder().branchId(branchId).medicineId(medicine.getId()).batchNo(batchNo)
-                        .expiryDate(item.getExpiryDate()).purchaseRate(effectiveCost).effectiveUnitCost(effectiveCost)
+                        .expiryDate(expiry).purchaseRate(effectiveCost).effectiveUnitCost(effectiveCost)
                         .mrp(item.getMrp()).oldMrp(item.getOldMrp()).saleRate(item.getRate())
                         .gstPercent(gstPercent).qtyAvailable(stockUnits)
                         .supplierId(purchase.getSupplierId()).status("ACTIVE").build();
                 batch = mongo.save(batch);
             } else {
                 batch.setQtyAvailable(Math.addExact(batch.getQtyAvailable(), stockUnits));
+                batch.setExpiryDate(expiry);
                 batch.setMrp(item.getMrp());
                 batch.setPurchaseRate(effectiveCost);
                 batch.setEffectiveUnitCost(effectiveCost);
@@ -231,7 +234,7 @@ public class SupplierPdfImportService {
                     .refType("GRN").refId(purchase.getId()).reason(purchase.getSupplierInvoiceNo())
                     .at(now).by(AuditService.currentUser()).build());
             Grn.Item received = Grn.Item.builder().medicineId(medicine.getId()).medicineName(medicine.getBrandName())
-                    .batchNo(batchNo).mfgDate(item.getMfgDate()).expiryDate(item.getExpiryDate())
+                    .batchNo(batchNo).mfgDate(item.getMfgDate()).expiryDate(expiry)
                     .packs(packs).freePacks(freePacks).qty(Math.multiplyExact(packs, packUnits))
                     .freeQty(Math.multiplyExact(freePacks, packUnits)).rate(item.getRate()).mrp(item.getMrp())
                     .purchaseRate(effectiveCost).effectiveUnitCost(effectiveCost).gstPercent(gstPercent)
@@ -301,7 +304,6 @@ public class SupplierPdfImportService {
             if (line == null) { problems.add("Row " + row + " is empty."); continue; }
             if (blank(line.itemName())) missing.add("item name");
             if (blank(line.batchNo())) missing.add("batch");
-            if (line.expiryDate() == null) missing.add("expiry");
             if (line.mrp() == null || line.mrp().signum() <= 0) missing.add("MRP");
             if (line.rate() == null || line.rate().signum() < 0) missing.add("S.Rate");
             if (line.unitsPerPack() == null || line.unitsPerPack() < 1 || line.unitsPerPack() > 1000) missing.add("units per pack");
@@ -310,7 +312,7 @@ public class SupplierPdfImportService {
             if (qty < 0 || free < 0 || qty + free < 1 || qty > 100_000 || free > 100_000) missing.add("Qty");
             String label = "Row " + row + " (" + (blank(line.itemName()) ? "no name" : line.itemName().trim()) + ")";
             if (!missing.isEmpty()) { problems.add(label + ": check " + String.join(", ", missing) + "."); continue; }
-            if (!line.expiryDate().isAfter(today)) problems.add(label + ": the batch is already expired.");
+            if (line.expiryDate() != null && !line.expiryDate().isAfter(today)) problems.add(label + ": the batch is already expired.");
             Medicine known = known(line.itemName(), catalog);
             String name = normalizeName(line.itemName());
             int packUnits = known == null ? newPacks.computeIfAbsent(name, key -> line.unitsPerPack()) : known.getUnitsPerPack();
@@ -323,7 +325,7 @@ public class SupplierPdfImportService {
                 Batch stored = mongo.findOne(batchQuery(BranchContext.requireBranchId(), known.getId(), batchNo), Batch.class);
                 if (stored != null) other = stored.getExpiryDate();
             }
-            if (other != null && !other.equals(line.expiryDate()))
+            if (other != null && line.expiryDate() != null && !other.equals(line.expiryDate()))
                 problems.add(label + ": batch " + batchNo + " already exists with expiry " + other + ".");
         }
         return problems;
@@ -379,6 +381,7 @@ public class SupplierPdfImportService {
             throw ApiException.bad("Grand Total must be more than 0.");
         LocalDate today = LocalDate.now(InventoryService.IST);
         String branchId = BranchContext.requireBranchId();
+        VoidedBills.releaseNumber(grns, branchId, supplier.getId(), invoiceNo);
         Grn pending = grns.save(Grn.builder().branchId(branchId).supplierId(supplier.getId())
                 .supplierName(supplier.getName()).supplierGstin(supplier.getGstin())
                 .supplierDrugLicenceNo(supplier.getDrugLicenceNo()).supplierEmail(supplier.getEmail())

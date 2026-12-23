@@ -232,7 +232,7 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; colo
 .pdf-import-table .pdf-grand-total td:first-child { width: auto; text-align: right; font-weight: 700; }
 .pdf-import-table .pdf-grand-total td:last-child { width: 104px; }
 .pdf-import-table .pdf-grand-total td:last-child input { width: 104px; font-weight: 700; }
-.pdf-import-table .pdf-ocr-missing { border-color: #d98a18; background: #fff8e9; }
+.pdf-import-table .pdf-ocr-missing, .edit-bill .pdf-ocr-missing { border-color: #d98a18; background: #fff8e9; }
 .manual-grn-table { width: 100%; min-width: 980px; table-layout: fixed; }
 .manual-grn-table th { padding: 9px 8px; }
 .manual-grn-table td { min-width: 0; padding: 6px; }
@@ -749,3 +749,9 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; colo
 .pdf-import-table .pdf-row-check td { background: #fff8e1; }
 .import-details { margin-top: 6px; }
 .import-details summary { cursor: pointer; }
+
+.edit-bill td input { width: 100%; }
+.edit-bill .edit-s { min-width: 64px; }
+.edit-bill .edit-m { min-width: 96px; }
+.edit-bill .edit-l { min-width: 132px; }
+.edit-bill-actions { display: flex; gap: 10px; margin-top: 12px; }
