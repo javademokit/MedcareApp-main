@@ -1,0 +1,71 @@
+ZAVETRA PHARMACY - PATCH
+========================
+Patch 2026-12-26 (your code of 23-Dec-2026, d608f74)
+
+For a Windows laptop where Zavetra is ALREADY installed and working.
+(New laptop? Use the full "Zavetra Install" package instead.)
+
+
+WHAT IS IN THIS PATCH
+---------------------
+  app\build-jar\pharmacy-backend.jar    new Spring Boot JAR
+  app\frontend-build\                   new React screen
+  runtime\ollama\                       Ollama 0.40.26 for Windows (bill reader), used only if it is missing
+
+  What is new:
+   - GST % column on supplier invoices
+   - Taxable value and GST worked out from the bill total, for the GST reports
+   - Manual invoice: same table and checks as the imported invoice
+   - Edit bill and supplier bill reading updated
+
+
+HOW TO INSTALL  (about 5 minutes; choose a time without customers)
+--------------
+ 1. Copy the patch to the laptop. If it is a zip: right-click > Extract All.
+ 2. Open the "Zavetra Patch" folder and double-click  "Install Patch.bat".
+ 3. Click YES when Windows asks for administrator permission.
+    (Blue "Windows protected your PC" screen: More info > Run anyway.)
+ 4. Wait for "PATCH COMPLETE". The app is closed for about one minute.
+ 5. Open  http://localhost:4173  and press Ctrl+F5 once.
+
+
+WHAT THE PATCH DOES
+-------------------
+ 1. Finds Zavetra by itself on any drive.
+ 2. Ollama: already there = kept as it is. Missing = installed as a Windows service.
+ 3. Backs up the database (same place as the nightly backup).
+ 4. Saves the old JAR and screen in   X:\Pharmacy\patch-backup
+ 5. Puts in the new JAR and screen, starts the app and checks it.
+ 6. If the new version does not start, the old version comes back by itself.
+ 7. Adds the AI models if they are missing.
+
+ Not changed: your data, passwords, SMS settings, Java, Node.js, MongoDB and the licence date.
+
+
+INTERNET
+--------
+ The new JAR, screen and Ollama need NO internet.
+ Only the two AI models (llama3.2 and qwen2.5vl:7b, about 8 GB) are downloaded, and only if the laptop
+ does not have them. The app can already be used during that download. Keep the black window open.
+
+
+GO BACK TO THE OLD VERSION
+--------------------------
+ Double-click  "Undo Patch.bat". Data entered after the patch is kept.
+
+
+CHECK AFTER THE PATCH
+---------------------
+ [ ] Sign in
+ [ ] Medicines and stock are there
+ [ ] Make one test bill and print it
+ [ ] Import one supplier bill (PDF or photo)
+ [ ] Open a purchase and check the GST % column
+
+
+PROBLEM?
+--------
+ - Red message: take a photo of the window and send it, with the files in  X:\Pharmacy\logs
+ - Bill reading does not work: connect to the internet and run "Install Patch.bat" again.
+
+ Zavetra Tech & AI   9742446492 / 8095042235   zavetratech@gmail.com
