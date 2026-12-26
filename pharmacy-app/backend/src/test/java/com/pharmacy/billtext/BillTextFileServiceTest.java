@@ -88,6 +88,18 @@ class BillTextFileServiceTest {
     }
 
     @Test
+    void aRowWithoutItsAmountIsNeverCalledCorrect() {
+        List<BillTable.Kind> kinds = List.of(BillTable.Kind.ITEM, BillTable.Kind.QTY, BillTable.Kind.RATE, BillTable.Kind.GST, BillTable.Kind.GST_AMOUNT, BillTable.Kind.TOTAL);
+        String[] row = {"PAN", "20", "41.33", "5", "41.33"};
+        List<BillCells.Seen> seen = java.util.stream.IntStream.range(0, row.length).mapToObj(c -> new BillCells.Seen(0, c, 50, new BillOcr.Word(row[c], 0, 40, 10, 60, 95, 0))).toList();
+
+        BillTable.Row read = BillCells.choose(kinds.stream().map(k -> k.label).toList(), kinds, List.of(50.0), seen, 0, 100).rows().get(0);
+
+        assertEquals(false, read.correct());
+        assertEquals(List.of(5), read.doubtful());
+    }
+
+    @Test
     void valuesAreCleanedButNeverInvented() {
         assertEquals("1049.08", BillCells.clean(BillTable.Kind.TOTAL, "| 1,049.08 |"));
         assertEquals("08/28", BillCells.clean(BillTable.Kind.EXP, "|08/28"));

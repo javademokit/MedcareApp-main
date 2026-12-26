@@ -176,8 +176,10 @@ final class BillCells {
                     best = now;
                 }
             }
-        boolean correct = agreed == amounts.size();
         List<Integer> unsure = new ArrayList<>(doubtful);
+        // an amount that could not be read at all is a reason to look at the bill too
+        for (int c = 0; c < n; c++) if (picked[c].isEmpty() && (kinds.get(c) == Kind.TAXABLE || kinds.get(c) == Kind.GST_AMOUNT || kinds.get(c) == Kind.TOTAL)) unsure.add(c);
+        boolean correct = agreed == amounts.size() && unsure.size() == doubtful.size();
         if (correct) {
             unsure.removeAll(amounts);
             for (int c : new int[]{qty, rate, disc, disc2, scm, gst}) unsure.remove((Integer) c);
