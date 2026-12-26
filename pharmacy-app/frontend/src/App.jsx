@@ -26,6 +26,7 @@ import DiscountSettings from './pages/DiscountSettings';
 import RewardPoints from './pages/RewardPoints';
 import TaxAudit from './pages/TaxAudit';
 import InvoiceScan from './pages/InvoiceScan';
+import BillTable from './pages/BillTable';
 import SiteHeader from './components/SiteHeader';
 import SiteFooter from './components/SiteFooter';
 import './components/SiteChrome.css';
@@ -38,6 +39,12 @@ function Protected({ children }) {
 function AdminOnly({ children }) {
   const { hasRole } = useAuth();
   return hasRole('ADMIN') ? children : <Navigate to="/" replace />;
+}
+
+// Same roles that the bill reading API accepts.
+function StockRoles({ children }) {
+  const { hasRole } = useAuth();
+  return hasRole('ADMIN', 'MANAGER', 'STOREKEEPER') ? children : <Navigate to="/" replace />;
 }
 
 // Same roles that can open "Generate Medical Bills" in the menu.
@@ -81,6 +88,7 @@ export default function App() {
         <Route path="registers" element={<Registers />} />
         <Route path="reward-points" element={<RewardPoints />} />
         <Route path="tax-audit" element={<TaxAudit />} />
+        <Route path="bill-table" element={<StockRoles><BillTable /></StockRoles>} />
         <Route path="invoice-scan" element={<InvoiceScan />} />
         <Route path="discount-settings" element={<AdminOnly><DiscountSettings /></AdminOnly>} />
         <Route path="users" element={<AdminOnly><UserManagement /></AdminOnly>} />

@@ -16,9 +16,15 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import javax.imageio.ImageIO;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.cos.COSName;
 import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.graphics.PDXObject;
+import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 import org.apache.pdfbox.rendering.ImageType;
 import org.apache.pdfbox.rendering.PDFRenderer;
 import org.springframework.beans.factory.annotation.Value;
@@ -27,9 +33,10 @@ import org.springframework.stereotype.Component;
 
 /**
  * Reads the text of a scanned PDF or photo with Tesseract only (no AI, no internet).
- * Shadows are removed, the page is levelled and enlarged first; without that, most of a photographed bill is misread.
+ * Shadows are removed, the page is levelled, flattened and enlarged first; without that, most of a photographed bill is misread.
  */
 @Component
+@Slf4j
 class BillOcr {
     private static final int WIDTH = 3200;
     /** Amounts, HSN codes, dates and expiries: the reading that finds most of them is the best one. */
@@ -41,30 +48,43 @@ class BillOcr {
         this.command = command;
     }
 
-    /** One text per page. */
-    List<String> read(byte[] bytes, boolean pdf) {
-        List<String> out = new ArrayList<>();
+    /** What was read on one page: its text line by line, and its item table (null when none was found). */
+    record Read(String text, BillTable table) {}
+
+    /** One result per page. */
+    List<Read> read(byte[] bytes, boolean pdf) {
+        List<Read> out = new ArrayList<>();
         for (BufferedImage page : pages(bytes, pdf)) out.add(readPage(page));
         return out;
     }
 
-    private String readPage(BufferedImage page) {
+    static BufferedImage cleaned(BufferedImage page) {
         BufferedImage gray = new BufferedImage(page.getWidth(), page.getHeight(), BufferedImage.TYPE_BYTE_GRAY);
         Graphics2D g = gray.createGraphics();
         g.drawImage(page, 0, 0, Color.WHITE, null);
         g.dispose();
-        BufferedImage clean = level(onlyPaper(page, withoutShadows(gray)));
-        String best = "";
-        for (String text : List.of(tesseract(clean, 4), tesseract(clean, 6), tesseract(gray, 6)))
-            if (best.isEmpty() || values(text) > values(best)) best = text;
-        return best;
+        return level(onlyPaper(page, withoutShadows(gray)));
+    }
+
+    private Read readPage(BufferedImage page) {
+        BufferedImage clean = cleaned(page);
+        BillPage flat = BillPage.of(clean).flat();
+        List<String> texts = Stream.of(clean, flat.image()).parallel().map(image -> tesseract(image, image == clean ? 6 : 4)).toList();
+        flat.eraseRowLines(0, flat.h, 150);
+        BillTable table = null;
+        try {
+            table = BillTable.read(this, flat, words(flat.image(), 6, null), false);
+        } catch (IndexOutOfBoundsException | IllegalArgumentException | ArithmeticException e) {
+            log.warn("The item table of this bill could not be laid out; its text is still returned", e);
+        }
+        return new Read(values(texts.get(0)) > values(texts.get(1)) ? texts.get(0) : texts.get(1), table);
     }
 
     private static long values(String text) {
         return BILL_VALUE.matcher(text).results().count();
     }
 
-    private static List<BufferedImage> pages(byte[] bytes, boolean pdf) {
+    static List<BufferedImage> pages(byte[] bytes, boolean pdf) {
         List<BufferedImage> out = new ArrayList<>();
         try {
             if (!pdf) {
@@ -79,12 +99,32 @@ class BillOcr {
                     throw new BillExtractionException(HttpStatus.BAD_REQUEST, "This PDF has " + doc.getNumberOfPages()
                             + " pages; up to " + BillTextReader.MAX_PDF_PAGES + " can be read. Split it and upload the parts.");
                 PDFRenderer renderer = new PDFRenderer(doc);
-                for (int i = 0; i < doc.getNumberOfPages(); i++) out.add(renderer.renderImageWithDPI(i, 250, ImageType.RGB));
+                for (int i = 0; i < doc.getNumberOfPages(); i++) {
+                    BufferedImage photo = onlyPhoto(doc.getPage(i));
+                    out.add(photo != null ? photo : renderer.renderImageWithDPI(i, 250, ImageType.RGB));
+                }
             }
             return out;
         } catch (IOException e) {
             throw new BillExtractionException(HttpStatus.BAD_REQUEST, "This file could not be opened. It may be damaged or password protected.");
         }
+    }
+
+    /** The photo itself when a page holds nothing but one photo: redrawing it on the page would only blur it. */
+    private static BufferedImage onlyPhoto(PDPage page) throws IOException {
+        if (page.getRotation() != 0 || page.getResources() == null) return null;
+        PDImageXObject photo = null;
+        for (COSName name : page.getResources().getXObjectNames()) {
+            PDXObject object = page.getResources().getXObject(name);
+            if (!(object instanceof PDImageXObject image) || photo != null) return null;
+            photo = image;
+        }
+        if (photo == null || photo.getWidth() < 1000) return null;
+        BufferedImage in = photo.getImage(), out = new BufferedImage(in.getWidth(), in.getHeight(), BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = out.createGraphics();
+        g.drawImage(in, 0, 0, Color.WHITE, null);
+        g.dispose();
+        return out;
     }
 
     /** Divides every point by the brightness of the paper around it, so the paper becomes evenly white. */
@@ -188,14 +228,41 @@ class BillOcr {
         return best;
     }
 
+    /** One printed word and where it stands. */
+    record Word(String text, int x0, int y0, int x1, int y1, double sure, int line) {
+        double middle() {
+            return (y0 + y1) / 2.0;
+        }
+    }
+
+    List<Word> words(BufferedImage image, int layout, String onlyThese) {
+        List<Word> out = new ArrayList<>();
+        for (String row : tesseract(image, layout, onlyThese, true).split("\n")) {
+            String[] f = row.split("\t", -1);
+            if (f.length < 12 || !"5".equals(f[0]) || f[11].isBlank()) continue;
+            int x = Integer.parseInt(f[6]), y = Integer.parseInt(f[7]);
+            out.add(new Word(f[11].strip(), x, y, x + Integer.parseInt(f[8]), y + Integer.parseInt(f[9]), Double.parseDouble(f[10]),
+                    Integer.parseInt(f[2]) * 1_000_000 + Integer.parseInt(f[3]) * 1000 + Integer.parseInt(f[4])));
+        }
+        return out;
+    }
+
     private String tesseract(BufferedImage image, int layout) {
+        return tesseract(image, layout, null, false);
+    }
+
+    private String tesseract(BufferedImage image, int layout, String onlyThese, boolean places) {
         Path picture = null, text = null;
         try {
             picture = Files.createTempFile("bill-text-", ".png");
             text = Files.createTempFile("bill-text-", ".txt");
             ImageIO.write(image, "png", picture.toFile());
-            Process p = new ProcessBuilder(program(), picture.toString(), "stdout", "--dpi", "300", "--psm", String.valueOf(layout))
-                    .redirectOutput(text.toFile()).redirectError(ProcessBuilder.Redirect.DISCARD).start();
+            List<String> call = new ArrayList<>(List.of(program(), picture.toString(), "stdout", "--dpi", "300", "--psm", String.valueOf(layout)));
+            if (onlyThese != null) call.addAll(List.of("-c", "tessedit_char_whitelist=" + onlyThese));
+            if (places) call.add("tsv");
+            ProcessBuilder start = new ProcessBuilder(call);
+            start.environment().put("OMP_THREAD_LIMIT", "1"); // several readings run side by side
+            Process p = start.redirectOutput(text.toFile()).redirectError(ProcessBuilder.Redirect.DISCARD).start();
             if (!p.waitFor(90, TimeUnit.SECONDS)) {
                 p.destroyForcibly();
                 throw new BillExtractionException(HttpStatus.GATEWAY_TIMEOUT, "Reading the bill took too long. Try a smaller or clearer photo.");

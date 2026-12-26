@@ -1,0 +1,13 @@
+.bill-drop{padding:22px 16px}.bill-drop b{overflow-wrap:anywhere}
+.bill-note{margin:0 0 12px;font-size:13px;line-height:1.7;color:#4d5b52}.bill-note mark{background:#ffefb0;padding:1px 6px;border-radius:4px}
+.bill-table-wrap{overflow-x:auto;border:1px solid #cfdad2;border-radius:8px;margin-bottom:12px}
+.bill-table{border-collapse:collapse;width:100%;font-size:12.5px;font-variant-numeric:tabular-nums}
+.bill-table th,.bill-table td{padding:7px 6px;border-right:1px solid #e1e8e3;border-bottom:1px solid #e1e8e3;text-align:left;white-space:nowrap}
+.bill-table th{background:#e8f1eb;color:#23402f;font-weight:700}
+.bill-table th:last-child,.bill-table td:last-child{border-right:0}.bill-table tbody tr:last-child td{border-bottom:0}
+.bill-table .num{text-align:right}.bill-table .no{color:#6b7a70}
+.bill-table tr.wrong td{background:#fff6f3}.bill-table td.unsure,.bill-table tr.wrong td.unsure{background:#ffefb0}
+.bill-check{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:10px}
+.bill-check.ok{background:#dcf2e4;color:#17643b}.bill-check.wrong{background:#fbdcd3;color:#96290c}
+.bill-view{width:100%;height:70vh;border:1px solid #dfe6e0;border-radius:8px}.bill-photo{display:block;max-width:100%;border-radius:8px}
+.bill-text{overflow-x:auto;font-size:12px;line-height:1.5;margin:12px 0 0}

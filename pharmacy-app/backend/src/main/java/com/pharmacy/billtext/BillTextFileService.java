@@ -39,8 +39,16 @@ public class BillTextFileService {
         this.folder = Path.of(folder).toAbsolutePath().normalize();
     }
 
+    /** The stored text file and what it holds. */
+    public record Result(Path file, boolean exact, List<BillOcr.Read> pages) {}
+
     /** Extracts the text of the bill, writes it to a new text file and returns that file. */
     public Path extractToTextFile(MultipartFile file) {
+        return extract(file).file();
+    }
+
+    /** The same, together with the item table for the screen. */
+    public Result extract(MultipartFile file) {
         if (file == null || file.isEmpty()) throw ApiException.bad("Choose a supplier invoice PDF or photo.");
         byte[] bytes;
         try {
@@ -51,11 +59,11 @@ public class BillTextFileService {
         String name = file.getOriginalFilename();
         boolean pdf = BillTextReader.isPdf(name, file.getContentType());
         String printed = pdf ? textReader.pdfTextLayer(bytes) : null; // null for a scan
-        List<String> pages = printed != null ? List.of(printed) : ocr.read(bytes, pdf);
-        if (pages.stream().allMatch(String::isBlank))
+        List<BillOcr.Read> pages = printed != null ? BillPdfText.read(ocr, bytes, printed) : ocr.read(bytes, pdf);
+        if (pages.stream().allMatch(p -> p.text().isBlank()))
             throw new BillExtractionException(HttpStatus.UNPROCESSABLE_ENTITY, "No text was found on this bill. Take a clearer photo.");
         LocalDateTime now = LocalDateTime.now(INDIA);
-        return write(baseName(name) + "_" + now.format(STAMP), BillTextFormatter.format(name, now, printed != null, pages));
+        return new Result(write(baseName(name) + "_" + now.format(STAMP), BillTextFormatter.format(name, now, printed != null, pages)), printed != null, pages);
     }
 
     /** Never overwrites an earlier file. */

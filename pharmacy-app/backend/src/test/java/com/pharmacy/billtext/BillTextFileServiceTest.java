@@ -13,6 +13,12 @@ import java.awt.image.BufferedImage;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.apache.pdfbox.pdmodel.common.PDRectangle;
+import org.apache.pdfbox.pdmodel.font.PDType1Font;
+import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -33,11 +39,68 @@ class BillTextFileServiceTest {
         return new MockMultipartFile("file", name, null, new byte[]{1});
     }
 
+    private static BillOcr.Read read(String text) {
+        return new BillOcr.Read(text, null);
+    }
+
+    /** An invoice as a billing program prints it: ruled columns, or only headings above the values. */
+    private static byte[] invoice(boolean ruled) throws Exception {
+        String[] head = {"MFR", "QTY", "DESCRIPTION", "BATCH", "EXP", "HSN", "MRP", "RATE", "GST", "VALUE"};
+        int[] at = {40, 80, 115, 260, 325, 365, 420, 465, 505, 540};
+        String[][] rows = {{"AMRU", "24", "GREEN BALM 8ML", "C0926031", "5/29", "30049011", "46.00", "39.42", "5", "946.08"},
+                {"PIRA", "42", "SARIDON TAB", "MH0726", "11/28", "30049099", "55.00", "41.90", "5", "1759.80"},
+                {"CIPL", "3", "DYTOR 40 TABS", "6SB0815", "8/29", "30049099", "98.38", "10.00", "5", "31.00"}};
+        try (PDDocument doc = new PDDocument()) {
+            PDPage page = new PDPage(PDRectangle.A4);
+            doc.addPage(page);
+            try (PDPageContentStream out = new PDPageContentStream(doc, page)) {
+                out.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 8);
+                for (int r = -1; r < rows.length; r++) for (int c = 0; c < head.length; c++) {
+                    out.beginText();
+                    out.newLineAtOffset(at[c], 640 - 14 * (r + 1));
+                    out.showText(r < 0 ? head[c] : rows[r][c]);
+                    out.endText();
+                }
+                for (int c = 0; ruled && c <= at.length; c++) {
+                    float x = c < at.length ? at[c] - 4 : 585;
+                    out.moveTo(x, 655);
+                    out.lineTo(x, 590);
+                    out.stroke();
+                }
+            }
+            java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+            doc.save(bytes);
+            return bytes.toByteArray();
+        }
+    }
+
+    @Test
+    void aDigitalInvoiceBecomesATableAndItsSumsAreChecked() throws Exception {
+        for (boolean ruled : new boolean[]{true, false}) {
+            BillTable table = BillPdfText.read(ocr, invoice(ruled), "text").get(0).table();
+
+            assertEquals(List.of("MFR", "Qty", "Item", "Batch", "Exp", "HSN", "MRP", "Rate", "GST%", "Amount"), table.headings());
+            assertEquals(List.of("AMRU", "24", "GREEN BALM 8ML", "C0926031", "5/29", "30049011", "46.00", "39.42", "5", "946.08"), table.rows().get(0).cells());
+            assertEquals(List.of(true, true, false), table.rows().stream().map(BillTable.Row::correct).toList(), "3 x 10.00 is not 31.00");
+            String text = BillTextFormatter.format("a.pdf", java.time.LocalDateTime.now(), true, List.of(new BillOcr.Read("x", table)));
+            assertTrue(text.contains("| SARIDON TAB    | MH0726   | 11/28 |") && text.contains("CHECK"), text);
+        }
+    }
+
+    @Test
+    void valuesAreCleanedButNeverInvented() {
+        assertEquals("1049.08", BillCells.clean(BillTable.Kind.TOTAL, "| 1,049.08 |"));
+        assertEquals("08/28", BillCells.clean(BillTable.Kind.EXP, "|08/28"));
+        assertEquals("100'S", BillCells.clean(BillTable.Kind.PACK, "100\u00b0S"));
+        assertEquals("2.5 2.5", BillCells.clean(BillTable.Kind.GST, "2-5 2.5"));
+        assertEquals("", BillCells.clean(BillTable.Kind.RATE, "|"));
+    }
+
     @Test
     void digitalPdfKeepsItsOwnTextAndNeedsNoOcr() throws Exception {
         when(texts.pdfTextLayer(any())).thenReturn("MAHENDRA SALES\n\nGRAND TOTAL 3835.00");
 
-        Path saved = service.extractToTextFile(file("invoice MS11571.pdf"));
+        Path saved = service.extractToTextFile(new MockMultipartFile("file", "invoice MS11571.pdf", null, invoice(true)));
 
         assertTrue(saved.getFileName().toString().matches("invoice-MS11571_\\d{8}-\\d{6}\\.txt"));
         String text = Files.readString(saved);
@@ -48,8 +111,8 @@ class BillTextFileServiceTest {
 
     @Test
     void scannedPdfAndPhotoAreReadWithOcr() throws Exception {
-        when(ocr.read(any(), eq(true))).thenReturn(List.of("first", "second"));
-        when(ocr.read(any(), eq(false))).thenReturn(List.of("SARIDON TAB 41.90"));
+        when(ocr.read(any(), eq(true))).thenReturn(List.of(read("first"), read("second")));
+        when(ocr.read(any(), eq(false))).thenReturn(List.of(read("SARIDON TAB 41.90")));
 
         String scan = Files.readString(service.extractToTextFile(file("scan.pdf")));
         String photo = Files.readString(service.extractToTextFile(file("photo.jpg")));
@@ -60,14 +123,14 @@ class BillTextFileServiceTest {
 
     @Test
     void aBillWithoutTextLeavesNoFile() {
-        when(ocr.read(any(), anyBoolean())).thenReturn(List.of(" "));
+        when(ocr.read(any(), anyBoolean())).thenReturn(List.of(read(" ")));
         assertThrows(BillExtractionException.class, () -> service.extractToTextFile(file("blank.jpg")));
         assertFalse(Files.exists(temp.resolve("bill-text")));
     }
 
     @Test
     void neverOverwritesAndNeverLeavesTheFolder() {
-        when(ocr.read(any(), anyBoolean())).thenReturn(List.of("text"));
+        when(ocr.read(any(), anyBoolean())).thenReturn(List.of(read("text")));
         Path first = service.extractToTextFile(file("../../VE/26:51136.jpg")), second = service.extractToTextFile(file("../../VE/26:51136.jpg"));
 
         assertNotEquals(first, second);
