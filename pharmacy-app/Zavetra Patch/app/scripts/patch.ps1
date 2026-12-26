@@ -419,6 +419,23 @@ try {
 Set-ItemProperty -Path $regKey -Name 'PatchVersion' -Value $version -ErrorAction SilentlyContinue
 Good 'new JAR and new screen are running'
 
+# ------------------------------------------------------------------ everything must start by itself after a restart
+Step 'Automatic start when the laptop is switched on'
+$autoBad = @()
+$mongoName = Get-Service -Name 'MongoDB*' -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Name
+if (-not $mongoName) { Write-Warning 'MongoDB is not a Windows service on this laptop, so it does not start by itself.'; $autoBad += 'MongoDB' }
+foreach ($n in @($mongoName, $aiService, 'PharmacyBackend', 'PharmacyUI') | Where-Object { $_ }) {
+    if (-not (Get-Service -Name $n -ErrorAction SilentlyContinue)) { Write-Warning "$n is not installed as a service."; $autoBad += $n; continue }
+    try {
+        Set-Service -Name $n -StartupType Automatic
+        Set-ServiceRecovery $n   # Windows starts it again if it stops
+        $mode = (Get-CimInstance Win32_Service -Filter "Name='$n'").StartMode
+        if ($mode -ne 'Auto') { throw "start type is $mode" }
+        Good "$n starts by itself"
+    } catch { Write-Warning "$($n): $($_.Exception.Message)"; $autoBad += $n }
+}
+$autoNote = if ($autoBad.Count) { "CHECK: $($autoBad -join ', ')" } else { 'yes, all 4 services' }
+
 # keep the last 3 saved versions
 Get-ChildItem -LiteralPath $saveRoot -Directory | Sort-Object Name -Descending | Select-Object -Skip 3 | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
 
@@ -448,5 +465,6 @@ Write-Host '  ==================== PATCH COMPLETE ====================' -Foregro
 Write-Host "   Version      : $version"
 Write-Host "   App          : http://localhost:$UiPort   (press Ctrl+F5 once in the browser)"
 Write-Host "   Bill reader  : $aiNote"
+Write-Host "   Auto start   : $autoNote"
 Write-Host "   Old version  : $save   (to go back: Undo Patch.bat)"
 Write-Host '   Your data and the licence date were not changed.'

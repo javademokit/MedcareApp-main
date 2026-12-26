@@ -37,7 +37,8 @@ WHAT THE PATCH DOES
  4. Saves the old JAR and screen in   X:\Pharmacy\patch-backup
  5. Puts in the new JAR and screen, starts the app and checks it.
  6. If the new version does not start, the old version comes back by itself.
- 7. Adds the AI models if they are missing.
+ 7. Makes sure MongoDB, Ollama, the server and the screen start by themselves with Windows.
+ 8. Adds the AI models if they are missing.
 
  Not changed: your data, passwords, SMS settings, Java, Node.js, MongoDB and the licence date.
 
@@ -61,6 +62,7 @@ CHECK AFTER THE PATCH
  [ ] Make one test bill and print it
  [ ] Import one supplier bill (PDF or photo)
  [ ] Open a purchase and check the GST % column
+ [ ] Restart the laptop, wait 1 to 2 minutes, open http://localhost:4173
 
 
 PROBLEM?
