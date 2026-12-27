@@ -580,7 +580,7 @@ export default function Purchases() {
   return (
     <>
       <div className="head">
-        <h1>Import Supplier Invoices</h1>
+        <h1>Supplier Invoice Catalog and Manually Import</h1>
         <div className="row">
           {canEdit && (
             <>

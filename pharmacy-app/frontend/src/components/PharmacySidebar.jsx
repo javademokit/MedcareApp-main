@@ -47,7 +47,7 @@ const MENU = [
     children: [
       { id: 'suppliers', label: 'Supplier Registration', icon: Truck, path: '/suppliers', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
       { id: 'medicine-requests', label: 'Supplier Order', icon: PackagePlus, path: '/medicine-orders', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
-      { id: 'purchase-invoices', label: 'Import Supplier Invoices', icon: ShoppingCart, path: '/purchases', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
+      { id: 'purchase-invoices', label: 'Supplier Invoice Catalog and Manually Import', icon: ShoppingCart, path: '/purchases', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
       { id: 'bill-table', label: 'Import Supplier Invoices AI', icon: ClipboardList, path: '/bill-table', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER'] },
       { id: 'purchase-orders', label: 'View Supplier Medicines', icon: ClipboardList, path: '/supplier-orders', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
       { id: 'supplier-dashboard', label: 'Supplier Dashboard', icon: LayoutDashboard, path: '/supplier-dashboard', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
