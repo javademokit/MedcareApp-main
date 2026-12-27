@@ -1,27 +1,32 @@
 ZAVETRA PHARMACY - PATCH
 ========================
-Patch 2026-12-26 (your code of 23-Dec-2026, d608f74)
+Patch 2026-12-27 (your code of 27-Dec-2026, d9cec93)
 
 For a Windows laptop where Zavetra is ALREADY installed and working.
-(New laptop? Use the full "Zavetra Install" package instead.)
+(New laptop? Use the full "Zavetra Install" package instead, then this patch.)
+
+This patch does NOT need Ollama and does NOT need internet.
 
 
 WHAT IS IN THIS PATCH
 ---------------------
   app\build-jar\pharmacy-backend.jar    new Spring Boot JAR
   app\frontend-build\                   new React screen
-  runtime\ollama\                       Ollama 0.40.26 for Windows (bill reader), used only if it is missing
+  app\tesseract\                        Tesseract 5.5 (free program that reads scanned bills and photos)
 
   What is new:
-   - GST % column on supplier invoices
-   - Taxable value and GST worked out from the bill total, for the GST reports
-   - Manual invoice: same table and checks as the imported invoice
-   - Edit bill and supplier bill reading updated
+   - Import Supplier Invoices AI: upload a bill (PDF or photo) and see it as a table, without Ollama
+   - Save the bill in the database, with supplier, invoice number and invoice date
+   - Saved invoices: all bills with supplier and date filter and the total purchased
+   - Add the medicines of a saved bill to stock, ready for Generate Medical Bills
+   - Dashboard: Purchases are counted on the day the bill is added to stock
+   - Supplier Invoice Catalog and Manually Import: new name; uploaded bills show PDF as source
+   - The old "Import Invoices" button is switched off, because it needed Ollama
 
 
 HOW TO INSTALL  (about 5 minutes; choose a time without customers)
 --------------
- 1. Copy the patch to the laptop. If it is a zip: right-click > Extract All.
+ 1. Copy the zip to the laptop. Right-click > Extract All.
  2. Open the "Zavetra Patch" folder and double-click  "Install Patch.bat".
  3. Click YES when Windows asks for administrator permission.
     (Blue "Windows protected your PC" screen: More info > Run anyway.)
@@ -32,22 +37,15 @@ HOW TO INSTALL  (about 5 minutes; choose a time without customers)
 WHAT THE PATCH DOES
 -------------------
  1. Finds Zavetra by itself on any drive.
- 2. Ollama: already there = kept as it is. Missing = installed as a Windows service.
+ 2. Copies Tesseract to   X:\Zavetra-Tools\Tesseract-Zavetra
  3. Backs up the database (same place as the nightly backup).
- 4. Saves the old JAR and screen in   X:\Pharmacy\patch-backup
+ 4. Saves the old JAR, screen and settings in   X:\Pharmacy\patch-backup
  5. Puts in the new JAR and screen, starts the app and checks it.
  6. If the new version does not start, the old version comes back by itself.
- 7. Makes sure MongoDB, Ollama, the server and the screen start by themselves with Windows.
- 8. Adds the AI models if they are missing.
+ 7. Makes sure MongoDB, the server and the screen start by themselves with Windows.
 
  Not changed: your data, passwords, SMS settings, Java, Node.js, MongoDB and the licence date.
-
-
-INTERNET
---------
- The new JAR, screen and Ollama need NO internet.
- Only the two AI models (llama3.2 and qwen2.5vl:7b, about 8 GB) are downloaded, and only if the laptop
- does not have them. The app can already be used during that download. Keep the black window open.
+ If Ollama is already on the laptop, the patch leaves it alone. The new bill reader does not use it.
 
 
 GO BACK TO THE OLD VERSION
@@ -59,15 +57,17 @@ CHECK AFTER THE PATCH
 ---------------------
  [ ] Sign in
  [ ] Medicines and stock are there
+ [ ] Import Supplier Invoices AI: upload one photo or scanned PDF. The table must appear.
+ [ ] Save it, add it to stock, and find a medicine in Generate Medical Bills
+ [ ] Dashboard > Today shows the purchase
  [ ] Make one test bill and print it
- [ ] Import one supplier bill (PDF or photo)
- [ ] Open a purchase and check the GST % column
  [ ] Restart the laptop, wait 1 to 2 minutes, open http://localhost:4173
 
 
 PROBLEM?
 --------
  - Red message: take a photo of the window and send it, with the files in  X:\Pharmacy\logs
- - Bill reading does not work: connect to the internet and run "Install Patch.bat" again.
+ - "Text recognition (Tesseract) is not installed": an antivirus may have removed it.
+   Allow the folder X:\Zavetra-Tools\Tesseract-Zavetra and run "Install Patch.bat" again.
 
  Zavetra Tech & AI   9742446492 / 8095042235   zavetratech@gmail.com

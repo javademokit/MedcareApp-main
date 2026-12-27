@@ -268,10 +268,10 @@ class BillOcr {
                 throw new BillExtractionException(HttpStatus.GATEWAY_TIMEOUT, "Reading the bill took too long. Try a smaller or clearer photo.");
             }
             if (p.exitValue() != 0) throw new BillExtractionException(HttpStatus.BAD_GATEWAY, "Tesseract could not read this bill.");
-            return Files.readString(text, StandardCharsets.UTF_8).replace("\f", "").strip();
+            return Files.readString(text, StandardCharsets.UTF_8).replace("\f", "").replace("\r", "").strip(); // Windows ends lines with \r\n
         } catch (IOException e) {
             throw new BillExtractionException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "Text recognition (Tesseract) is not installed. On a Mac run: brew install tesseract");
+                    "Text recognition (Tesseract) is not installed. On Windows run the Zavetra patch again; on a Mac run: brew install tesseract");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new BillExtractionException(HttpStatus.SERVICE_UNAVAILABLE, "Reading the bill was interrupted.");
