@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.bson.types.Decimal128;
@@ -257,12 +258,18 @@ public class PurchaseService {
     }
 
     public PurchasePage page(PurchaseFilters filters) {
+        return page(filters, false);
+    }
+
+    /** With byUploadedDate, from and to are matched with the day the invoice was uploaded instead of its invoice date. */
+    public PurchasePage page(PurchaseFilters filters, boolean byUploadedDate) {
+        Function<Grn, LocalDate> day = byUploadedDate ? this::uploadedDate : this::purchaseDate;
         int page = Math.max(0, filters.page());
         int pageSize = Math.min(100, Math.max(25, filters.pageSize() <= 0 ? 25 : filters.pageSize()));
         String branchId = BranchContext.requireBranchId();
         List<Grn> all = grns.findAll().stream().filter(grn -> branchId.equals(grn.getBranchId()))
-                .filter(grn -> filters.from() == null || !purchaseDate(grn).isBefore(filters.from()))
-                .filter(grn -> filters.to() == null || !purchaseDate(grn).isAfter(filters.to()))
+                .filter(grn -> filters.from() == null || !day.apply(grn).isBefore(filters.from()))
+                .filter(grn -> filters.to() == null || !day.apply(grn).isAfter(filters.to()))
                 .filter(grn -> blank(filters.supplierId()) || filters.supplierId().equals(grn.getSupplierId()))
                 .filter(grn -> blank(filters.paymentStatus())
                         || ("PENDING_IMPORT".equals(filters.paymentStatus())
@@ -534,9 +541,10 @@ public class PurchaseService {
 
     public record RangeTotals(BigDecimal total, long invoices) {}
 
-    /** Active purchase invoices dated within the inclusive date range. */
+    /** Active purchase invoices uploaded within the inclusive date range (dashboard only; reports use the invoice date). */
     public RangeTotals rangeTotals(LocalDate from, LocalDate to) {
-        List<Grn> inRange = activePurchases(from, to);
+        List<Grn> inRange = activePurchases(null, null).stream()
+                .filter(g -> !uploadedDate(g).isBefore(from) && !uploadedDate(g).isAfter(to)).toList();
         return new RangeTotals(inRange.stream().map(this::total).reduce(ZERO, BigDecimal::add), inRange.size());
     }
 
@@ -577,6 +585,13 @@ public class PurchaseService {
         if (purchase.getReceivedDate() != null) return purchase.getReceivedDate();
         return purchase.getCreatedAt() == null
                 ? LocalDate.MIN : purchase.getCreatedAt().atZone(InventoryService.IST).toLocalDate();
+    }
+
+    /** The day the invoice was entered in the app. */
+    private LocalDate uploadedDate(Grn purchase) {
+        if (purchase.getReceivedDate() != null) return purchase.getReceivedDate();
+        return purchase.getCreatedAt() == null
+                ? purchaseDate(purchase) : purchase.getCreatedAt().atZone(InventoryService.IST).toLocalDate();
     }
 
     private void refreshPaymentFields(Grn purchase) {

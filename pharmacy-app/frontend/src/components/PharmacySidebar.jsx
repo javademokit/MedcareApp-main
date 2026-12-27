@@ -48,7 +48,7 @@ const MENU = [
       { id: 'suppliers', label: 'Supplier Registration', icon: Truck, path: '/suppliers', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
       { id: 'medicine-requests', label: 'Supplier Order', icon: PackagePlus, path: '/medicine-orders', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
       { id: 'purchase-invoices', label: 'Import Supplier Invoices', icon: ShoppingCart, path: '/purchases', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
-      { id: 'bill-table', label: 'Bill to Table (No AI)', icon: ClipboardList, path: '/bill-table', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER'] },
+      { id: 'bill-table', label: 'Import Supplier Invoices AI', icon: ClipboardList, path: '/bill-table', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER'] },
       { id: 'purchase-orders', label: 'View Supplier Medicines', icon: ClipboardList, path: '/supplier-orders', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
       { id: 'supplier-dashboard', label: 'Supplier Dashboard', icon: LayoutDashboard, path: '/supplier-dashboard', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER', 'AUDITOR'] },
       // Re-enable later: { id: 'invoice-scan', label: 'Scan purchase bill', icon: PackagePlus, path: '/invoice-scan', roles: ['ADMIN', 'MANAGER', 'STOREKEEPER'] },
@@ -97,6 +97,7 @@ const MENU = [
 ];
 
 function routeIsActive(path, pathname) {
+  if (path === '/bill-table' && pathname === '/saved-bills') return true; // the second tab of the same page
   return path === '/' ? pathname === '/' : pathname === path || pathname.startsWith(`${path}/`);
 }
 

@@ -78,6 +78,12 @@ final class BillCells {
         return tidy(headings, kinds, rows, top, bottom);
     }
 
+    /** Tests the sums of a row that a person has checked or corrected. */
+    static Boolean check(List<Kind> kinds, List<String> cells) {
+        Row row = sums(kinds, cells.stream().map(t -> t.isEmpty() ? List.<Choice>of() : List.of(new Choice(t.replaceAll("(?<=\\d),(?=\\d{3})", ""), 1))).toList(), List.of());
+        return row.correct();
+    }
+
     private static List<Double> pairs(List<Double> centres) {
         List<Double> out = new ArrayList<>();
         for (int i = 1; i < centres.size(); i++) out.add(centres.get(i) - centres.get(i - 1));

@@ -293,8 +293,9 @@ public final class Controllers {
                                  @RequestParam(defaultValue = "0") int page,
                                  @RequestParam(defaultValue = "25") int pageSize,
                                  @RequestParam(defaultValue = "invoiceDate") String sort,
-                                 @RequestParam(defaultValue = "desc") String direction) {
-            return svc.page(new PurchaseFilters(from, to, supplierId, status, source, q, page, pageSize, sort, direction));
+                                 @RequestParam(defaultValue = "desc") String direction,
+                                 @RequestParam(defaultValue = "false") boolean byUploadedDate) {
+            return svc.page(new PurchaseFilters(from, to, supplierId, status, source, q, page, pageSize, sort, direction), byUploadedDate);
         }
         @GetMapping("/{id}") @PreAuthorize("hasAnyRole('ADMIN','MANAGER','STOREKEEPER','AUDITOR')")
         public PurchaseDetail get(@PathVariable String id) {

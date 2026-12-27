@@ -584,7 +584,8 @@ export default function Purchases() {
         <div className="row">
           {canEdit && (
             <>
-              <button className="btn" onClick={() => {
+              {/* Switched off for now: remove "disabled" to use it again. */}
+              <button className="btn" disabled title="Import Invoices is switched off" onClick={() => {
                 setStockImportError('');
                 setStockImportResult(null);
                 setPdfFile(null);

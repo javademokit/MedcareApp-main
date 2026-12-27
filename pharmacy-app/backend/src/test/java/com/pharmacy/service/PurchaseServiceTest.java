@@ -168,6 +168,24 @@ class PurchaseServiceTest {
     }
 
     @Test
+    void dashboardCountsAnOldInvoiceOnTheDayItWasUploaded() {
+        LocalDate uploaded = LocalDate.of(2026, 12, 27), invoiced = LocalDate.of(2026, 12, 11);
+        Grn purchase = Grn.builder().id("p").branchId("branch-1").supplierId("supplier-1").supplierInvoiceNo("F-26-855686")
+                .invoiceDate(invoiced).receivedDate(uploaded).total(new BigDecimal("15982.00")).status("ACTIVE").items(List.of()).build();
+        when(grns.findAll()).thenReturn(List.of(purchase));
+        PurchaseService service = new PurchaseService(suppliers, medicines, batches, grns, payments, mongo, audit);
+
+        assertEquals(new BigDecimal("15982.00"), service.rangeTotals(uploaded, uploaded).total());
+        assertEquals(1, service.rangeTotals(uploaded, uploaded).invoices());
+        assertEquals(0, service.rangeTotals(invoiced, invoiced).invoices());
+        PurchaseFilters today = new PurchaseFilters(uploaded, uploaded, null, null, null, null, 0, 25, "receivedDate", "desc");
+        assertEquals(1, service.page(today, true).total());
+        assertEquals(0, service.page(today).total(), "the purchase list and reports keep the invoice date");
+        assertEquals(1, service.dailyReport(invoiced, invoiced, null).size());
+        assertEquals(0, service.dailyReport(uploaded, uploaded, null).size());
+    }
+
+    @Test
     void reportsSupplierMonthlySalesAndPurchasesUsingSoldBatchAttribution() {
         LocalDate from = LocalDate.of(2026, 12, 1);
         LocalDate to = LocalDate.of(2026, 12, 31);

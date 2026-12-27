@@ -27,6 +27,7 @@ import RewardPoints from './pages/RewardPoints';
 import TaxAudit from './pages/TaxAudit';
 import InvoiceScan from './pages/InvoiceScan';
 import BillTable from './pages/BillTable';
+import SavedBills from './pages/SavedBills';
 import SiteHeader from './components/SiteHeader';
 import SiteFooter from './components/SiteFooter';
 import './components/SiteChrome.css';
@@ -89,6 +90,7 @@ export default function App() {
         <Route path="reward-points" element={<RewardPoints />} />
         <Route path="tax-audit" element={<TaxAudit />} />
         <Route path="bill-table" element={<StockRoles><BillTable /></StockRoles>} />
+        <Route path="saved-bills" element={<StockRoles><SavedBills /></StockRoles>} />
         <Route path="invoice-scan" element={<InvoiceScan />} />
         <Route path="discount-settings" element={<AdminOnly><DiscountSettings /></AdminOnly>} />
         <Route path="users" element={<AdminOnly><UserManagement /></AdminOnly>} />

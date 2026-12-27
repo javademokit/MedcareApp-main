@@ -11,3 +11,18 @@
 .bill-check.ok{background:#dcf2e4;color:#17643b}.bill-check.wrong{background:#fbdcd3;color:#96290c}
 .bill-view{width:100%;height:70vh;border:1px solid #dfe6e0;border-radius:8px}.bill-photo{display:block;max-width:100%;border-radius:8px}
 .bill-text{overflow-x:auto;font-size:12px;line-height:1.5;margin:12px 0 0}
+.bill-tabs{display:flex;gap:6px;margin:0 0 14px;border-bottom:1px solid #cfdad2}
+.bill-tabs a{padding:9px 16px;font-weight:700;color:#4d5b52;text-decoration:none;border-bottom:3px solid transparent;margin-bottom:-1px}
+.bill-tabs a.active{color:#17643b;border-color:#17643b}
+.bill-table td.edit{padding:2px}.bill-table td.edit input{min-width:100%;padding:5px 4px;border:1px solid transparent;border-radius:4px;background:transparent;font:inherit;color:inherit;box-shadow:none}
+.bill-table td.edit.num input{text-align:right}.bill-table td.edit input:hover{border-color:#b9cbbf}.bill-table td.edit input:focus{border-color:#17643b;background:#fff;outline:2px solid #bfe3cd}
+.bill-check.edited{background:#e2e9f7;color:#2b4a86}
+.bill-x{border:0;background:none;color:#96290c;font-size:18px;line-height:1;padding:4px 7px;cursor:pointer;border-radius:4px}.bill-x:hover{background:#fbdcd3}
+.bill-add{margin-bottom:14px}.bill-details{margin:4px 0 16px}
+.bill-count{margin:4px 2px 10px}.bill-saved{padding:0}
+.bill-title{display:flex;gap:22px;align-items:center;flex-wrap:wrap;width:100%;padding:14px 18px;border:0;background:none;text-align:left;font:inherit;color:inherit;cursor:pointer;border-radius:14px}
+.bill-title:hover{background:#f4f9f6}.bill-title>span{display:flex;flex-direction:column}.bill-title small{color:#5d6b62;font-size:12px}.bill-title .wide{flex:1 1 220px}.bill-title .bill-arrow{color:#17643b;font-size:16px}
+.bill-open{padding:0 18px 16px}.bill-buttons{display:flex;gap:8px;flex-wrap:wrap}
+.must{color:#b3261e;font-style:normal}
+.bill-supplier{display:flex;gap:6px 16px;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px}.bill-supplier .f{flex:1 1 300px;max-width:560px;display:flex;flex-direction:column;gap:5px;font-weight:600;font-size:13px}.bill-supplier small{padding-bottom:10px;color:#5d6b62}
+.bill-next{margin:10px 0 0}.bill-next .btn{text-decoration:none;margin-right:8px}

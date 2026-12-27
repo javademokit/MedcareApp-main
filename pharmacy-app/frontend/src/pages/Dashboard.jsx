@@ -108,8 +108,9 @@ function buildLiveModel({ summary, sales, purchasePage, batches, medicines, expi
     id: purchase.supplierInvoiceNo || purchase.id,
     type: purchase.status === 'VOIDED' ? 'Voided purchase' : 'Purchase',
     amount: Number(purchase.total || 0),
-    date: date(purchase.invoiceDate) || '—',
-    sortDate: new Date(`${purchase.invoiceDate || '1970-01-01'}T12:00:00`).getTime(),
+    // the dashboard counts a purchase on the day it was uploaded, not on its invoice date
+    date: date(purchase.receivedDate || purchase.invoiceDate) || '—',
+    sortDate: new Date(`${purchase.receivedDate || purchase.invoiceDate || '1970-01-01'}T12:00:00`).getTime(),
   }));
   const recentTransactions = [...recentSales, ...recentPurchases]
     .sort((a, b) => b.sortDate - a.sortDate)
@@ -247,7 +248,7 @@ export default function Dashboard() {
       { key: 'sms', label: 'SMS count', request: api.get('/dashboard/sms', { params: { days: Math.min(366, Math.max(1, Math.round((Date.now() - new Date(`${range.from}T00:00:00`).getTime()) / 86400000) + 1)) } }) },
     ];
     if (canViewPurchases) {
-      tasks.push({ key: 'purchases', label: 'Recent purchases', request: api.get('/purchases', { params: { page: 0, pageSize: 20, from: range.from, to: range.to } }) });
+      tasks.push({ key: 'purchases', label: 'Recent purchases', request: api.get('/purchases', { params: { page: 0, pageSize: 20, from: range.from, to: range.to, byUploadedDate: true, sort: 'receivedDate' } }) });
     }
 
     const results = await Promise.allSettled(tasks.map((task) => task.request));
