@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import api, { errorText } from '../api.js';
 
 export default function Exams() {
@@ -40,7 +41,8 @@ export default function Exams() {
 
   return (
     <div className="page">
-      <h1>Exams and marks</h1>
+      <h1>Class tests</h1>
+      <p className="muted">For unit tests and other informal tests. Enter semester marks on <Link to="/results">Results and marksheets</Link>.</p>
       <div className="card">
         <div className="row">
           <label className="inline">Exam<input value={exam} onChange={(e) => setExam(e.target.value)} /></label>

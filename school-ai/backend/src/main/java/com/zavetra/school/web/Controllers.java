@@ -152,6 +152,7 @@ public class Controllers {
             int saved = 0;
             for (Mark m : marks) {
                 if (m.studentId == null || m.exam == null || m.subject == null) continue;
+                if (m.exam.trim().matches("(?i)\\d{4}-\\d{2} semester \\d")) throw new IllegalArgumentException("Enter semester marks on the Results and marksheets page.");
                 if (m.max <= 0 || m.score < 0 || m.score > m.max) throw new IllegalArgumentException("Marks must be between 0 and the maximum.");
                 m.id = m.exam + "|" + m.subject + "|" + m.studentId;
                 repo.save(m);

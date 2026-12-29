@@ -10,6 +10,8 @@ public class Student {
     public String name;
     public String className;
     public String section;
+    public String dateOfBirth;
+    public String motherName;
     public String guardianName;
     public String guardianPhone;
     public String status = "ACTIVE";

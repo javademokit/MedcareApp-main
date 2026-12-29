@@ -3,9 +3,15 @@ package com.zavetra.school.repo;
 import com.zavetra.school.model.AttendanceRecord;
 import com.zavetra.school.model.FeeRecord;
 import com.zavetra.school.model.Mark;
+import com.zavetra.school.model.Registration;
+import com.zavetra.school.model.ResultSheet;
+import com.zavetra.school.model.SchoolSettings;
 import com.zavetra.school.model.Student;
+import com.zavetra.school.model.SubjectPlan;
+import java.util.Collection;
 import java.util.List;
 import org.springframework.data.mongodb.repository.MongoRepository;
+import org.springframework.data.mongodb.repository.Query;
 
 public final class Repos {
     private Repos() {}
@@ -16,6 +22,8 @@ public final class Repos {
     public interface AttendanceRepository extends MongoRepository<AttendanceRecord, String> {
         List<AttendanceRecord> findByDate(String date);
         List<AttendanceRecord> findByDateGreaterThanEqual(String date);
+        @Query("{ 'studentId': { '$in': ?0 }, 'date': { '$gte': ?1, '$lte': ?2 } }")
+        List<AttendanceRecord> findForStudents(Collection<String> studentIds, String from, String to);
     }
 
     public interface FeeRepository extends MongoRepository<FeeRecord, String> {
@@ -25,5 +33,27 @@ public final class Repos {
     public interface MarkRepository extends MongoRepository<Mark, String> {
         List<Mark> findByExam(String exam);
         List<Mark> findByStudentId(String studentId);
+        List<Mark> findByExamAndStudentIdIn(String exam, Collection<String> studentIds);
+        boolean existsByExamAndStudentId(String exam, String studentId);
+    }
+
+    public interface RegistrationRepository extends MongoRepository<Registration, String> {
+        List<Registration> findByYear(String year);
+        List<Registration> findByYearAndSemester(String year, int semester);
+        List<Registration> findByYearAndSemesterAndClassName(String year, int semester, String className);
+        List<Registration> findByYearAndSemesterAndClassNameAndSection(String year, int semester, String className, String section);
+        List<Registration> findByStudentId(String studentId);
+    }
+
+    public interface SubjectPlanRepository extends MongoRepository<SubjectPlan, String> {
+        List<SubjectPlan> findByYear(String year);
+    }
+
+    public interface ResultSheetRepository extends MongoRepository<ResultSheet, String> {
+        List<ResultSheet> findByYear(String year);
+        List<ResultSheet> findByYearAndSemesterAndClassName(String year, int semester, String className);
+    }
+
+    public interface SettingsRepository extends MongoRepository<SchoolSettings, String> {
     }
 }

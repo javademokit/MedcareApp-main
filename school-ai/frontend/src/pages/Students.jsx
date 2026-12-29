@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import api, { errorText } from '../api.js';
 
-const blank = { admissionNo: '', name: '', className: '', section: '', guardianName: '', guardianPhone: '' };
+const blank = { admissionNo: '', name: '', className: '', section: '', dateOfBirth: '', motherName: '', guardianName: '', guardianPhone: '' };
 
 export default function Students() {
   const [rows, setRows] = useState([]);
@@ -43,7 +44,9 @@ export default function Students() {
           <label>Name<input value={form.name} onChange={set('name')} required /></label>
           <label>Class<input value={form.className} onChange={set('className')} required placeholder="8" /></label>
           <label>Section<input value={form.section} onChange={set('section')} placeholder="A" /></label>
-          <label>Parent or guardian<input value={form.guardianName} onChange={set('guardianName')} /></label>
+          <label>Date of birth<input type="date" value={form.dateOfBirth} onChange={set('dateOfBirth')} /></label>
+          <label>Mother<input value={form.motherName} onChange={set('motherName')} /></label>
+          <label>Father or guardian<input value={form.guardianName} onChange={set('guardianName')} /></label>
           <label>Parent mobile<input value={form.guardianPhone} onChange={set('guardianPhone')} inputMode="tel" /></label>
         </div>
         <div className="row"><button className="btn" type="submit">Add student</button>{msg && <span className="ok-text">{msg}</span>}{error && <span className="error">{error}</span>}</div>
@@ -55,7 +58,7 @@ export default function Students() {
           <tbody>
             {shown.map((s) => (
               <tr key={s.id}><td>{s.admissionNo}</td><td>{s.name}</td><td>{s.className} {s.section}</td><td>{s.guardianName}</td><td>{s.guardianPhone}</td>
-                <td className="num"><button className="link danger" onClick={() => remove(s)}>Delete</button></td></tr>
+                <td className="num nowrap"><Link to={`/students/${s.id}/results`}>Results</Link> <button className="link danger" onClick={() => remove(s)}>Delete</button></td></tr>
             ))}
             {shown.length === 0 && <tr><td colSpan="6" className="muted">No students found.</td></tr>}
           </tbody>

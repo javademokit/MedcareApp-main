@@ -127,8 +127,19 @@ public class AiService {
         double mk = m == null || m[1] == 0 ? -1 : m[0] / m[1];
         String facts = s.name + ", class " + s.className + " " + s.section + ". Attendance: " + (att < 0 ? "not recorded" : Math.round(att) + "%")
                 + ". Average marks: " + (mk < 0 ? "not recorded" : Math.round(mk) + "%") + ".";
+        return write(s.name, facts, mk, att);
+    }
+
+    /** Remark for one semester's marksheet, from that semester's marks and attendance only. */
+    public Map<String, Object> semesterRemark(String name, String className, double percent, double attendance, String extra) {
+        String facts = name + ", class " + className.trim() + ". Semester marks: " + Math.round(percent) + "%. Attendance: "
+                + (attendance < 0 ? "not recorded" : Math.round(attendance) + "%") + ". " + extra;
+        return write(name, facts, percent, attendance);
+    }
+
+    private Map<String, Object> write(String name, String facts, double mk, double att) {
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("student", s.name);
+        out.put("student", name);
         out.put("facts", facts);
         if (aiEnabled()) {
             try {
@@ -140,7 +151,7 @@ public class AiService {
                 out.put("note", "The AI service could not be reached, so a template was used.");
             }
         }
-        StringBuilder r = new StringBuilder(s.name.split(" ")[0]);
+        StringBuilder r = new StringBuilder(name.split(" ")[0]);
         if (mk >= 75) r.append(" has done very well this term");
         else if (mk >= 50) r.append(" has made steady progress this term");
         else if (mk >= 0) r.append(" needs extra support with studies this term");
