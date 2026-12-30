@@ -1,6 +1,12 @@
 package com.zavetra.school.repo;
 
 import com.zavetra.school.model.AttendanceRecord;
+import com.zavetra.school.model.Payment;
+import com.zavetra.school.model.FeePlan;
+import com.zavetra.school.model.FeeAccount;
+import com.zavetra.school.model.Counter;
+import com.zavetra.school.model.ClassFees;
+import com.zavetra.school.model.Application;
 import com.zavetra.school.model.FeeRecord;
 import com.zavetra.school.model.Mark;
 import com.zavetra.school.model.Registration;
@@ -28,6 +34,7 @@ public final class Repos {
 
     public interface FeeRepository extends MongoRepository<FeeRecord, String> {
         List<FeeRecord> findByStudentId(String studentId);
+        List<FeeRecord> findByYear(String year);
     }
 
     public interface MarkRepository extends MongoRepository<Mark, String> {
@@ -55,5 +62,34 @@ public final class Repos {
     }
 
     public interface SettingsRepository extends MongoRepository<SchoolSettings, String> {
+    }
+
+    public interface FeePlanRepository extends MongoRepository<FeePlan, String> {
+    }
+
+    public interface ClassFeesRepository extends MongoRepository<ClassFees, String> {
+        List<ClassFees> findByYear(String year);
+    }
+
+    public interface FeeAccountRepository extends MongoRepository<FeeAccount, String> {
+        List<FeeAccount> findByYear(String year);
+    }
+
+    public interface PaymentRepository extends MongoRepository<Payment, String> {
+        List<Payment> findByStudentId(String studentId);
+        List<Payment> findByApplicationId(String applicationId);
+        boolean existsByStudentId(String studentId);
+        @Query("{ 'date': { '$gte': ?0, '$lte': ?1 } }")
+        List<Payment> findBetween(String from, String to);
+        @Query("{ 'closedAt': { '$gte': ?0, '$lte': ?1 } }")
+        List<Payment> findClosedBetween(String from, String to);
+        List<Payment> findByClearancePendingTrue();
+    }
+
+    public interface ApplicationRepository extends MongoRepository<Application, String> {
+        List<Application> findByYear(String year);
+    }
+
+    public interface CounterRepository extends MongoRepository<Counter, String> {
     }
 }

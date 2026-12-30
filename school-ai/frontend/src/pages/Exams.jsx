@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api, { errorText } from '../api.js';
+import { currentStudents } from '../terms.jsx';
 
 export default function Exams() {
   const [students, setStudents] = useState([]);
@@ -13,7 +14,7 @@ export default function Exams() {
   const [msg, setMsg] = useState('');
   const [remark, setRemark] = useState(null);
 
-  useEffect(() => { api.get('/students').then((r) => setStudents(r.data)).catch((e) => setError(errorText(e))); }, []);
+  useEffect(() => { currentStudents().then(setStudents).catch((e) => setError(errorText(e))); }, []);
   const classes = useMemo(() => [...new Set(students.map((s) => `${s.className} ${s.section}`.trim()))].sort(), [students]);
   useEffect(() => { if (!cls && classes.length) setCls(classes[0]); }, [classes, cls]);
   const list = useMemo(() => students.filter((s) => `${s.className} ${s.section}`.trim() === cls), [students, cls]);

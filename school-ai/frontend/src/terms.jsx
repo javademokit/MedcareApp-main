@@ -38,3 +38,18 @@ export function useTerm() {
 
   return { years: years?.years || [], currentYear: years?.current, year, semester, classes: classes || [], loaded: !!classes, current, set, error };
 }
+
+/** Academic years for pages that do not work with classes. */
+export function useYears() {
+  const [params, setParams] = useSearchParams();
+  const [data, setData] = useState(null);
+  useEffect(() => { api.get('/academics/years').then((r) => setData(r.data)).catch(() => setData({ years: [] })); }, []);
+  const setYear = (y) => { const p = new URLSearchParams(params); p.set('year', y); setParams(p, { replace: true }); };
+  return { data, years: data?.years || [], chosen: params.get('year'), setYear };
+}
+
+/** Students studying this year: not left, and not admitted for a later year. */
+export async function currentStudents() {
+  const [s, y] = await Promise.all([api.get('/students'), api.get('/academics/years')]);
+  return s.data.filter((x) => x.status !== 'LEFT' && (!x.joinYear || x.joinYear <= y.data.current));
+}

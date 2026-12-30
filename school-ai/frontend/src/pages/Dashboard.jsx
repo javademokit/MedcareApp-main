@@ -45,7 +45,7 @@ export default function Dashboard() {
       <div className="kpis">
         <div className="kpi"><small>Students</small><strong>{data.students}</strong></div>
         <div className="kpi"><small>Present today</small><strong>{data.presentTodayMarked ? `${data.presentToday}%` : '—'}</strong><span>{data.presentTodayMarked ? `${data.presentTodayMarked} marked` : 'Not marked yet'}</span></div>
-        <div className="kpi"><small>Fees collected this month</small><strong>{rupees(data.feesCollectedThisMonth)}</strong><span>{rupees(data.feesOutstanding)} still due</span></div>
+        <div className="kpi"><small>Fees collected this month</small><strong>{rupees(data.feesCollectedThisMonth)}</strong><span>{rupees(data.feesOutstanding)} overdue</span></div>
         <div className="kpi alert"><small>AI alerts</small><strong>{data.alerts}</strong><span>For staff to review</span></div>
       </div>
 

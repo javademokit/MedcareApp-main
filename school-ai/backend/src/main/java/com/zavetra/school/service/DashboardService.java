@@ -23,12 +23,14 @@ public class DashboardService {
     private final AttendanceRepository attendance;
     private final FeeRepository fees;
     private final MarkRepository marks;
+    private final FinanceService finance;
 
-    public DashboardService(StudentRepository students, AttendanceRepository attendance, FeeRepository fees, MarkRepository marks) {
+    public DashboardService(StudentRepository students, AttendanceRepository attendance, FeeRepository fees, MarkRepository marks, FinanceService finance) {
         this.students = students;
         this.attendance = attendance;
         this.fees = fees;
         this.marks = marks;
+        this.finance = finance;
     }
 
     /** Attendance percent per student over the last 30 days: studentId -> [present, total]. */
@@ -66,9 +68,10 @@ public class DashboardService {
     public Map<String, Object> summary() {
         List<Student> all = students.findAll();
         List<Student> active = new ArrayList<>();
-        for (Student s : all) if (!"LEFT".equals(s.status)) active.add(s);
-
         LocalDate today = LocalDate.now();
+        String year = finance.currentYear();
+        for (Student s : all) if (s.studiesIn(year)) active.add(s);
+
         List<Map<String, Object>> trend = new ArrayList<>();
         for (int i = 6; i >= 0; i--) {
             String d = today.minusDays(i).toString();
@@ -103,21 +106,21 @@ public class DashboardService {
                 insights.add(insight("marks", s, "Average marks are " + Math.round(avg(m)) + "%."));
         }
 
-        double collected = 0, outstanding = 0;
+        double collected = finance.receivedThisMonth(), outstanding = 0;
         String month = today.toString().substring(0, 7);
         String overdueBefore = today.minusDays(30).toString();
-        java.util.Set<String> overdueFamilies = new java.util.HashSet<>();
+        Map<String, Double> late = new LinkedHashMap<>();
         for (FeeRecord f : fees.findAll()) {
-            if (f.paidOn != null && f.paidOn.startsWith(month)) collected += f.paid;
+            if (f.cancelled) continue;
+            // Payments recorded before receipts existed.
+            if (f.billNo == null && f.paidOn != null && f.paidOn.startsWith(month)) collected += f.paid;
             double due = f.amount - f.paid;
-            if (due > 0) {
-                outstanding += due;
-                if (f.dueDate != null && f.dueDate.compareTo(overdueBefore) < 0 && overdueFamilies.add(f.studentId)) {
-                    Student s = students.findById(f.studentId).orElse(null);
-                    if (s != null) insights.add(insight("fees", s, "Fees of Rs " + Math.round(due) + " are over 30 days late."));
-                }
-            }
+            if (due <= 0 || f.dueDate == null || f.dueDate.compareTo(today.toString()) >= 0) continue;
+            outstanding += due;
+            if (f.dueDate.compareTo(overdueBefore) < 0) late.merge(f.studentId, due, Double::sum);
         }
+        for (Student s : active)
+            if (late.containsKey(s.id)) insights.add(insight("fees", s, "Fees of Rs " + Math.round(late.get(s.id)) + " are over 30 days late."));
 
         List<Map<String, Object>> classRows = new ArrayList<>();
         for (Map.Entry<String, double[]> e : classes.entrySet()) {

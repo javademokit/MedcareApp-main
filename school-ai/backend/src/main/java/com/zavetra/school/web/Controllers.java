@@ -1,12 +1,11 @@
 package com.zavetra.school.web;
 
 import com.zavetra.school.model.AttendanceRecord;
-import com.zavetra.school.model.FeeRecord;
 import com.zavetra.school.model.Mark;
 import com.zavetra.school.model.Student;
 import com.zavetra.school.repo.Repos.AttendanceRepository;
-import com.zavetra.school.repo.Repos.FeeRepository;
 import com.zavetra.school.repo.Repos.MarkRepository;
+import com.zavetra.school.repo.Repos.PaymentRepository;
 import com.zavetra.school.repo.Repos.StudentRepository;
 import com.zavetra.school.service.AiService;
 import com.zavetra.school.service.DashboardService;
@@ -43,7 +42,8 @@ public class Controllers {
     @RequestMapping("/api/students")
     public static class StudentController {
         private final StudentRepository repo;
-        public StudentController(StudentRepository repo) { this.repo = repo; }
+        private final PaymentRepository payments;
+        public StudentController(StudentRepository repo, PaymentRepository payments) { this.repo = repo; this.payments = payments; }
 
         @GetMapping public List<Student> list() { return repo.findAll(); }
 
@@ -60,7 +60,10 @@ public class Controllers {
             return repo.save(s);
         }
 
-        @DeleteMapping("/{id}") public void delete(@PathVariable String id) { repo.deleteById(id); }
+        @DeleteMapping("/{id}") public void delete(@PathVariable String id) {
+            if (payments.existsByStudentId(id)) throw new IllegalArgumentException("This student has fee receipts, so the record must stay. Mark the student as left on the fee page.");
+            repo.deleteById(id);
+        }
 
         private static void check(Student s) {
             if (s.name == null || s.name.isBlank()) throw new IllegalArgumentException("Enter the student's name.");
@@ -106,37 +109,6 @@ public class Controllers {
                 saved++;
             }
             return Map.of("saved", saved);
-        }
-    }
-
-    public static class Payment {
-        public double amount;
-    }
-
-    @RestController
-    @RequestMapping("/api/fees")
-    public static class FeeController {
-        private final FeeRepository repo;
-        public FeeController(FeeRepository repo) { this.repo = repo; }
-
-        @GetMapping public List<FeeRecord> list() { return repo.findAll(); }
-
-        @PostMapping public FeeRecord create(@RequestBody FeeRecord f) {
-            if (f.studentId == null || f.amount <= 0) throw new IllegalArgumentException("Choose a student and enter the fee amount.");
-            f.id = null;
-            f.paid = 0;
-            f.paidOn = null;
-            return repo.save(f);
-        }
-
-        @PostMapping("/{id}/pay") public FeeRecord pay(@PathVariable String id, @RequestBody Payment p) {
-            FeeRecord f = repo.findById(id).orElseThrow(() -> new IllegalArgumentException("Fee not found."));
-            double due = f.amount - f.paid;
-            if (p.amount <= 0) throw new IllegalArgumentException("Enter an amount above zero.");
-            if (p.amount > due + 0.001) throw new IllegalArgumentException("The amount is more than the balance of " + Math.round(due) + ".");
-            f.paid += p.amount;
-            f.paidOn = LocalDate.now().toString();
-            return repo.save(f);
         }
     }
 

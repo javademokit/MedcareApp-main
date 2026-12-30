@@ -1,7 +1,11 @@
 package com.zavetra.school.service;
 
 import com.zavetra.school.model.AttendanceRecord;
-import com.zavetra.school.model.FeeRecord;
+import com.zavetra.school.model.Application;
+import com.zavetra.school.model.ClassFees;
+import com.zavetra.school.model.ClassFees.Head;
+import com.zavetra.school.model.FeeAccount;
+import com.zavetra.school.model.FeePlan;
 import com.zavetra.school.model.Mark;
 import com.zavetra.school.model.Student;
 import com.zavetra.school.repo.Repos.AttendanceRepository;
@@ -15,7 +19,9 @@ import com.zavetra.school.model.SubjectPlan.Subject;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
+import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.stereotype.Service;
 
 /** Fills the database with made-up students so the dashboard can be shown. Names and numbers are not real. */
@@ -30,10 +36,13 @@ public class DemoService {
     private final ResultSheetRepository sheets;
     private final AcademicService academics;
     private final ResultService results;
+    private final FinanceService finance;
+    private final AdmissionService admissions;
+    private final MongoTemplate mongo;
 
     public DemoService(StudentRepository students, AttendanceRepository attendance, FeeRepository fees, MarkRepository marks,
                        RegistrationRepository registrations, SubjectPlanRepository plans, ResultSheetRepository sheets,
-                       AcademicService academics, ResultService results) {
+                       AcademicService academics, ResultService results, FinanceService finance, AdmissionService admissions, MongoTemplate mongo) {
         this.students = students;
         this.attendance = attendance;
         this.fees = fees;
@@ -43,6 +52,9 @@ public class DemoService {
         this.sheets = sheets;
         this.academics = academics;
         this.results = results;
+        this.finance = finance;
+        this.admissions = admissions;
+        this.mongo = mongo;
     }
 
     public int seed() {
@@ -69,7 +81,6 @@ public class DemoService {
             }
         }
         List<AttendanceRecord> att = new ArrayList<>();
-        List<FeeRecord> feeList = new ArrayList<>();
         List<Mark> markList = new ArrayList<>();
         for (Student s : made) {
             boolean weak = "8".equals(s.className) && "B".equals(s.section);
@@ -85,15 +96,6 @@ public class DemoService {
                 r.present = rnd.nextInt(100) < (weak ? 70 : 94);
                 att.add(r);
             }
-            FeeRecord f = new FeeRecord();
-            f.studentId = s.id;
-            f.term = "Term 1";
-            f.amount = 12000;
-            boolean late = rnd.nextInt(100) < 15;
-            f.paid = late ? 0 : 12000;
-            f.dueDate = today.minusDays(late ? 45 : 20).toString();
-            f.paidOn = late ? null : today.minusDays(rnd.nextInt(10)).toString();
-            feeList.add(f);
             for (String sub : subjects) {
                 Mark m = new Mark();
                 m.exam = "Term 1";
@@ -106,9 +108,10 @@ public class DemoService {
             }
         }
         attendance.saveAll(att);
-        fees.saveAll(feeList);
         marks.saveAll(markList);
         seedResults(made, classes, today, rnd);
+        seedFees(made, today, rnd);
+        seedAdmissions(today);
         return made.size();
     }
 
@@ -151,6 +154,108 @@ public class DemoService {
         }
     }
 
+    /** Quarterly fees for the current year. Most families are up to date, some are behind. The amounts are made up. */
+    private void seedFees(List<Student> made, LocalDate today, Random rnd) {
+        String year = AcademicTerms.current(today, academics.settings());
+        int y = AcademicTerms.startYear(year);
+        FeePlan p = finance.plan(year);
+        p.applicationFee = 750;
+        p.instalments = List.of(new FeePlan.Instalment("Quarter 1", y + "-04-10"), new FeePlan.Instalment("Quarter 2", y + "-07-10"),
+                new FeePlan.Instalment("Quarter 3", y + "-10-10"), new FeePlan.Instalment("Quarter 4", (y + 1) + "-01-10"));
+        p.transport = List.of(new FeePlan.Transport("0 to 5 km", 24000), new FeePlan.Transport("5 to 10 km", 32000));
+        p.lateFeePerDay = 20;
+        p.lateFeeMax = 1000;
+        p.chequeBounceCharge = 500;
+        finance.savePlan(p);
+        for (int cls = 6; cls <= 9; cls++) {
+            ClassFees c = finance.classFees(year, String.valueOf(cls));
+            c.seats = cls == 6 || cls == 8 ? 24 : 12;
+            c.minAge = cls + 5;
+            c.heads = List.of(new Head("Admission fee", ClassFees.ONE_TIME, 25000, false, false), new Head("Caution deposit", ClassFees.ONE_TIME, 10000, false, true),
+                    new Head("Annual fee", ClassFees.YEARLY, 12000, false, false), new Head("Exam and lab fee", ClassFees.YEARLY, 4000, false, false),
+                    new Head("Tuition fee", ClassFees.INSTALMENT, 72000 + (cls - 6) * 4000L, true, false));
+            finance.saveClassFees(c);
+        }
+        finance.copyYear(year, AcademicTerms.next(year), 8);
+        LocalDate billed = LocalDate.of(y, 4, 1);
+        for (Student s : made) {
+            FeeAccount a = new FeeAccount();
+            a.year = year;
+            a.studentId = s.id;
+            a.className = s.className;
+            int k = rnd.nextInt(10);
+            if (k == 0) a.category = FeeAccount.SIBLING;
+            if (k == 1) a.category = FeeAccount.RTE;
+            if (k > 5) a.transport = "0 to 5 km";
+            finance.assign(a, billed);
+        }
+        String[] modes = {"UPI", "UPI", "CASH", "CARD", "BANK"};
+        int n = 0;
+        for (int q = 0; q < 3; q++) {
+            LocalDate due = LocalDate.parse(p.instalments.get(q).dueDate);
+            if (due.isAfter(today)) break;
+            for (Student s : made) {
+                n++;
+                if (rnd.nextInt(100) < 4 + q * 6) continue; // skips this quarter
+                @SuppressWarnings("unchecked")
+                long unpaid = ((List<Map<String, Object>>) finance.ledger(s.id).get("bills")).stream()
+                        .filter(m -> ((com.zavetra.school.model.FeeRecord) m.get("bill")).dueDate.compareTo(due.toString()) <= 0).mapToLong(m -> (Long) m.get("balance")).sum();
+                if (unpaid <= 0) continue;
+                FinanceService.PaymentRequest r = new FinanceService.PaymentRequest();
+                r.studentId = s.id;
+                r.amount = rnd.nextInt(12) == 0 ? Math.max(1, unpaid / 2) : unpaid;
+                r.mode = modes[rnd.nextInt(modes.length)];
+                r.reference = "CASH".equals(r.mode) ? "" : "SAMPLE" + (100000 + n);
+                r.date = due.minusDays(1).toString();
+                r.waiveLateFee = true;
+                r.waiverReason = "Sample data";
+                finance.collect(r);
+            }
+        }
+    }
+
+    /** Applications for next year at every stage. */
+    private void seedAdmissions(LocalDate today) {
+        String year = AcademicTerms.next(AcademicTerms.current(today, academics.settings()));
+        int y = AcademicTerms.startYear(year);
+        String[][] kids = {{"Aditi Joshi", "6", "GENERAL"}, {"Farhan Ali", "6", "GENERAL"}, {"Tanvi Shetty", "7", "GENERAL"}, {"Yash Verma", "8", "GENERAL"},
+                {"Pooja Naidu", "6", "RTE"}, {"Nikhil Bose", "9", "GENERAL"}, {"Sneha Pillai", "7", "SIBLING"}, {"Imran Shaikh", "8", "STAFF"}};
+        for (int i = 0; i < kids.length; i++) {
+            Application in = new Application();
+            in.year = year;
+            in.childName = kids[i][0];
+            in.className = kids[i][1];
+            in.category = kids[i][2];
+            in.dateOfBirth = LocalDate.of(y - Integer.parseInt(kids[i][1]) - 5, 1 + i % 5, 10 + i).toString();
+            in.guardianName = "Parent of " + kids[i][0].split(" ")[0];
+            in.phone = "90000990" + String.format("%02d", i);
+            in.source = new String[]{"Walk-in", "Website", "Parent referral"}[i % 3];
+            if ("SIBLING".equals(in.category)) in.siblingAdmissionNo = "ADM-0001";
+            if (i < 2) in.followUpOn = today.plusDays(i).toString();
+            Application a = admissions.enquire(in);
+            if (i == 0) continue;
+            FinanceService.PaymentRequest r = new FinanceService.PaymentRequest();
+            r.mode = "UPI";
+            r.reference = "SAMPLE" + (900000 + i);
+            admissions.apply(a.id, r);
+            if (i == 2 || i == 3 || i == 6) step(a.id, Application.TEST, today.plusDays(i == 2 ? 3 : 0), i == 2 ? null : 60.0 + i);
+            if (i == 3 || i == 4 || i == 6) step(a.id, Application.OFFERED, null, null);
+            if (i == 5) step(a.id, Application.WAITLISTED, null, null);
+        }
+    }
+
+    private void step(String id, String status, LocalDate day, Double score) {
+        AdmissionService.Move m = new AdmissionService.Move();
+        m.status = status;
+        if (day != null) m.date = day.toString();
+        admissions.move(id, m);
+        if (score != null) {
+            m.score = score;
+            m.max = 100.0;
+            admissions.move(id, m);
+        }
+    }
+
     public void clear() {
         attendance.deleteAll();
         fees.deleteAll();
@@ -158,6 +263,7 @@ public class DemoService {
         registrations.deleteAll();
         plans.deleteAll();
         sheets.deleteAll();
+        for (String c : new String[]{"fee_plans", "class_fees", "fee_accounts", "payments", "applications", "counters"}) mongo.dropCollection(c);
         students.deleteAll();
     }
 }

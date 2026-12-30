@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import api, { errorText } from '../api.js';
+import { currentStudents } from '../terms.jsx';
 
 const today = () => new Date().toLocaleDateString('en-CA');
 
@@ -11,7 +12,7 @@ export default function Attendance() {
   const [error, setError] = useState('');
   const [msg, setMsg] = useState('');
 
-  useEffect(() => { api.get('/students').then((r) => setStudents(r.data)).catch((e) => setError(errorText(e))); }, []);
+  useEffect(() => { currentStudents().then(setStudents).catch((e) => setError(errorText(e))); }, []);
 
   const classes = useMemo(() => [...new Set(students.map((s) => `${s.className} ${s.section}`.trim()))].sort(), [students]);
   useEffect(() => { if (!cls && classes.length) setCls(classes[0]); }, [classes, cls]);

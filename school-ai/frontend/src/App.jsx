@@ -1,5 +1,5 @@
 import { NavLink, Route, Routes } from 'react-router-dom';
-import { LayoutDashboard, Users, CalendarCheck, Wallet, GraduationCap, Sparkles, ClipboardList, ScrollText, School } from 'lucide-react';
+import { LayoutDashboard, Users, CalendarCheck, Wallet, GraduationCap, Sparkles, ClipboardList, ScrollText, School, UserPlus } from 'lucide-react';
 import Dashboard from './pages/Dashboard.jsx';
 import Students from './pages/Students.jsx';
 import Attendance from './pages/Attendance.jsx';
@@ -10,10 +10,15 @@ import Registration from './pages/Registration.jsx';
 import Results from './pages/Results.jsx';
 import Marksheets from './pages/Marksheets.jsx';
 import StudentResults from './pages/StudentResults.jsx';
+import Admissions from './pages/Admissions.jsx';
+import Application from './pages/Application.jsx';
+import StudentFees from './pages/StudentFees.jsx';
+import Receipt from './pages/Receipt.jsx';
 import SchoolDetails from './pages/SchoolDetails.jsx';
 
 const MENU = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard },
+  { to: '/admissions', label: 'Admissions', icon: UserPlus },
   { to: '/students', label: 'Students', icon: Users },
   { to: '/registration', label: 'Registration', icon: ClipboardList },
   { to: '/attendance', label: 'Attendance', icon: CalendarCheck },
@@ -45,6 +50,10 @@ export default function App() {
           <Route path="/attendance" element={<Attendance />} />
           <Route path="/exams" element={<Exams />} />
           <Route path="/fees" element={<Fees />} />
+          <Route path="/admissions" element={<Admissions />} />
+          <Route path="/admissions/:id" element={<Application />} />
+          <Route path="/fees/student/:id" element={<StudentFees />} />
+          <Route path="/receipts/:id" element={<Receipt />} />
           <Route path="/registration" element={<Registration />} />
           <Route path="/results" element={<Results />} />
           <Route path="/marksheets" element={<Marksheets />} />

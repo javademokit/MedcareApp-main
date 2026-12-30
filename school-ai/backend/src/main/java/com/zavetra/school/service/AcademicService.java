@@ -109,7 +109,7 @@ public class AcademicService {
             if (r.className.equals(className) && r.section.equals(section)) rows.add(row(r.studentId, r.studentName, r.admissionNo, r.rollNo, true));
         }
         for (Student s : students.findAll()) {
-            if (all.containsKey(s.id) || "LEFT".equals(s.status)) continue;
+            if (all.containsKey(s.id) || !s.studiesIn(year)) continue;
             if (className.equals(clean(s.className)) && section.equals(clean(s.section))) rows.add(row(s.id, s.name, s.admissionNo, null, false));
         }
         rows.sort(Comparator.comparing((Map<String, Object> m) -> m.get("rollNo") == null ? Integer.MAX_VALUE : (Integer) m.get("rollNo"))
@@ -287,7 +287,7 @@ public class AcademicService {
         AcademicTerms.startYear(year);
         Map<String, Map<String, Object>> map = new TreeMap<>(AcademicService::natural);
         for (Student s : students.findAll()) {
-            if ("LEFT".equals(s.status)) continue;
+            if (!s.studiesIn(year)) continue;
             add(map, clean(s.className), clean(s.section), "students");
         }
         for (Registration r : registrations.findByYear(year)) add(map, r.className, r.section, "semester" + r.semester);
@@ -387,6 +387,10 @@ public class AcademicService {
     }
 
     // ---- checks ----
+
+    boolean isRegistered(String year, int semester, String studentId) {
+        return registrations.existsById(Registration.id(year, semester, studentId));
+    }
 
     boolean published(String year, int semester, String className, String section) {
         return sheets.findById(ResultSheet.id(year, semester, className, section)).map(s -> s.published).orElse(false);

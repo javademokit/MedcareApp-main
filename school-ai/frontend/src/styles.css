@@ -103,10 +103,33 @@ label { display: grid; gap: 4px; font-size: .88rem; color: var(--muted); } label
 .sheet footer { margin-top: auto; display: grid; gap: 4mm; } .sheet footer p { font-size: 9pt; color: #444; }
 .signs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14mm; padding-top: 16mm; } .signs span { border-top: .75pt solid #333; text-align: center; padding-top: 1.5mm; }
 .watermark { position: absolute; inset: 0; display: grid; place-items: center; font-size: 110pt; font-weight: 800; color: rgba(192, 57, 43, .1); transform: rotate(-32deg); pointer-events: none; }
+/* Admissions and fees */
+.card { align-content: start; }
+.fields { align-items: end; } .fields label { min-width: 0; } .fields input, .fields select { width: 100%; min-width: 0; }
+.stack input:not([type=number]) { width: 100%; min-width: 0; }
+.pill.info { background: #e4eafb; color: var(--navy2); }
+.stages { display: flex; flex-wrap: wrap; gap: 8px; }
+.stages button { display: grid; gap: 2px; min-width: 96px; padding: 10px 12px; text-align: left; background: #fff; border: 1px solid var(--line); border-radius: 10px; font: inherit; font-size: .85rem; color: var(--muted); cursor: pointer; }
+.stages strong { font-size: 1.3rem; color: var(--ink); } .stages button[aria-pressed=true] { border-color: var(--navy); box-shadow: inset 0 -3px var(--saffron); color: var(--ink); }
+.tabs.top { margin: -6px 0 -18px; flex-wrap: wrap; } .tabs.top:not(:last-child) { margin-bottom: 0; }
+.search.big { width: 100%; max-width: 520px; padding: 12px 14px; }
+.btn.ghost[aria-pressed=true] { border-color: var(--navy); background: #f0f3fb; }
+.facts { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; } .facts dt { color: var(--muted); font-size: .85rem; } .facts dd { margin: 2px 0 0; }
+.stack { display: grid; gap: 8px; align-content: start; min-width: 0; } h3 { margin: 0; font-size: .95rem; } .sub { display: grid; gap: 12px; border-top: 1px solid var(--line); padding-top: 14px; }
+.card { overflow-x: auto; } tfoot th { color: var(--ink); }
+.receipts { width: 210mm; max-width: 100%; margin: 0 auto; background: #fff; border: 1px solid var(--line); }
+.receipt { position: relative; padding: 9mm 12mm; min-height: 146mm; display: flex; flex-direction: column; gap: 3.5mm; font-size: 10.5pt; color: #111; overflow: hidden; }
+.receipt + .receipt { border-top: 1pt dashed #888; } .receipt p { margin: 0; }
+.receipt header { display: flex; justify-content: space-between; gap: 8mm; border-bottom: 1pt solid var(--navy); padding-bottom: 2.5mm; } .receipt h2 { margin: 0; font-size: 15pt; color: var(--navy); } .receipt h3 { font-size: 12.5pt; } .receipt .right { text-align: right; white-space: nowrap; }
+.receipt dl { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 1.2mm 8mm; } .receipt dl div { display: grid; grid-template-columns: 30mm 1fr; } .receipt dt { color: #555; } .receipt dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.receipt table { font-size: 10.5pt; } .receipt th, .receipt td { border: .75pt solid #8a93a8; padding: 1.2mm 2.5mm; color: #111; } .receipt thead th, .receipt tfoot th { background: #edf0f8; }
+.receipt footer { margin-top: auto; display: flex; justify-content: space-between; align-items: end; } .receipt .sign { border-top: .75pt solid #333; min-width: 45mm; text-align: center; padding-top: 1mm; } .receipt .watermark { font-size: 66pt; }
 @media print {
   @page { size: A4; margin: 0; }
   body { background: #fff; } .side, .no-print { display: none !important; } .shell, .page { display: block; } .main { padding: 0; } .page { max-width: none; }
   .sheet { width: 210mm; max-width: none; height: 296mm; min-height: 0; margin: 0; border: 0; break-after: page; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .sheet:last-child { break-after: auto; }
+  .receipts { width: 210mm; max-width: none; border: 0; margin: 0; } .long .receipt:first-child { break-after: page; } .receipt { height: 148mm; min-height: 0; break-inside: avoid; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .long .receipt { height: 296mm; border: 0; }
 }
 @media (max-width: 700px) { .sheet { padding: 9mm; } .sheet dl { grid-template-columns: 1fr; } .outcome { grid-template-columns: 1fr 1fr; } }

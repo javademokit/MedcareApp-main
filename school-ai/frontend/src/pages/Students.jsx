@@ -39,6 +39,7 @@ export default function Students() {
       <h1>Students</h1>
       <form className="card form" onSubmit={save}>
         <h2>Add a student</h2>
+        <p className="muted">Use this for students who are already in the school. For a new child, start in <Link to="/admissions">Admissions</Link>.</p>
         <div className="fields">
           <label>Admission no.<input value={form.admissionNo} onChange={set('admissionNo')} /></label>
           <label>Name<input value={form.name} onChange={set('name')} required /></label>
@@ -57,8 +58,8 @@ export default function Students() {
           <thead><tr><th>Adm. no.</th><th>Name</th><th>Class</th><th>Parent</th><th>Mobile</th><th /></tr></thead>
           <tbody>
             {shown.map((s) => (
-              <tr key={s.id}><td>{s.admissionNo}</td><td>{s.name}</td><td>{s.className} {s.section}</td><td>{s.guardianName}</td><td>{s.guardianPhone}</td>
-                <td className="num nowrap"><Link to={`/students/${s.id}/results`}>Results</Link> <button className="link danger" onClick={() => remove(s)}>Delete</button></td></tr>
+              <tr key={s.id}><td>{s.admissionNo}</td><td>{s.name}{s.status === 'LEFT' && <span className="pill plain">Left</span>}{s.joinYear && s.status !== 'LEFT' && <span className="pill info">Joined for {s.joinYear}</span>}</td><td>{s.className} {s.section}</td><td>{s.guardianName}</td><td>{s.guardianPhone}</td>
+                <td className="num nowrap"><Link to={`/students/${s.id}/results`}>Results</Link> <Link to={`/fees/student/${s.id}`}>Fees</Link> <button className="link danger" onClick={() => remove(s)}>Delete</button></td></tr>
             ))}
             {shown.length === 0 && <tr><td colSpan="6" className="muted">No students found.</td></tr>}
           </tbody>
