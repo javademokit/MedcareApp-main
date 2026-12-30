@@ -22,6 +22,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.stereotype.Service;
 
 /** Fills the database with made-up students so the dashboard can be shown. Names and numbers are not real. */
@@ -263,7 +265,9 @@ public class DemoService {
         registrations.deleteAll();
         plans.deleteAll();
         sheets.deleteAll();
-        for (String c : new String[]{"fee_plans", "class_fees", "fee_accounts", "payments", "applications", "counters"}) mongo.dropCollection(c);
+        for (String c : new String[]{"fee_plans", "class_fees", "fee_accounts", "payments", "applications", "portal_access", "portal_sessions", "fee_claims"}) mongo.dropCollection(c);
+        // Staff and salaries are never sample data, so they stay, and so do their number series.
+        mongo.remove(new Query(Criteria.where("_id").not().regex("^(staff|salary)")), "counters");
         students.deleteAll();
     }
 }

@@ -6,7 +6,7 @@ import { MODES, attempt, day, rupees, todayIso } from '../money.jsx';
 import { useYears } from '../terms.jsx';
 import FeeSetup from './fees/FeeSetup.jsx';
 
-const TABS = [['collect', 'Collect fees'], ['dues', 'Overdue'], ['daybook', 'Day book'], ['cheques', 'Cheques'], ['classes', 'Class billing'], ['setup', 'Fee setup']];
+const TABS = [['collect', 'Collect fees'], ['online', 'Online payments'], ['dues', 'Overdue'], ['daybook', 'Day book'], ['cheques', 'Cheques'], ['classes', 'Class billing'], ['setup', 'Fee setup']];
 
 export default function Fees() {
   const [params, setParams] = useSearchParams();
@@ -22,6 +22,7 @@ export default function Fees() {
         {(tab === 'classes' || tab === 'setup') && <div className="row pad"><label className="inline">Academic year<select value={year} onChange={(e) => y.setYear(e.target.value)}>{y.years.map((v) => <option key={v}>{v}</option>)}</select></label></div>}
       </div>
       {tab === 'collect' && <Collect />}
+      {tab === 'online' && <Online />}
       {tab === 'dues' && <Dues />}
       {tab === 'daybook' && <DayBook />}
       {tab === 'cheques' && <Cheques />}
@@ -59,6 +60,31 @@ function Collect() {
           <tbody>{found.map((s) => <tr key={s.id}><td>{s.admissionNo}</td><td><Link to={`/fees/student/${s.id}`}>{s.name}</Link>{s.status === 'LEFT' && <span className="pill plain">Left</span>}</td><td>{s.className} {s.section}</td><td>{s.guardianName}</td><td>{s.guardianPhone}</td><td className="num">{due[s.id] ? rupees(due[s.id]) : '—'}</td></tr>)}
             {!found.length && <tr><td colSpan="6" className="muted">No student matches.</td></tr>}</tbody></table>
       ) : <p className="muted">Open a student to see bills, collect a payment and print the receipt.</p>}
+    </section>
+  );
+}
+
+const CLAIM = { PENDING: ['warn', 'Waiting'], APPROVED: ['ok', 'Approved'], REJECTED: ['bad', 'Rejected'] };
+
+function Online() {
+  const { data, error, load } = useReport('/finance/claims');
+  const { data: school } = useReport('/academics/settings');
+  const [err, setError] = useState('');
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const act = (work, text) => attempt({ setBusy, setError, setMsg }, async () => { await work(); load(); return text; }, errorText);
+  const approve = (c) => { if (window.confirm(`Is ${rupees(c.amount)} with UPI reference ${c.reference} in the school bank account? Approving makes the receipt.`)) act(() => api.post(`/finance/claims/${c.id}/approve`), `Receipt made for ${c.studentName}.`); };
+  const reject = (c) => { const reason = window.prompt('Reason. The student will see it.'); if (reason) act(() => api.post(`/finance/claims/${c.id}/reject`, { reason }), 'Payment rejected.'); };
+  return (
+    <section className="card">
+      <h2>UPI payments reported by students</h2>
+      {school && !school.upiId && <p className="note">Add the school UPI ID in <Link to="/school">School details</Link> so students can pay online.</p>}
+      <p className="muted">Find each reference number, amount and date in the bank statement before you approve. The app cannot check the bank for you.</p>
+      {msg && <p className="ok-text" role="status">{msg}</p>}{(err || error) && <p className="error" role="alert">{err || error}</p>}
+      <table><thead><tr><th>Paid on</th><th>Name</th><th>Class</th><th>UPI reference</th><th className="num">Amount</th><th>Status</th><th /></tr></thead>
+        <tbody>{data?.map((c) => <tr key={c.id}><td className="nowrap">{day(c.paidOn)}</td><td><Link to={`/fees/student/${c.studentId}`}>{c.studentName}</Link></td><td>{c.className}</td><td>{c.reference}</td><td className="num">{rupees(c.amount)}</td><td><span className={`pill flush ${CLAIM[c.status][0]}`}>{CLAIM[c.status][1]}</span>{c.reason && <div className="muted">{c.reason}</div>}</td>
+          <td className="num nowrap">{c.status === 'PENDING' && <><button className="btn sm" disabled={busy} onClick={() => approve(c)}>Approve</button> <button className="link danger" disabled={busy} onClick={() => reject(c)}>Reject</button></>}{c.receiptId && <Link to={`/receipts/${c.receiptId}`}>Receipt</Link>}</td></tr>)}
+          {data && !data.length && <tr><td colSpan="7" className="muted">No online payments yet.</td></tr>}</tbody></table>
     </section>
   );
 }

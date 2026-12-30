@@ -8,8 +8,10 @@ import com.zavetra.school.repo.Repos.MarkRepository;
 import com.zavetra.school.repo.Repos.PaymentRepository;
 import com.zavetra.school.repo.Repos.StudentRepository;
 import com.zavetra.school.service.AiService;
+import com.zavetra.school.service.ClaimService;
 import com.zavetra.school.service.DashboardService;
 import com.zavetra.school.service.DemoService;
+import com.zavetra.school.service.PortalService;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -36,6 +38,11 @@ public class Controllers {
         public ResponseEntity<Map<String, String>> bad(IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("message", e.getMessage()));
         }
+
+        @ExceptionHandler(PortalService.Denied.class)
+        public ResponseEntity<Map<String, String>> denied(PortalService.Denied e) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("message", e.getMessage()));
+        }
     }
 
     @RestController
@@ -43,7 +50,14 @@ public class Controllers {
     public static class StudentController {
         private final StudentRepository repo;
         private final PaymentRepository payments;
-        public StudentController(StudentRepository repo, PaymentRepository payments) { this.repo = repo; this.payments = payments; }
+        private final PortalService portal;
+        private final ClaimService claims;
+        public StudentController(StudentRepository repo, PaymentRepository payments, PortalService portal, ClaimService claims) {
+            this.repo = repo;
+            this.payments = payments;
+            this.portal = portal;
+            this.claims = claims;
+        }
 
         @GetMapping public List<Student> list() { return repo.findAll(); }
 
@@ -62,6 +76,8 @@ public class Controllers {
 
         @DeleteMapping("/{id}") public void delete(@PathVariable String id) {
             if (payments.existsByStudentId(id)) throw new IllegalArgumentException("This student has fee receipts, so the record must stay. Mark the student as left on the fee page.");
+            if (claims.waiting(id)) throw new IllegalArgumentException("This student has an online payment waiting. Approve or reject it on the Fees page first.");
+            portal.remove(id);
             repo.deleteById(id);
         }
 

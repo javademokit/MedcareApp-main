@@ -1,6 +1,6 @@
 server:
   port: 8081
-  # Login is not built yet, so only this computer can reach the API.
+  # Only this computer can reach the API. Use HTTPS in front of it before opening it to a network.
   address: 127.0.0.1
 spring:
   application:
@@ -9,6 +9,8 @@ spring:
     mongodb:
       uri: mongodb://localhost:27017/zavetra_school
 app:
+  # Forgot the admin password? Start once with SCHOOL_ADMIN_RESET=true, then set up the admin login again.
+  admin-reset: ${SCHOOL_ADMIN_RESET:false}
   ai:
     # Optional. Leave empty to use built-in templates. Set OPENAI_API_KEY in your environment to use OpenAI.
     openai-key: ${OPENAI_API_KEY:}

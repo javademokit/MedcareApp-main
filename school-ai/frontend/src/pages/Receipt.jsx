@@ -27,7 +27,7 @@ export default function Receipt() {
   );
 }
 
-function Copy({ d, label }) {
+export function Copy({ d, label }) {
   const p = d.payment;
   const refund = p.kind === 'REFUND';
   return (

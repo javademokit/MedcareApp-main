@@ -103,6 +103,21 @@ label { display: grid; gap: 4px; font-size: .88rem; color: var(--muted); } label
 .sheet footer { margin-top: auto; display: grid; gap: 4mm; } .sheet footer p { font-size: 9pt; color: #444; }
 .signs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14mm; padding-top: 16mm; } .signs span { border-top: .75pt solid #333; text-align: center; padding-top: 1.5mm; }
 .watermark { position: absolute; inset: 0; display: grid; place-items: center; font-size: 110pt; font-weight: 800; color: rgba(192, 57, 43, .1); transform: rotate(-32deg); pointer-events: none; }
+/* Student portal */
+.sign-out { background: none; border: 0; font: inherit; cursor: pointer; margin-top: auto; text-align: left; } .sign-out + .side-note { margin-top: 0; }
+.portal-head { background: var(--navy); color: #fff; padding: 12px 30px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
+.portal-head > div { margin-right: auto; min-width: 0; } .portal-head small { display: block; color: #b8c3e6; } .portal-head nav { grid-auto-flow: column; }
+.portal-main { max-width: 1000px; margin: 0 auto; padding: 26px 30px 40px; }
+.portal-login { min-height: 100vh; display: grid; place-items: center; padding: 20px; } .portal-login .card { width: 100%; max-width: 400px; padding: 26px; gap: 16px; }
+.login-page { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+.login-art { width: 100%; height: 100vh; position: sticky; top: 0; object-fit: cover; object-position: 50% 100%; display: block; }
+@media (max-width: 800px) { .login-page { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; } .login-art { position: static; height: 36vh; min-height: 210px; } .login-page .portal-login { min-height: 0; align-items: start; } }
+.pay-amount { max-width: 220px; } .pay { display: grid; grid-template-columns: 240px minmax(0, 360px); gap: 28px; } .pay .stack { justify-items: start; } .pay label { width: 100%; }
+.qr { width: 220px; height: 220px; background: #fff; border: 1px solid var(--line); border-radius: 10px; } .upi-app { display: none; }
+@media (pointer: coarse) { .upi-app { display: inline-block; } }
+@media (max-width: 700px) { .portal-head { padding: 12px 14px; } .portal-main { padding: 18px 14px 30px; } .pay { grid-template-columns: minmax(0, 1fr); } }
+.portal-main .page { grid-template-columns: minmax(0, 1fr); } .portal-main .sheet, .portal-main .receipts { max-width: none; }
+@media print { .portal-main { padding: 0; max-width: none; } .portal-main .scroll { overflow: visible; } }
 /* Admissions and fees */
 .card { align-content: start; }
 .fields { align-items: end; } .fields label { min-width: 0; } .fields input, .fields select { width: 100%; min-width: 0; }
@@ -133,3 +148,7 @@ label { display: grid; gap: 4px; font-size: .88rem; color: var(--muted); } label
   .long .receipt { height: 296mm; border: 0; }
 }
 @media (max-width: 700px) { .sheet { padding: 9mm; } .sheet dl { grid-template-columns: 1fr; } .outcome { grid-template-columns: 1fr 1fr; } }
+.att { display: inline-flex; flex-wrap: wrap; gap: 6px; } .att button { border: 1px solid #cfd5e4; background: #fff; border-radius: 8px; padding: 5px 10px; font: inherit; font-size: .86rem; cursor: pointer; }
+.att button[aria-pressed=true] { background: var(--navy); border-color: var(--navy); color: #fff; } .att button.absent[aria-pressed=true] { background: var(--bad); border-color: var(--bad); }
+.lines { display: grid; gap: 8px; align-content: start; } .line { display: grid; grid-template-columns: minmax(0, 1fr) 110px auto; gap: 8px; align-items: center; } .line input { width: 100%; min-width: 0; }
+.slip { min-height: 0; } .slip .two { display: grid; grid-template-columns: 1fr 1fr; gap: 5mm; align-items: start; } .slip .net { display: flex; justify-content: space-between; background: #edf0f8; border: .75pt solid #8a93a8; padding: 2.5mm; font-size: 13pt; font-weight: 700; } .slip footer { padding-top: 14mm; }
