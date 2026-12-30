@@ -1,5 +1,7 @@
 package com.zavetra.school.repo;
 
+import com.zavetra.school.model.AdminAccount;
+import com.zavetra.school.model.AdminSession;
 import com.zavetra.school.model.AttendanceRecord;
 import com.zavetra.school.model.Payment;
 import com.zavetra.school.model.FeePlan;
@@ -8,12 +10,19 @@ import com.zavetra.school.model.Counter;
 import com.zavetra.school.model.ClassFees;
 import com.zavetra.school.model.Application;
 import com.zavetra.school.model.FeeRecord;
+import com.zavetra.school.model.FeeClaim;
+import com.zavetra.school.model.PortalAccess;
+import com.zavetra.school.model.PortalSession;
 import com.zavetra.school.model.Mark;
 import com.zavetra.school.model.Registration;
 import com.zavetra.school.model.ResultSheet;
+import com.zavetra.school.model.SalarySlip;
 import com.zavetra.school.model.SchoolSettings;
+import com.zavetra.school.model.Staff;
+import com.zavetra.school.model.StaffAttendance;
 import com.zavetra.school.model.Student;
 import com.zavetra.school.model.SubjectPlan;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import org.springframework.data.mongodb.repository.MongoRepository;
@@ -23,6 +32,7 @@ public final class Repos {
     private Repos() {}
 
     public interface StudentRepository extends MongoRepository<Student, String> {
+        List<Student> findByAdmissionNoIgnoreCase(String admissionNo);
     }
 
     public interface AttendanceRepository extends MongoRepository<AttendanceRecord, String> {
@@ -77,6 +87,7 @@ public final class Repos {
 
     public interface PaymentRepository extends MongoRepository<Payment, String> {
         List<Payment> findByStudentId(String studentId);
+        List<Payment> findByReference(String reference);
         List<Payment> findByApplicationId(String applicationId);
         boolean existsByStudentId(String studentId);
         @Query("{ 'date': { '$gte': ?0, '$lte': ?1 } }")
@@ -88,6 +99,45 @@ public final class Repos {
 
     public interface ApplicationRepository extends MongoRepository<Application, String> {
         List<Application> findByYear(String year);
+    }
+
+    public interface StaffRepository extends MongoRepository<Staff, String> {
+        List<Staff> findByStaffNoIgnoreCase(String staffNo);
+    }
+
+    public interface StaffAttendanceRepository extends MongoRepository<StaffAttendance, String> {
+        List<StaffAttendance> findByDate(String date);
+        @Query("{ 'date': { '$gte': ?0, '$lte': ?1 } }")
+        List<StaffAttendance> findBetween(String from, String to);
+        void deleteByStaffId(String staffId);
+    }
+
+    public interface SalarySlipRepository extends MongoRepository<SalarySlip, String> {
+        List<SalarySlip> findByMonth(String month);
+        List<SalarySlip> findByStaffId(String staffId);
+        void deleteByStaffId(String staffId);
+    }
+
+    public interface AdminAccountRepository extends MongoRepository<AdminAccount, String> {
+    }
+
+    public interface AdminSessionRepository extends MongoRepository<AdminSession, String> {
+        void deleteByExpiresAtBefore(Instant time);
+    }
+
+    public interface PortalAccessRepository extends MongoRepository<PortalAccess, String> {
+    }
+
+    public interface PortalSessionRepository extends MongoRepository<PortalSession, String> {
+        void deleteByStudentId(String studentId);
+        void deleteByExpiresAtBefore(Instant time);
+    }
+
+    public interface FeeClaimRepository extends MongoRepository<FeeClaim, String> {
+        List<FeeClaim> findByStudentId(String studentId);
+        List<FeeClaim> findByReference(String reference);
+        List<FeeClaim> findByStatus(String status);
+        List<FeeClaim> findTop50ByStatusNotOrderByClosedAtDesc(String status);
     }
 
     public interface CounterRepository extends MongoRepository<Counter, String> {

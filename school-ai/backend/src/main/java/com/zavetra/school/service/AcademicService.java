@@ -69,6 +69,10 @@ public class AcademicService {
         if (s.yearStartMonth < 1 || s.yearStartMonth > 12 || s.semester2StartMonth < 1 || s.semester2StartMonth > 12
                 || s.yearStartMonth == s.semester2StartMonth)
             throw new IllegalArgumentException("Choose two different months for the start of semester 1 and semester 2.");
+        s.upiId = clean(s.upiId);
+        s.upiName = clean(s.upiName);
+        if (!s.upiId.isEmpty() && !s.upiId.matches("[A-Za-z0-9._-]{2,256}@[A-Za-z][A-Za-z0-9.-]{1,63}"))
+            throw new IllegalArgumentException("Enter a valid UPI ID, such as school@bank.");
         s.id = "school";
         SchoolSettings saved = settingsRepo.save(s);
         live.changed("settings", null, 0, null, null);

@@ -495,6 +495,14 @@ public class FinanceService {
         return FeeCalculator.lateFeeDue(cache.computeIfAbsent(b.year, this::plan), b, on);
     }
 
+    /** The most a student can pay on a date: every open bill with its late fee up to that date. */
+    long payable(String studentId, LocalDate on) {
+        Map<String, FeePlan> planOf = new HashMap<>();
+        long sum = 0;
+        for (FeeRecord b : billsOf(studentId)) if (b.balance() > 0) sum += b.balance() + lateFee(planOf, b, on);
+        return sum;
+    }
+
     /** Receipt for the application form fee, before the child is a student. */
     Payment collectApplicationFee(PaymentRequest r, String applicationId, String childName, String className) {
         for (Payment p : payments.findByApplicationId(applicationId))

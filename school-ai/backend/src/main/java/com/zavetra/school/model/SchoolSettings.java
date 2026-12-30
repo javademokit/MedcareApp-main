@@ -11,6 +11,10 @@ public class SchoolSettings {
     public String address = "";
     public String affiliation = "";
     public String phone = "";
+    /** Where students pay fees by UPI. Empty turns online payment off. */
+    public String upiId = "";
+    /** Account name shown in the UPI app. Empty uses the school name. */
+    public String upiName = "";
     /** A subject is passed at or above this percent. */
     public double passPercent = 33;
     /** Failing 1 to this many subjects gives COMPARTMENT instead of FAIL. 0 turns it off. */

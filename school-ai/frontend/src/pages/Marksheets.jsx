@@ -50,7 +50,7 @@ export default function Marksheets() {
   );
 }
 
-function Sheet({ m, d }) {
+export function Sheet({ m, d }) {
   const o = m.outcome;
   const full = d.semester === 0;
   const split = !full && o.lines.some((l) => l.internalMax > 0);

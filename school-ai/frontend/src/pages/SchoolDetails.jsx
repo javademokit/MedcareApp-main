@@ -30,6 +30,12 @@ export default function SchoolDetails() {
           <label>Board and affiliation no.<input value={form.affiliation || ''} onChange={set('affiliation')} /></label>
           <label>Phone<input value={form.phone || ''} onChange={set('phone')} inputMode="tel" /></label>
         </div>
+        <h2>Online fee payment</h2>
+        <div className="fields">
+          <label>School UPI ID<input value={form.upiId || ''} onChange={set('upiId')} placeholder="school@bank" /></label>
+          <label>Account name<input value={form.upiName || ''} onChange={set('upiName')} placeholder={form.schoolName} /></label>
+        </div>
+        <p className="muted">Students pay to this UPI ID, so check it carefully. Leave it empty to turn online payment off.</p>
         <h2>Result rules</h2>
         <div className="fields">
           <label>Pass mark in each subject (%)<input type="number" min="1" max="100" step="any" value={form.passPercent} onChange={set('passPercent')} required /></label>
@@ -40,6 +46,30 @@ export default function SchoolDetails() {
         <p className="muted">Set compartment to 0 to mark any failed subject as Fail. Published results keep the pass rules they were published with.</p>
         <div className="row"><button className="btn" type="submit">Save</button>{msg && <span className="ok-text" role="status">{msg}</span>}{error && <span className="error" role="alert">{error}</span>}</div>
       </form>
+      <Password />
     </div>
+  );
+}
+
+function Password() {
+  const [f, setF] = useState({ password: '', newPassword: '', again: '' });
+  const [error, setError] = useState('');
+  const [msg, setMsg] = useState('');
+  const set = (k) => (e) => { setF({ ...f, [k]: e.target.value }); setMsg(''); };
+  const save = async (e) => {
+    e.preventDefault(); setError(''); setMsg('');
+    if (f.newPassword !== f.again) { setError('The two new passwords are not the same.'); return; }
+    try { await api.post('/admin/password', { password: f.password, newPassword: f.newPassword }); setF({ password: '', newPassword: '', again: '' }); setMsg('Password changed. Other browsers are signed out.'); } catch (err) { setError(errorText(err)); }
+  };
+  return (
+    <form className="card form" onSubmit={save}>
+      <h2>Admin password</h2>
+      <div className="fields">
+        <label>Current password<input type="password" autoComplete="current-password" value={f.password} onChange={set('password')} required /></label>
+        <label>New password<input type="password" autoComplete="new-password" minLength={10} value={f.newPassword} onChange={set('newPassword')} required /></label>
+        <label>New password again<input type="password" autoComplete="new-password" value={f.again} onChange={set('again')} required /></label>
+      </div>
+      <div className="row"><button className="btn" type="submit">Change password</button>{msg && <span className="ok-text" role="status">{msg}</span>}{error && <span className="error" role="alert">{error}</span>}</div>
+    </form>
   );
 }
